@@ -131,3 +131,52 @@ def test_gemini_drops_logprobs_under_either_name():
     assert isinstance(e, UnsupportedParam)
     config, _ = prov._config("s", {e.param})
     assert config.response_logprobs is None and config.logprobs is None
+
+
+def test_rate_limiter_caps_requests_per_minute(monkeypatch):
+    from judgebias.providers import base
+    clock = {"t": 1000.0}
+    monkeypatch.setattr(base.time, "monotonic", lambda: clock["t"])
+
+    async def fake_sleep(dt):
+        clock["t"] += dt
+    monkeypatch.setattr(base.asyncio, "sleep", fake_sleep)
+    lim = base.RateLimiter(rpm=3, tpm=1000)
+
+    async def go():
+        times = []
+        for _ in range(7):
+            await lim.acquire(100)
+            times.append(clock["t"])
+        return times
+    t = asyncio.run(go())
+    assert t[2] - t[0] < 1 and t[3] - t[0] >= 60 and t[6] - t[0] >= 120   # 3 per minute
+
+
+def test_rate_limiter_caps_tokens_per_minute(monkeypatch):
+    from judgebias.providers import base
+    clock = {"t": 0.0}
+    monkeypatch.setattr(base.time, "monotonic", lambda: clock["t"])
+
+    async def fake_sleep(dt):
+        clock["t"] += dt
+    monkeypatch.setattr(base.asyncio, "sleep", fake_sleep)
+    lim = base.RateLimiter(rpm=None, tpm=1000)
+
+    async def go():
+        out = []
+        for _ in range(4):
+            await lim.acquire(400)
+            out.append(clock["t"])
+        return out
+    t = asyncio.run(go())
+    assert t[1] - t[0] < 1 and t[2] - t[0] >= 60   # 2 x 400 fit in 1000, the third waits
+
+
+def test_gemini_folds_system_prompt_when_rejected():
+    from judgebias.providers.base import find_rejected_param
+    prov = make_provider(ModelSettings("gemini", "gemma-x"))
+    _, present = prov._config("sys", set())
+    assert find_rejected_param("Developer instruction is not enabled for models/gemma-x", present) == "system_instruction"
+    config, _ = prov._config("sys", {"system_instruction"})
+    assert config.system_instruction is None

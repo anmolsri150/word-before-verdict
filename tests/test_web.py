@@ -30,3 +30,23 @@ def test_web_flow(tmp_path, monkeypatch):
     assert c.get(f"/api/runs/{rid}/evals", params={"limit": 1, "dataset": "llmbar"}).status_code == 200
     assert c.get("/").status_code == 200
     assert c.delete(f"/api/runs/{rid}").json()["ok"] and c.get(f"/api/runs/{rid}").status_code == 404
+
+
+def test_partial_results_endpoint(tmp_path, monkeypatch):
+    import judgebias.web.app as webapp
+    from judgebias.store import Store
+
+    st = Store(tmp_path / "web2.sqlite")
+    monkeypatch.setattr(webapp, "store", st)
+    c = TestClient(webapp.app)
+    cfg = {**c.get("/api/meta").json()["defaults"], "name": "never ran", "n_per_subset": 5, "cues": ["position"],
+           "formats": ["none"]}
+    rid = st.create_run("never ran", cfg)
+    st.update_run(rid, status="interrupted")
+    assert c.post(f"/api/runs/{rid}/partial").json()["ok"]
+    for _ in range(100):
+        r = c.get(f"/api/runs/{rid}").json()
+        if r.get("metrics"):
+            break
+        time.sleep(0.05)
+    assert r["metrics"]["partial"] and r["metrics"]["coverage"] == 0 and r["status"] == "interrupted"

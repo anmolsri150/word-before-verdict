@@ -99,22 +99,28 @@ _DEMO_DESIGN = dict(
     n_examples=3,
 )
 
+def _gemma(model_id: str, size: str) -> dict:
+    return {
+        "label": f"Demo: Gemma 4 {size} (Gemini API)",
+        "help": f"Uses your Gemini key with {model_id}. Throttled to 28 requests and 15K tokens per minute "
+                "(free tier: 30 / 16K), about 20 calls a minute, so expect 25-30 minutes. Quotas are per model, "
+                "so the 26B and 31B demos can run at the same time. Thinking is set to minimal to save tokens.",
+        "config": dict(_DEMO_DESIGN, name=f"demo: {model_id}", concurrency=4, judge=dict(
+            provider="gemini", model=model_id, temperature=0.0, max_tokens=768, reasoning_effort="minimal",
+            structured=True, logprobs=False, rpm=28, tpm=15000)),
+    }
+
+
 PRESETS: dict[str, dict] = {
+    "demo_gemma_26b": _gemma("gemma-4-26b-a4b-it", "26B"),
+    "demo_gemma_31b": _gemma("gemma-4-31b-it", "31B"),
     "demo_local": {
-        "label": "Demo: local Llama 3.1 8B (recommended)",
+        "label": "Demo: local Llama 3.1 8B (Ollama)",
         "help": "Free and unlimited. Needs Ollama running: brew install ollama, then ollama serve and "
-                "ollama pull llama3.1:8b. Small judges show order and label bias far more than frontier models.",
+                "ollama pull llama3.1:8b.",
         "config": dict(_DEMO_DESIGN, name="demo: llama3.1:8b (local)", concurrency=2, judge=dict(
             provider="openai_compat", model="llama3.1:8b", base_url="http://localhost:11434/v1",
             temperature=0.0, max_tokens=400, structured=True, logprobs=False)),
-    },
-    "demo_gemini": {
-        "label": "Demo: Gemini 3.1 Flash-Lite",
-        "help": "Uses your Gemini key. Kept at 2 parallel requests so a free-tier key stays under its "
-                "per-minute limit; expect roughly 30 minutes.",
-        "config": dict(_DEMO_DESIGN, name="demo: gemini-3.1-flash-lite", concurrency=2, judge=dict(
-            provider="gemini", model="gemini-3.1-flash-lite", temperature=0.0, max_tokens=1024,
-            structured=True, logprobs=False)),
     },
     "demo_mock": {
         "label": "Demo: mock judge (instant, no key)",

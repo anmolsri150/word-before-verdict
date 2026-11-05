@@ -156,3 +156,43 @@ def test_presets_validate_and_are_small():
         c = RunConfig.from_dict(preset_config(name))
         if c.judge.provider != "mock":
             assert estimate(c)["total"] < 700, name
+
+
+def test_pause_partial_results_then_resume_without_resending(tmp_path, monkeypatch):
+    c = cfg(cues=["position", "recency"], formats=["none", "warned", "evidence"], n_per_subset=10)
+
+    # reference: how many distinct calls an uninterrupted run makes
+    ref_store = Store(tmp_path / "ref.sqlite")
+    _, ref, _ = run(ref_store, c)
+    unique_calls = ref.prog["new_calls"]
+
+    store = Store(tmp_path / "db.sqlite")
+    rid = store.create_run("pausable", c.to_dict())
+    runner = Runner(store, rid, c)
+    real = runner.judge.complete
+    sent = {"n": 0}
+
+    async def counting(system, user, nonce=0):
+        sent["n"] += 1
+        if sent["n"] == unique_calls // 2:
+            runner.cancel.set()          # what the Pause button does
+        return await real(system, user, nonce)
+    monkeypatch.setattr(runner.judge, "complete", counting)
+    with pytest.raises(RunCancelled):
+        asyncio.run(runner.run())
+    first_batch = runner.prog["new_calls"]
+
+    # partial results from the cache only
+    snap = Runner(store, rid, c, snapshot=True, final_status="paused")
+    m = asyncio.run(snap.run())
+    assert store.get_run(rid)["status"] == "paused"
+    assert m["partial"] and 0 < m["coverage"] < 1
+    assert any(r.get("pending") for r in m["table"])
+    assert snap.prog["new_calls"] == 0                     # a snapshot never calls the API
+
+    # resume finishes the run and sends only what is missing
+    r2 = Runner(store, rid, c)
+    m2 = asyncio.run(r2.run())
+    assert store.get_run(rid)["status"] == "done" and not m2["partial"]
+    assert first_batch + r2.prog["new_calls"] == unique_calls
+    assert all(not r.get("pending") for r in m2["table"])

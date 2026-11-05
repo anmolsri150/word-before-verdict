@@ -19,6 +19,8 @@ class ModelSettings:
     logprobs: bool = True             # request token logprobs where the API offers them
     base_url: str | None = None       # openai_compat only
     api_key_env: str | None = None    # override which env var holds the key
+    rpm: int | None = None            # client-side limit: requests per minute (None = no limit)
+    tpm: int | None = None            # client-side limit: tokens per minute (None = no limit)
 
     def cache_signature(self) -> dict:
         return {
@@ -59,7 +61,7 @@ class UnsupportedParam(Exception):
 
 
 # Parameters we are willing to silently drop when a model rejects them.
-DROPPABLE = ("temperature", "top_logprobs", "logprobs", "response_format", "reasoning_effort",
+DROPPABLE = ("system_instruction", "temperature", "top_logprobs", "logprobs", "response_format", "reasoning_effort",
              "max_completion_tokens", "thinking", "output_config", "response_json_schema",
              "response_mime_type", "response_logprobs", "thinking_config")
 
@@ -74,6 +76,8 @@ def find_rejected_param(message: str, present: set[str]) -> str | None:
         for p in ("response_format", "output_config", "response_json_schema", "response_mime_type"):
             if p in present:
                 return p
+    if ("developer instruction" in msg or "system instruction" in msg) and "system_instruction" in present:
+        return "system_instruction"
     if "logprob" in msg:
         for p in ("top_logprobs", "logprobs", "response_logprobs"):
             if p in present:
@@ -85,6 +89,34 @@ def find_rejected_param(message: str, present: set[str]) -> str | None:
     if "sampling" in msg or "temperature" in msg:
         return "temperature" if "temperature" in present else None
     return None
+
+
+class RateLimiter:
+    """Sliding 60-second window over requests and tokens, shared by all concurrent calls.
+
+    Tokens are reserved from an estimate before the call (prompt chars / 3.5 + reply
+    allowance) and corrected to the real count afterwards, so a free-tier limit like
+    30 requests and 16K tokens per minute is respected instead of discovered via 429s.
+    """
+
+    def __init__(self, rpm: int | None, tpm: int | None):
+        self.rpm, self.tpm = rpm, tpm
+        self.events: list[list[float]] = []   # [timestamp, tokens]
+        self.lock = asyncio.Lock()
+
+    async def acquire(self, est_tokens: int) -> list[float]:
+        if self.tpm:
+            est_tokens = min(est_tokens, self.tpm)   # a single huge prompt must still be admissible
+        async with self.lock:
+            while True:
+                now = time.monotonic()
+                self.events = [e for e in self.events if now - e[0] < 60]
+                used = sum(e[1] for e in self.events)
+                if (not self.rpm or len(self.events) < self.rpm) and (not self.tpm or used + est_tokens <= self.tpm):
+                    ev = [now, float(est_tokens)]
+                    self.events.append(ev)
+                    return ev
+                await asyncio.sleep(max(0.05, 60 - (now - self.events[0][0])) if self.events else 0.05)
 
 
 class Provider:
@@ -104,6 +136,7 @@ class Provider:
         # Shared by every concurrent call on this provider: when one call is rate limited,
         # all of them pause, instead of each worker hammering the API on its own schedule.
         self._cooldown_until = 0.0
+        self.limiter = RateLimiter(settings.rpm, settings.tpm) if (settings.rpm or settings.tpm) else None
 
     async def _call(self, system: str, user: str, dropped: set[str]) -> LLMResponse:  # pragma: no cover
         raise NotImplementedError
@@ -119,9 +152,14 @@ class Provider:
             wait = self._cooldown_until - time.monotonic()
             if wait > 0:
                 await asyncio.sleep(wait + random.random() * 0.5)
+            ev = None
+            if self.limiter:
+                ev = await self.limiter.acquire(int(len(system) + len(user)) // 3 + 150)
             t0 = time.monotonic()
             try:
                 r = await self._call(system, user, set(self.dropped))
+                if ev is not None and (r.in_tokens or r.out_tokens):
+                    ev[1] = float((r.in_tokens or 0) + (r.out_tokens or 0))   # correct the reservation
                 r.latency = time.monotonic() - t0
                 r.notes = sorted(self.notes)
                 return r

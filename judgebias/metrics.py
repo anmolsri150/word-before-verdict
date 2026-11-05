@@ -130,8 +130,11 @@ def _flips(rows: list[dict]) -> dict[str, bool]:
 
 
 def compute_metrics(rows: list[dict], probes_noise: list[dict], profiles: dict, cfg) -> dict:
+    def flag(r, k):
+        return bool(r.get(k) or (r.get("extra") or {}).get(k))
+
     def ok(rs):
-        return [r for r in rs if not (r.get("api_error") or (r.get("extra") or {}).get("api_error"))]
+        return [r for r in rs if not (flag(r, "api_error") or flag(r, "pending"))]
 
     groups: dict[tuple, list[dict]] = defaultdict(list)
     for r in rows:
@@ -150,7 +153,8 @@ def compute_metrics(rows: list[dict], probes_noise: list[dict], profiles: dict, 
         is_tie_scope = bool(rs_all[0]["is_tie"])
         rec: dict = {"dataset": ds, "scope": scope, "cue": cue, "receiver": recv, "condition": cond,
                      "n": len(rs), "n_items": len({r["item_id"] for r in rs}),
-                     "api_failed": len(rs_all) - len(rs)}
+                     "api_failed": sum(flag(r, "api_error") for r in rs_all),
+                     "pending": sum(flag(r, "pending") and not flag(r, "api_error") for r in rs_all)}
         if not rs:
             table.append(rec)
             continue

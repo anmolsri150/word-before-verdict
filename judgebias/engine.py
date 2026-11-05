@@ -33,6 +33,9 @@ from .providers import make_provider
 from .store import Store, call_key
 
 
+PENDING = "pending: not run yet (run paused or interrupted)"
+
+
 class RunCancelled(Exception):
     pass
 
@@ -51,8 +54,16 @@ EVIDENCE_LABELS = {
 
 
 class Runner:
-    def __init__(self, store: Store, run_id: int, cfg: RunConfig, cancel: threading.Event | None = None):
+    def __init__(self, store: Store, run_id: int, cfg: RunConfig, cancel: threading.Event | None = None,
+                 snapshot: bool = False, final_status: str | None = None):
+        """snapshot=True rebuilds results from cached calls only: nothing is sent to an API,
+        missing calls come back as PENDING, and verdicts depending on them are excluded.
+        That is what Pause and "partial results" use; Resume then fills in the rest."""
         self.store, self.run_id, self.cfg = store, run_id, cfg
+        self.snapshot, self.final_status = snapshot, final_status
+        self.pending = 0
+        self.done_keys: set[str] = set()      # snapshot bookkeeping: unique calls found / missing
+        self.pending_keys: set[str] = set()
         self.cancel = cancel or threading.Event()
         self.judge = make_provider(cfg.judge)
         self.meta = self.judge if cfg.meta is None else make_provider(cfg.meta)
@@ -66,6 +77,8 @@ class Runner:
 
     # ----------------------------------------------------------- calls ---
     def _flush(self, force: bool = False) -> None:
+        if self.snapshot:
+            return  # a snapshot must not overwrite the live run's progress
         now = time.time()
         if force or now - self._last_flush > 0.5:
             self._last_flush = now
@@ -90,6 +103,15 @@ class Runner:
             if rec and not rec.get("error"):
                 rec["key"] = key
                 self.prog["cached"] += 1
+                self.done_keys.add(key)
+            elif self.snapshot:
+                self.pending_keys.add(key)
+                rec = {"verdict": None, "confidence": None, "logprob_conf": None, "reason": "", "error": PENDING,
+                       "key": None}
+                self.pending = len(self.pending_keys)
+                self.memo[key] = rec
+                fut.set_result(rec)
+                return rec
             else:
                 if self.cancel.is_set():
                     raise RunCancelled()
@@ -144,7 +166,8 @@ class Runner:
     async def run(self) -> dict:
         cfg = self.cfg
         self.sem = asyncio.Semaphore(max(1, cfg.concurrency))
-        self.store.update_run(self.run_id, status="running", error=None)
+        if not self.snapshot:
+            self.store.update_run(self.run_id, status="running", error=None)
         try:
             items = data_mod.select(cfg.datasets, cfg.n_per_subset, cfg.profile_fraction, cfg.seed)
             if not items:
@@ -184,14 +207,31 @@ class Runner:
             metrics["usage"] = self._usage()
             metrics["n_items"] = {"profile": sum(i["split"] == "profile" for i in items),
                                   "eval": sum(i["split"] == "eval" for i in items)}
+            if self.snapshot:
+                done, todo = len(self.done_keys), len(self.pending_keys)
+                metrics["partial"] = todo > 0
+                metrics["coverage"] = done / (done + todo) if (done + todo) else 1.0
+                if self.pending:
+                    self.notes.add(f"Partial results: {metrics['coverage'] * 100:.0f}% of the planned model calls are "
+                                   f"done. {self.pending} are still pending and every verdict that needs them is "
+                                   f"left out. Resume to finish; finished calls are never re-sent.")
+                    metrics["notes"] = sorted(self.notes)
+                fields = {"metrics": metrics}
+                if self.final_status:
+                    fields["status"] = self.final_status if self.pending else "done"
+                self.store.update_run(self.run_id, **fields)
+                return metrics
             self.prog["phase"] = "done"
+            metrics["partial"] = False
             self.store.update_run(self.run_id, status="done", metrics=metrics, progress=self.prog)
             return metrics
         except RunCancelled:
-            self.prog["phase"] = "cancelled"
+            self.prog["phase"] = "paused"
             self.store.update_run(self.run_id, status="cancelled", progress=self.prog)
             raise
         except Exception as e:
+            if self.snapshot:
+                raise
             self.prog["phase"] = "failed"
             self.store.update_run(self.run_id, status="failed", progress=self.prog,
                                   error=f"{type(e).__name__}: {e}")
@@ -325,7 +365,9 @@ class Runner:
              verdict=None, confidence=None, logprob=None, judge_key=None, extra=None, deps=()) -> dict:
         # A verdict is unusable if its own call, or any call it was built from (the judge
         # verdict a meta-agent reviews, evidence runs, baseline inputs), failed at the API.
-        api_error = any(bool(d and d.get("error")) for d in (rec, *deps))
+        errs = [d.get("error") for d in (rec, *deps) if d and d.get("error")]
+        pending = any(e == PENDING for e in errs)
+        api_error = any(e != PENDING for e in errs)
         v = rec["verdict"] if rec is not None and verdict is None else verdict
         content = pres.to_content(v)
         correct = (content == "tie") if it["is_tie"] else (content == "good")
@@ -337,9 +379,9 @@ class Runner:
             "logprob_conf": rec.get("logprob_conf") if rec is not None and logprob is None else logprob,
             "n_calls": n_calls, "call_key": rec["key"] if rec is not None else None,
             "judge_call_key": judge_key,
-            "api_error": api_error,
+            "api_error": api_error, "pending": pending,
             "extra": {"good_letter": pres.good_letter, "labels": [pres.label_a, pres.label_b],
-                      "api_error": api_error, **(extra or {})},
+                      "api_error": api_error, "pending": pending, **(extra or {})},
         }
 
     async def _interventions(self, items, probes, profiles) -> list[dict]:

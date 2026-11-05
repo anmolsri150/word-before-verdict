@@ -6,13 +6,8 @@ set -euo pipefail
 cd "$(dirname "$0")"
 
 if [ ! -d .git ] && command -v git >/dev/null 2>&1; then
-  echo "==> Initializing git repo"
+  echo "==> Initializing an empty git repo (nothing is committed for you)"
   git init -q -b main
-  git add -A
-  git commit -q -m "Cue-injection testbed for bias communication to LLM judges" \
-    -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
-Claude-Session: https://claude.ai/code/session_015XJ3WhUm6nS1cjEPJqkgc6" \
-    && echo "   first commit created on branch main" || echo "   commit skipped (set git user.name/user.email, then commit)"
 fi
 
 echo "==> Python environment"

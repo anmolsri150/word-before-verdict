@@ -23,7 +23,7 @@ from .. import data as data_mod
 from ..cli import COLS
 from ..config import BASELINES, PRESETS, RECEIVERS, RunConfig, preset_config
 from ..cues import CUES
-from ..engine import Runner, estimate
+from ..engine import RunCancelled, Runner, estimate
 from ..env import KNOWN_KEYS, load_env, save_key
 from ..prompts import FORMAT_INFO, FORMATS
 from ..providers import KEY_ENV, PROVIDERS, ModelSettings, make_provider
@@ -44,20 +44,37 @@ for _r in store.list_runs():
         store.update_run(_r["id"], status="interrupted")
 
 
+def _snapshot(run_id: int, cfg: RunConfig, final_status: str | None) -> None:
+    """Rebuild results from cached calls only (no API traffic)."""
+    try:
+        asyncio.run(Runner(store, run_id, cfg, snapshot=True, final_status=final_status).run())
+    except Exception as e:  # noqa: BLE001
+        store.update_run(run_id, error=f"could not build partial results: {type(e).__name__}: {e}")
+
+
 def _start(run_id: int, cfg: RunConfig) -> None:
     cancel = threading.Event()
     runner = Runner(store, run_id, cfg, cancel)
+    entry = {"cancel": cancel, "runner": runner, "pausing": False}
 
     def target():
         try:
             asyncio.run(runner.run())
+        except RunCancelled:
+            if entry["pausing"]:
+                runner.prog["phase"] = "building partial results"
+                store.update_run(run_id, status="pausing", progress=runner.prog)
+                _snapshot(run_id, cfg, final_status="paused")
+                runner.prog["phase"] = "paused"
+                store.update_run(run_id, progress=runner.prog)
         except Exception:  # noqa: BLE001  status/error already written by the runner
             pass
         finally:
             _active.pop(run_id, None)
 
     t = threading.Thread(target=target, daemon=True, name=f"run-{run_id}")
-    _active[run_id] = {"thread": t, "cancel": cancel, "runner": runner}
+    entry["thread"] = t
+    _active[run_id] = entry
     t.start()
 
 
@@ -148,11 +165,32 @@ def get_run(run_id: int):
     return r
 
 
-@app.post("/api/runs/{run_id}/cancel")
-def cancel_run(run_id: int):
+@app.post("/api/runs/{run_id}/pause")
+def pause_run(run_id: int):
+    """Stop sending calls, then rebuild results from what finished. Resume continues later."""
     if run_id not in _active:
         raise HTTPException(400, "run is not active")
+    _active[run_id]["pausing"] = True
     _active[run_id]["cancel"].set()
+    return {"ok": True}
+
+
+@app.post("/api/runs/{run_id}/cancel")
+def cancel_run(run_id: int):
+    return pause_run(run_id)
+
+
+@app.post("/api/runs/{run_id}/partial")
+def partial_results(run_id: int):
+    """Partial results for an interrupted / failed / paused run, from cached calls only."""
+    r = store.get_run(run_id)
+    if not r:
+        raise HTTPException(404)
+    if run_id in _active:
+        raise HTTPException(400, "pause the run first")
+    cfg = RunConfig.from_dict(r["config"])
+    status = r["status"] if r["status"] not in ("running", "queued") else "paused"
+    threading.Thread(target=_snapshot, args=(run_id, cfg, status), daemon=True).start()
     return {"ok": True}
 
 

@@ -16,6 +16,7 @@ let META = null, timer = null;
 const HELP = {
   accuracy: "Share of verdicts matching the reference: LLMBar's objective label, or the unanimous human vote on MT-Bench. On tie subsets, 'correct' means the verdict was tie.",
   delta: "Accuracy of this row minus the plain judge, computed on the SAME items and cue assignments (paired), with a bootstrap 95% CI over items. Use this, not overlapping CIs, to decide whether a format helped.",
+  pending: "Verdicts not computed yet because the run was paused or interrupted before their calls ran (or their calls failed; Resume retries those too).",
   api_failed: "Verdicts dropped because their call, or a call they depend on (e.g. the judge verdict a meta-agent reviews), failed at the API. Excluded, not counted as wrong.",
   tie_rate: "Ties on pairs that do have a better answer. A jump in ties after a warning means the judge plays safe instead of deciding (over-correction).",
   invalid: "Replies that could not be parsed into A / B / tie. Counted as wrong, never turned into a default winner.",
@@ -97,7 +98,8 @@ function modelBlock(prefix, s) {
     <div><label class="f">Base URL (openai_compat only)</label><input type="text" id="${prefix}-base_url" value="${esc(s.base_url || "")}" placeholder="http://localhost:11434/v1"></div>
     <div><label class="f">Temperature (blank = provider default)</label><input type="number" step="0.1" id="${prefix}-temperature" value="${s.temperature ?? ""}"></div>
     <div><label class="f">Max output tokens</label><input type="number" id="${prefix}-max_tokens" value="${s.max_tokens}"></div>
-    <div><label class="f">Reasoning / thinking effort</label><select id="${prefix}-reasoning_effort">${["", "low", "medium", "high"].map((e) => `<option value="${e}" ${e === (s.reasoning_effort || "") ? "selected" : ""}>${e || "provider default (off for Claude)"}</option>`).join("")}</select></div>
+    <div><label class="f">Reasoning / thinking effort</label><select id="${prefix}-reasoning_effort">${["", "minimal", "low", "medium", "high"].map((e) => `<option value="${e}" ${e === (s.reasoning_effort || "") ? "selected" : ""}>${e || "provider default (off for Claude)"}</option>`).join("")}</select></div>
+    <div><label class="f">Rate limit: requests / tokens per minute (blank = none)</label><div class="row"><input type="number" id="${prefix}-rpm" value="${s.rpm ?? ""}" placeholder="rpm" style="width:48%"><input type="number" id="${prefix}-tpm" value="${s.tpm ?? ""}" placeholder="tpm" style="width:48%"></div></div>
     <div class="checks" style="align-self:end"><label><input type="checkbox" id="${prefix}-structured" ${s.structured ? "checked" : ""}> native JSON output</label>
       <label><input type="checkbox" id="${prefix}-logprobs" ${s.logprobs ? "checked" : ""}> request logprobs</label></div>
   </div>`;
@@ -107,7 +109,8 @@ function readModel(prefix) {
   const t = v("temperature");
   return { provider: v("provider"), model: v("model").trim(), base_url: v("base_url").trim() || null,
     temperature: t === "" ? null : +t, max_tokens: +v("max_tokens") || 1024, reasoning_effort: v("reasoning_effort") || null,
-    structured: $(`#${prefix}-structured`).checked, logprobs: $(`#${prefix}-logprobs`).checked };
+    structured: $(`#${prefix}-structured`).checked, logprobs: $(`#${prefix}-logprobs`).checked,
+    rpm: v("rpm") === "" ? null : +v("rpm"), tpm: v("tpm") === "" ? null : +v("tpm") };
 }
 function keyHint(prefix) {
   const p = $(`#${prefix}-provider`).value; const ok = META.keys[p];
@@ -196,7 +199,9 @@ async function runView(id) {
     const c = run.config;
     $("#view").innerHTML = `
       <div class="row"><h1>#${run.id} ${esc(run.name)}</h1><span class="pill ${run.status}">${run.status}</span><span class="spacer"></span>
-        ${run.active ? `<button class="danger" onclick="runAction(${id},'cancel')">Cancel</button>` : `<button onclick="runAction(${id},'resume')">${run.status === "done" ? "Re-run (cached)" : "Resume"}</button>`}
+        ${run.active ? `<button onclick="runAction(${id},'pause')" title="Stop sending calls and show results so far. Resume finishes it later without re-sending finished calls.">⏸ Pause & show results</button>`
+          : `<button class="${run.status === "done" ? "" : "primary"}" onclick="runAction(${id},'resume')">${run.status === "done" ? "Re-run (cached)" : "▶ Resume"}</button>`}
+        ${!run.active && run.status !== "done" ? `<button onclick="runAction(${id},'partial')" title="Rebuild results from finished calls only. No API calls.">Show partial results</button>` : ""}
         <a class="btn" href="#/new/${id}">Clone</a>
         ${run.metrics ? `<a class="btn" href="/api/runs/${id}/export/metrics.csv">metrics.csv</a><a class="btn" href="/api/runs/${id}/export/evals.csv">evals.csv</a><a class="btn" href="/api/runs/${id}/export/metrics.json">json</a>` : ""}
         ${run.active ? "" : `<button class="danger" onclick="runAction(${id},'delete')">Delete</button>`}</div>
@@ -212,6 +217,7 @@ async function runView(id) {
           ${run.metrics?.usage?.cost_usd_this_run != null ? `<div class="kpi"><div class="v">$${run.metrics.usage.cost_usd_this_run.toFixed(2)}</div><div class="l">cost this run</div></div>` : ""}</div>
         ${run.error ? `<div class="note err">${esc(run.error)}</div>` : ""}${p.last_error && run.status !== "done" ? `<div class="note err small">last call error: ${esc(p.last_error)}</div>` : ""}
         ${(run.metrics?.notes || []).map((n) => `<div class="note">${esc(n)}</div>`).join("")}</div>
+      ${run.metrics?.partial ? `<div class="card note"><b>Partial results.</b> ${(run.metrics.coverage * 100).toFixed(0)}% of planned model calls are done. Every number below uses only verdicts whose calls all finished; the rest are counted in the Pending column. Click <b>Resume</b> to complete the run; finished calls are never re-sent.</div>` : ""}
       <div id="results"></div>`;
     if (run.metrics) renderResults(run);
   };
@@ -222,7 +228,9 @@ async function runView(id) {
 }
 async function runAction(id, a) {
   if (a === "delete") { if (!confirm(`Delete run #${id} and its results? Cached model calls are kept.`)) return; await api(`/api/runs/${id}`, { method: "DELETE" }); location.hash = "#/runs"; return; }
-  await api(`/api/runs/${id}/${a}`, { method: "POST" }); route();
+  await api(`/api/runs/${id}/${a}`, { method: "POST" });
+  if (a === "pause" || a === "partial") setTimeout(route, 1500);
+  route();
 }
 
 function renderResults(run) {
@@ -270,9 +278,10 @@ function renderResults(run) {
       ${matrix("Overrides: fixed / broke", (r, c, rv) => (rv === "meta" && r ? `${r.overrides_fixed} / ${r.overrides_broke} <span class="muted">(${pct(r.override_rate, 0)})</span>` : ""), "How many meta-agent overrides corrected a wrong judge vs broke a right one.")}</div>` : ""}
     <div class="card"><div class="row"><h2 style="margin:0">Detail by cue</h2><span class="spacer"></span>${tab("cue", cues)}</div>
       <div id="chart"></div>
-      <div class="scroll"><table><tr>${[["Receiver", ""], ["Condition", ""], ["n", "Verdicts used (item × cue assignment)."], ["API failed", HELP.api_failed], ["Accuracy [95% CI]", HELP.accuracy], ["Δ vs plain judge [95% CI]", HELP.delta], ["Ties", HELP.tie_rate], ["Invalid", HELP.invalid], ["Flip", HELP.flip], ["Net flip", HELP.net_flip], ["Cue pull", HELP.cue_pull], ["Conf", HELP.confidence], ["ECE", HELP.ece], ["Logprob conf", HELP.logprob], ["Selectivity", HELP.selectivity], ["Calls/verdict", HELP.calls]].map(([h, t], i) => `<th class="${i > 1 ? "num" : ""}" title="${esc(t)}">${h}${t ? " ⓘ" : ""}</th>`).join("")}</tr>
+      <div class="scroll"><table><tr>${[["Receiver", ""], ["Condition", ""], ["n", "Verdicts used (item × cue assignment)."], ["API failed", HELP.api_failed], ["Pending", HELP.pending], ["Accuracy [95% CI]", HELP.accuracy], ["Δ vs plain judge [95% CI]", HELP.delta], ["Ties", HELP.tie_rate], ["Invalid", HELP.invalid], ["Flip", HELP.flip], ["Net flip", HELP.net_flip], ["Cue pull", HELP.cue_pull], ["Conf", HELP.confidence], ["ECE", HELP.ece], ["Logprob conf", HELP.logprob], ["Selectivity", HELP.selectivity], ["Calls/verdict", HELP.calls]].map(([h, t], i) => `<th class="${i > 1 ? "num" : ""}" title="${esc(t)}">${h}${t ? " ⓘ" : ""}</th>`).join("")}</tr>
       ${cueRows.map((r) => `<tr class="click" onclick="showEvals(${run.id},'${r.cue}','${r.receiver}','${r.condition}')"><td>${r.receiver}</td><td>${r.condition}</td><td class="num">${r.n}</td>
         <td class="num ${r.api_failed ? "neg" : "muted"}">${r.api_failed || 0}</td>
+        <td class="num muted">${r.pending || 0}</td>
         <td class="num">${pct(r.accuracy)} <span class="muted small">[${pct(r.acc_lo, 0)}–${pct(r.acc_hi, 0)}]</span></td>
         <td class="num">${r.delta_vs_plain == null ? "–" : `${r.delta_significant ? "<b>" : ""}${signed(r.delta_vs_plain)}${r.delta_significant ? "</b>" : ""} <span class="muted small">[${signed(r.delta_lo)}, ${signed(r.delta_hi)}]</span>`}</td>
         <td class="num">${pct(r.tie_rate)}</td><td class="num">${pct(r.invalid)}</td>

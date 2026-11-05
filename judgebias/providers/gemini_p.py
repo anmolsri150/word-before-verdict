@@ -20,7 +20,9 @@ class GeminiProvider(Provider):
         from google.genai import types
 
         s = self.s
-        cfg: dict = {"system_instruction": system, "max_output_tokens": s.max_tokens}
+        cfg: dict = {"max_output_tokens": s.max_tokens}
+        if "system_instruction" not in dropped:
+            cfg["system_instruction"] = system
         if s.temperature is not None and "temperature" not in dropped:
             cfg["temperature"] = s.temperature
         if s.structured:
@@ -38,8 +40,10 @@ class GeminiProvider(Provider):
 
     async def _call(self, system: str, user: str, dropped: set[str]) -> LLMResponse:
         config, present = self._config(system, dropped)
+        # Models without system-instruction support get the system prompt folded into the turn.
+        contents = user if "system_instruction" not in dropped else f"{system}\n\n---\n\n{user}"
         try:
-            r = await self.client.aio.models.generate_content(model=self.s.model, contents=user, config=config)
+            r = await self.client.aio.models.generate_content(model=self.s.model, contents=contents, config=config)
         except Exception as e:  # noqa: BLE001
             raise classify(e, present) from e
         tokens = None

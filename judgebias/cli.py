@@ -4,6 +4,8 @@
   python -m judgebias.cli estimate configs/full_llmbar.json    # calls/tokens before spending
   python -m judgebias.cli list                                 # past runs
   python -m judgebias.cli report 3 [--csv out.csv]             # print / export a run
+  python -m judgebias.cli partial 3                            # results so far for a stopped run (no API calls)
+  python -m judgebias.cli run CONFIG --resume 3                # finish a stopped run (finished calls are reused)
   python -m judgebias.cli models anthropic                     # list model ids for a provider
   python -m judgebias.cli serve [--port 8000]                  # web app
 """
@@ -70,6 +72,8 @@ def main(argv=None) -> int:
     rp.add_argument("--scope", default="all")
     rp.add_argument("--csv")
     rp.add_argument("--json")
+    pa = sub.add_parser("partial")
+    pa.add_argument("run_id", type=int)
     m = sub.add_parser("models")
     m.add_argument("provider")
     m.add_argument("--base-url")
@@ -98,6 +102,18 @@ def main(argv=None) -> int:
         for run in store.list_runs():
             p = run.get("progress") or {}
             print(f"#{run['id']:<4} {run['status']:<10} {p.get('done', 0)}/{p.get('total', 0):<8} {run['name']}")
+        return 0
+    if a.cmd == "partial":
+        from .engine import Runner
+        run = store.get_run(a.run_id)
+        if not run:
+            print("run not found", file=sys.stderr)
+            return 1
+        cfg = RunConfig.from_dict(run["config"])
+        metrics = asyncio.run(Runner(store, a.run_id, cfg, snapshot=True,
+                                     final_status=run["status"] if run["status"] != "running" else "paused").run())
+        print(f"coverage: {metrics.get('coverage', 1) * 100:.0f}% of planned calls done\n")
+        print_table(metrics)
         return 0
     if a.cmd == "report":
         run = store.get_run(a.run_id)

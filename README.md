@@ -38,9 +38,11 @@ Each real-model demo is at most about 600 calls.
 
 | Preset | Notes |
 |---|---|
-| Demo: local Llama 3.1 8B (recommended) | Free and unlimited. Install with `brew install ollama`, run `ollama serve`, then `ollama pull llama3.1:8b`. Small judges show order and label bias much more than frontier models, so this is the one most likely to show an effect. |
-| Demo: Gemini 3.1 Flash-Lite | Uses your Gemini key at 2 parallel requests to stay under free-tier per-minute limits; expect about 30 minutes. In a first run it showed no position bias on easy (Natural) items. |
+| Demo: Gemma 4 26B / 31B (Gemini API) | Uses your Gemini key (`gemma-4-26b-a4b-it`, `gemma-4-31b-it`). A client-side limiter keeps each run under 28 requests and 15K tokens per minute (free tier: 30 / 16K), about 20 calls a minute, so 25-30 minutes each. Quotas are per model, so both can run at once. Check first: `.venv/bin/python scripts/check_models.py gemini gemma-4-26b-a4b-it gemma-4-31b-it` |
+| Demo: local Llama 3.1 8B | Free and unlimited via Ollama (`brew install ollama`, `ollama serve`, `ollama pull llama3.1:8b`). |
 | Demo: mock judge | A fake judge with planted biases, for checking the pipeline and UI. |
+
+Any model can be throttled the same way: set "Rate limit: requests / tokens per minute" in the New run form.
 
 A demo checks that the pipeline works; it isn't a finding. With 16 items, only large effects reach significance.
 
@@ -126,6 +128,13 @@ The app has a "How to read this" panel and ⓘ tooltips on every column. In shor
 - **Is the bias there at all?** Look at the bias profile and at cue pull and net flip under the plain judge. If the profile says "within noise", the model isn't measurably biased on that cue and those items, and no format can show an improvement. Use harder items or a smaller model.
 - **RQ2, does confidence drop in the right places?** Selectivity near 1 means the receiver lowers confidence on the questions the cue flipped; near 0.5 means it lowers confidence everywhere.
 - **RQ3, does a reviewer help?** Look at the meta rows' Δ and the "overrides fixed / broke" counts. A positive Δ with zero overrides is a red flag; check the API failed column.
+
+## Pausing and resuming
+
+- **In the app:** on a running run, click **Pause & show results**. It stops sending calls, then rebuilds every table from finished calls only. A "Partial results" banner shows how much is done, and a Pending column shows what's left out.
+- **Resume** finishes the run later; finished calls are never re-sent.
+- **Interrupted or failed runs** (server stopped, laptop slept) have a **Show partial results** button that does the same without calling any API.
+- **From the CLI:** `judgebias.cli partial RUN_ID` shows results so far, and `judgebias.cli run CONFIG --resume RUN_ID` finishes the run.
 
 ## Failures and rate limits
 
