@@ -38,12 +38,18 @@ class LLMResponse:
     error: str | None = None
     model: str | None = None
     notes: list[str] = field(default_factory=list)
+    truncated: bool = False             # the reply hit max_tokens before finishing
 
 
 class RetryableError(Exception):
-    def __init__(self, message: str, connection: bool = False):
+    def __init__(self, message: str, connection: bool = False, rate_limited: bool = False):
         super().__init__(message)
         self.connection = connection
+        self.rate_limited = rate_limited
+
+
+class QuotaExhausted(Exception):
+    pass
 
 
 class UnsupportedParam(Exception):
@@ -95,6 +101,9 @@ class Provider:
         self.s = settings
         self.dropped: set[str] = set()
         self.notes: set[str] = set()
+        # Shared by every concurrent call on this provider: when one call is rate limited,
+        # all of them pause, instead of each worker hammering the API on its own schedule.
+        self._cooldown_until = 0.0
 
     async def _call(self, system: str, user: str, dropped: set[str]) -> LLMResponse:  # pragma: no cover
         raise NotImplementedError
@@ -107,6 +116,9 @@ class Provider:
         delay = 2.0
         last_err = "unknown error"
         for attempt in range(self.max_attempts):
+            wait = self._cooldown_until - time.monotonic()
+            if wait > 0:
+                await asyncio.sleep(wait + random.random() * 0.5)
             t0 = time.monotonic()
             try:
                 r = await self._call(system, user, set(self.dropped))
@@ -126,6 +138,8 @@ class Provider:
                 if e.connection and attempt >= 2:
                     # server unreachable (wrong base_url, Ollama not running, offline): fail fast
                     return LLMResponse(None, error=f"cannot reach the API: {last_err}"[:1000])
+                if e.rate_limited:
+                    self._cooldown_until = max(self._cooldown_until, time.monotonic() + delay)
                 await asyncio.sleep(delay + random.random())
                 delay = min(delay * 2, 60)
                 continue
@@ -147,10 +161,19 @@ def classify(exc: Exception, present: set[str]) -> Exception:
     """Map an SDK exception to RetryableError / UnsupportedParam / itself."""
     code = status_of(exc)
     msg = str(exc)
+    low = msg.lower()
     name = type(exc).__name__.lower()
     if "connection" in name or "connecterror" in name:
         return RetryableError(msg[:300] or type(exc).__name__, connection=True)
-    if code in (408, 409, 429, 500, 502, 503, 504, 529) or "overloaded" in msg.lower() or "timeout" in name:
+    # dropped mid-response (httpx ReadError etc.): transient, retry normally
+    if any(n in name for n in ("readerror", "writeerror", "protocolerror", "networkerror", "pooltimeout")):
+        return RetryableError(msg[:300] or type(exc).__name__)
+    if code == 429 and ("insufficient_quota" in low or "limit: 0" in low):
+        # out of credit, or a model with zero quota on this plan: retrying never helps
+        return QuotaExhausted(msg[:600])
+    if code == 429 or code == 529 or "overloaded" in low:
+        return RetryableError(msg[:300], rate_limited=True)
+    if code in (408, 409, 500, 502, 503, 504) or "timeout" in name:
         return RetryableError(msg[:300])
     if code in (400, 422):
         p = find_rejected_param(msg, present)

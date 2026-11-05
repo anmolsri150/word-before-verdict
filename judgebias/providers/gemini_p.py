@@ -28,7 +28,8 @@ class GeminiProvider(Provider):
                 cfg["response_mime_type"] = "application/json"
             if "response_json_schema" not in dropped:
                 cfg["response_json_schema"] = JUDGE_SCHEMA
-        if s.logprobs and "response_logprobs" not in dropped:
+        # find_rejected_param may report this as 'logprobs' or 'response_logprobs'; drop both
+        if s.logprobs and not ({"logprobs", "response_logprobs"} & dropped):
             cfg["response_logprobs"] = True
             cfg["logprobs"] = 5
         if s.reasoning_effort and "thinking_config" not in dropped:
@@ -58,7 +59,8 @@ class GeminiProvider(Provider):
             text = r.text
         except Exception:  # noqa: BLE001  (blocked / empty candidates)
             text = None
-        return LLMResponse(text=text, tokens=tokens, model=self.s.model,
+        fr = str(getattr(cand, "finish_reason", "") or "") if cand else ""
+        return LLMResponse(text=text, tokens=tokens, model=self.s.model, truncated="MAX_TOKENS" in fr,
                            in_tokens=(getattr(um, "prompt_token_count", 0) or 0) if um else 0, out_tokens=out_tok)
 
     async def list_models(self) -> list[str]:

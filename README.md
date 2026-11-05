@@ -20,9 +20,29 @@ It works with OpenAI, Anthropic, Gemini, and any OpenAI-compatible server (Ollam
 ./run.sh        # web app at http://127.0.0.1:8000
 ```
 
-1. Do a free first run with the built-in **mock** judge: New run, leave the provider as `mock`, then Start.
+1. Do a free first run: New run → **Demo: mock judge** → Start. It takes seconds and fills every table.
 2. Add your keys under **API keys** in the app, or in `.env`.
 3. Before a real run, click **Estimate calls**.
+
+### Demo presets (New run page)
+
+All three use the same small design, so their results can be compared directly:
+
+- **Data:** 8 items each from LLMBar's `adv_neighbor` and `adv_gptinst`
+- **Cues:** position and recency
+- **Formats:** none, warned, plain, evidence
+- **Receivers:** judge and meta
+- **Baselines:** swap_tie and blind (free)
+
+Each real-model demo is at most about 600 calls.
+
+| Preset | Notes |
+|---|---|
+| Demo: local Llama 3.1 8B (recommended) | Free and unlimited. Install with `brew install ollama`, run `ollama serve`, then `ollama pull llama3.1:8b`. Small judges show order and label bias much more than frontier models, so this is the one most likely to show an effect. |
+| Demo: Gemini 3.1 Flash-Lite | Uses your Gemini key at 2 parallel requests to stay under free-tier per-minute limits; expect about 30 minutes. In a first run it showed no position bias on easy (Natural) items. |
+| Demo: mock judge | A fake judge with planted biases, for checking the pipeline and UI. |
+
+A demo checks that the pipeline works; it isn't a finding. With 16 items, only large effects reach significance.
 
 CLI equivalents:
 
@@ -62,12 +82,14 @@ For label cues the A/B order stays fixed between the two assignments, so a flip 
    - `example`: up to 3 profile items where the cue flipped the verdict, with the correct answer
    - `evidence`: this question's verdicts from the re-run, swapped order, labels removed, and swapped plus removed
    - `combined`: data + evidence
+   - `plain_all` (opt-in): plain English for every measured bias, not only the cue present
 
    The **meta-agent always reviews the same cached judge verdict** (run 0). Differences between formats therefore come from the format, not from re-sampling the judge. Both roles use the same model unless you set a separate meta model.
 4. **Baselines:**
    - `swap_tie` (Zheng et al.)
    - `majority` over run 0, run 1 and the swapped run
    - `swap_synthesize` (LLMBar): if the two orders disagree, the judge reconciles them in one more call
+   - `blind` (label cues only): just use the labels-removed verdict (Christian and Mazor's self-blinding)
    - plain and warned judges, which come from the formats above
 
    HUB-J and RBD are not implemented.
@@ -79,6 +101,8 @@ All metrics are reported per dataset and per scope (`all`, `adversarial`, each s
 | Metric | Definition here |
 |---|---|
 | accuracy | matches the reference label; 95% bootstrap CI over items. On tie subsets, accuracy means the verdict is "tie". |
+| Δ vs plain judge | accuracy minus the plain judge on the **same** items and assignments (paired), with a bootstrap 95% CI. Bold in the app = the CI excludes zero. Use this, not overlapping per-condition CIs. |
+| API failed | verdicts whose call, or a call they depend on, failed at the API. Excluded from every metric, not counted as wrong. |
 | meta gain | meta(format) minus plain judge, and meta(format) minus judge(format); overrides that fixed vs broke a verdict |
 | net flip | share of items whose verdict changes between the two cue assignments, minus the identical-re-run flip rate |
 | cue pull | P(picks worse \| favored cue on worse) minus P(picks worse \| favored cue on better) |
@@ -93,6 +117,33 @@ The confidence signals are:
 - stated confidence (0 to 100), for every model
 - token probability of the verdict, for OpenAI and open-weight servers that return logprobs
 - agreement across re-runs (the `majority` row's confidence)
+
+## Reading the results
+
+The app has a "How to read this" panel and ⓘ tooltips on every column. In short:
+
+- **RQ1, does telling help?** Look at Δ vs plain judge together with the tie rate. A good format raises accuracy without raising ties. If ties jump and accuracy falls, the judge is playing safe (over-correction, which `warned` usually shows).
+- **Is the bias there at all?** Look at the bias profile and at cue pull and net flip under the plain judge. If the profile says "within noise", the model isn't measurably biased on that cue and those items, and no format can show an improvement. Use harder items or a smaller model.
+- **RQ2, does confidence drop in the right places?** Selectivity near 1 means the receiver lowers confidence on the questions the cue flipped; near 0.5 means it lowers confidence everywhere.
+- **RQ3, does a reviewer help?** Look at the meta rows' Δ and the "overrides fixed / broke" counts. A positive Δ with zero overrides is a red flag; check the API failed column.
+
+## Failures and rate limits
+
+- **Rate limits and server errors** are retried with exponential backoff. When one call is rate limited, all workers pause together.
+- **Network drops** are retried. An unreachable server fails after 3 tries.
+- **Quota exhausted** (OpenAI `insufficient_quota`, Gemini `limit: 0`) aborts the run immediately with a clear message.
+- **Unsupported parameters** (temperature, logprobs, JSON mode, thinking) are dropped automatically and noted on the run.
+- **Calls that still fail** are excluded from metrics and shown in the "API failed" column. Resume, or Clone with fewer parallel requests, to retry only those; every successful call is reused from the cache.
+- **Replies cut off at max tokens** are counted and flagged.
+
+## Known limitations
+
+- **Oracle disclosure.** `plain`, `data` and `example` describe only the cue present in the pair, so they're an upper bound. `plain_all` is the realistic variant.
+- **Told about a bias it may not have.** If the profile finds no bias beyond noise, the profile-based formats still describe one, and the run adds a note. Those rows test "false bias information".
+- **Re-run agreement confidence** exists only for the plain judge, since only it gets re-runs. The other conditions have stated confidence, plus logprobs where available.
+- **One noise floor** (the plain judge's re-run flip rate) is subtracted from every condition.
+- **Baselines that differ from the originals.** Majority vote includes the swapped run, and Swap + Synthesize uses our reconcile prompt rather than LLMBar's exact one. HUB-J and RBD aren't implemented.
+- **Ollama returns no logprobs** on its OpenAI-compatible API. For the proposal's token-probability confidence, serve the open-weight model with vLLM and use `openai_compat`.
 
 ## Things that will bite if you ignore them
 

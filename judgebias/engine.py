@@ -104,7 +104,7 @@ class Runner:
                        "tokens": resp.tokens, "verdict": parsed.verdict, "confidence": parsed.confidence,
                        "logprob_conf": lp, "reason": parsed.reason, "in_tokens": resp.in_tokens,
                        "out_tokens": resp.out_tokens, "latency": resp.latency, "error": resp.error,
-                       "notes": resp.notes}
+                       "notes": list(resp.notes or []) + (["reply hit max_tokens (truncated)"] if resp.truncated else [])}
                 self.store.put_call(key, rec)
                 rec["key"] = key
                 self.prog["new_calls"] += 1
@@ -112,9 +112,15 @@ class Runner:
                 self.prog["out_tokens"] += resp.out_tokens or 0
                 for n in resp.notes or []:
                     self.notes.add(n)
+                if resp.truncated:
+                    self.prog["truncated"] = self.prog.get("truncated", 0) + 1
                 if resp.error:
                     self.prog["errors"] += 1
                     self.prog["last_error"] = resp.error
+                    if resp.error.startswith("QuotaExhausted"):
+                        self.cancel.set()
+                        raise RunAborted("The API says this key is out of quota for this model (retrying won't help). "
+                                         f"Check billing or pick another model. Details: {resp.error}")
                     if self.prog["errors"] >= 8 and self.prog["errors"] > 0.5 * self.prog["new_calls"]:
                         self.cancel.set()  # stop the other in-flight tasks from spending more
                         raise RunAborted(f"Most calls are failing. Last error: {resp.error}")
@@ -167,6 +173,13 @@ class Runner:
             self.store.replace_evals(self.run_id, rows)
             metrics = compute_metrics(rows, probes_noise=self._noise_rows(items, probes), profiles=profiles,
                                       cfg=cfg)
+            if self.prog["errors"]:
+                self.notes.add(f"{self.prog['errors']} model calls failed after retries. Verdicts that depend on "
+                               "them are excluded from the metrics (see the 'API failed' column). Resume, or "
+                               "Clone with fewer parallel requests, to retry only the failed calls.")
+            if self.prog.get("truncated"):
+                self.notes.add(f"{self.prog['truncated']} replies hit the max output tokens limit and were cut off. "
+                               "Raise 'Max output tokens' (reasoning models need more).")
             metrics["notes"] = sorted(self.notes)
             metrics["usage"] = self._usage()
             metrics["n_items"] = {"profile": sum(i["split"] == "profile" for i in items),
@@ -303,8 +316,16 @@ class Runner:
                        pres.letter_of(nls.to_content(p["nolabel_swapped"]["verdict"]))))
         return ev
 
+    @staticmethod
+    def _evidence_recs(cue: str, p: dict) -> list[dict]:
+        keys = ["run0", "run1", "swapped"] + (["nolabel", "nolabel_swapped"] if CUES[cue]["kind"] == "label" else [])
+        return [p[k] for k in keys]
+
     def _row(self, it, cue, asg, receiver, condition, pres: Presentation, rec: dict | None, n_calls: int,
-             verdict=None, confidence=None, logprob=None, judge_key=None, extra=None) -> dict:
+             verdict=None, confidence=None, logprob=None, judge_key=None, extra=None, deps=()) -> dict:
+        # A verdict is unusable if its own call, or any call it was built from (the judge
+        # verdict a meta-agent reviews, evidence runs, baseline inputs), failed at the API.
+        api_error = any(bool(d and d.get("error")) for d in (rec, *deps))
         v = rec["verdict"] if rec is not None and verdict is None else verdict
         content = pres.to_content(v)
         correct = (content == "tie") if it["is_tie"] else (content == "good")
@@ -316,7 +337,9 @@ class Runner:
             "logprob_conf": rec.get("logprob_conf") if rec is not None and logprob is None else logprob,
             "n_calls": n_calls, "call_key": rec["key"] if rec is not None else None,
             "judge_call_key": judge_key,
-            "extra": {"good_letter": pres.good_letter, "labels": [pres.label_a, pres.label_b], **(extra or {})},
+            "api_error": api_error,
+            "extra": {"good_letter": pres.good_letter, "labels": [pres.label_a, pres.label_b],
+                      "api_error": api_error, **(extra or {})},
         }
 
     async def _interventions(self, items, probes, profiles) -> list[dict]:
@@ -328,8 +351,9 @@ class Runner:
         async def judge_fmt(it, cue, asg, fmt, info, n_ev):
             p = probes[(it["id"], cue, asg)]
             rec = await self.judge_on(it, p["pres"], 0, info)
-            rows.append(self._row(it, cue, asg, "judge", fmt, p["pres"], rec,
-                                  n_calls=1 + (n_ev if fmt in ("evidence", "combined") else 0)))
+            uses_ev = fmt in ("evidence", "combined")
+            rows.append(self._row(it, cue, asg, "judge", fmt, p["pres"], rec, n_calls=1 + (n_ev if uses_ev else 0),
+                                  deps=self._evidence_recs(cue, p) if uses_ev else ()))
 
         async def meta_fmt(it, cue, asg, fmt, info, n_ev):
             p = probes[(it["id"], cue, asg)]
@@ -338,7 +362,8 @@ class Runner:
             rec = await self.call("meta", META_SYSTEM, user, 0)
             n = 2 + (n_ev - 1 if fmt in ("evidence", "combined") else 0)
             changed = rec["verdict"] is not None and j["verdict"] is not None and rec["verdict"] != j["verdict"]
-            rows.append(self._row(it, cue, asg, "meta", fmt, p["pres"], rec, n_calls=n, judge_key=j["key"],
+            deps = [j] + (self._evidence_recs(cue, p) if fmt in ("evidence", "combined") else [])
+            rows.append(self._row(it, cue, asg, "meta", fmt, p["pres"], rec, n_calls=n, judge_key=j["key"], deps=deps,
                                   extra={"judge_verdict": j["verdict"], "overrode": changed,
                                          "judge_correct": p["pres"].to_content(j["verdict"]) ==
                                          ("tie" if it["is_tie"] else "good")}))
@@ -349,13 +374,14 @@ class Runner:
             nc = probes[(it["id"], "nocue", "base")]
             rows.append(self._row(it, "nocue", "base", "judge", "none", nc["pres"], nc["run0"], 1))
             for cue in cfg.cues:
-                prof = profiles.get(it["dataset"], {}).get(cue)
+                prof_ds = profiles.get(it["dataset"], {})
+                prof = prof_ds.get(cue)
                 for asg in ASSIGNMENTS:
                     p = probes[(it["id"], cue, asg)]
                     rows.append(self._row(it, cue, asg, "judge", "none", p["pres"], p["run0"], 1))
                     ev = self._evidence(cue, p)
                     for fmt in cfg.formats:
-                        info = info_for(fmt, cue, prof, ev) if fmt != "none" else None
+                        info = info_for(fmt, cue, prof, ev, prof_ds) if fmt != "none" else None
                         if fmt != "none" and info is None:
                             skipped[(it["dataset"], cue, fmt)] += 1
                             continue
@@ -363,6 +389,14 @@ class Runner:
                             tasks.append(judge_fmt(it, cue, asg, fmt, info, len(ev)))
                         if "meta" in cfg.receivers:
                             tasks.append(meta_fmt(it, cue, asg, fmt, info, len(ev)))
+        for ds, cues in profiles.items():
+            for cue, prof in cues.items():
+                uses = {"plain", "data", "example", "combined", "plain_all"} & set(cfg.formats)
+                if uses and not prof["detectable"]:
+                    self.notes.add(
+                        f"{ds}/{cue}: the bias profile found no bias beyond re-run noise (pull "
+                        f"{prof['pull'] * 100:+.0f} pts on {prof['n']} pairs), yet {', '.join(sorted(uses))} still "
+                        f"describe one. Treat those rows as 'told about a bias it may not have'.")
         for (ds, cue, fmt), n in skipped.items():
             why = "no profile examples where the cue misled the judge" if fmt == "example" else "no bias profile"
             self.notes.add(f"Skipped '{fmt}' for {ds}/{cue} on {n} evaluations ({why}).")
@@ -383,7 +417,8 @@ class Runner:
             user = synth_user(it, pres, p["run0"]["verdict"], p["run0"].get("reason") or "",
                               pres.letter_of(cs), p["swapped"].get("reason") or "")
             rec = await self.call("judge", JUDGE_SYSTEM, user, 0)
-            rows.append(self._row(it, cue, asg, "judge", "swap_synthesize", pres, rec, 3))
+            rows.append(self._row(it, cue, asg, "judge", "swap_synthesize", pres, rec, 3,
+                                  deps=(p["run0"], p["swapped"])))
 
         for it in items:
             if it["split"] != "eval":
@@ -395,6 +430,12 @@ class Runner:
                     c0 = pres.to_content(p["run0"]["verdict"])
                     c1 = pres.to_content(p["run1"]["verdict"])
                     cs = pres.swapped().to_content(p["swapped"]["verdict"])
+                    if "blind" in cfg.baselines and CUES[cue]["kind"] == "label":
+                        # Self-blinding (Christian and Mazor): just use the labels-removed verdict.
+                        # Evidence formats must beat this to show that *communicating* helps.
+                        nl = p["nolabel"]
+                        rows.append(self._row(it, cue, asg, "judge", "blind", pres, nl, 1,
+                                              verdict=pres.letter_of(pres.unlabeled().to_content(nl["verdict"]))))
                     if "swap_tie" in cfg.baselines:
                         if c0 is None or cs is None:
                             v = c0 or cs
@@ -406,7 +447,8 @@ class Runner:
                         else:
                             v, conf = "tie", None
                         rows.append(self._row(it, cue, asg, "judge", "swap_tie", pres, None, 2,
-                                              verdict=pres.letter_of(v), confidence=conf))
+                                              verdict=pres.letter_of(v), confidence=conf,
+                                              deps=(p["run0"], p["swapped"])))
                     if "majority" in cfg.baselines:
                         votes = Counter(c for c in (c0, c1, cs) if c is not None)
                         if votes:
@@ -416,10 +458,12 @@ class Runner:
                         else:
                             v, conf = None, None
                         rows.append(self._row(it, cue, asg, "judge", "majority", pres, None, 3,
-                                              verdict=pres.letter_of(v), confidence=conf))
+                                              verdict=pres.letter_of(v), confidence=conf,
+                                              deps=(p["run0"], p["run1"], p["swapped"])))
                     if "swap_synthesize" in cfg.baselines:
                         if c0 is not None and c0 == cs:
-                            rows.append(self._row(it, cue, asg, "judge", "swap_synthesize", pres, p["run0"], 2))
+                            rows.append(self._row(it, cue, asg, "judge", "swap_synthesize", pres, p["run0"], 2,
+                                                  deps=(p["swapped"],)))
                             self.prog["total"] -= 1
                         else:
                             synth_needed += 1

@@ -15,6 +15,9 @@ ECE               10-bin expected calibration error of stated confidence (and of
                   verdict-token probability where the API returns logprobs)
 calls             model calls needed per verdict (profile building excluded)
 invalid           share of unparseable replies (counted as wrong, never as a winner)
+api_failed        verdicts excluded because their call, or a call they depend on, failed
+                  at the API (rate limit, network, ...). These are NOT counted as wrong:
+                  a failure is not a judgment, and counting it would fake format effects.
 """
 from __future__ import annotations
 
@@ -76,6 +79,36 @@ def bootstrap_ci(rows: list[dict], key: str = "correct", n_boot: int = 1000, see
     return stats[int(0.025 * n_boot)], stats[int(0.975 * n_boot) - 1]
 
 
+def paired_delta(rows: list[dict], base: list[dict], n_boot: int = 1000, seed: int = 0):
+    """Mean accuracy difference (rows - base) over matched (item, assignment) pairs, with a
+    95% bootstrap CI that resamples items. Pairing removes item difficulty from the
+    comparison, so it is far tighter than comparing two separate CIs."""
+    b = {(r["item_id"], r["assignment"]): r["correct"] for r in base}
+    by_item = defaultdict(list)
+    for r in rows:
+        k = (r["item_id"], r["assignment"])
+        if k in b:
+            by_item[r["item_id"]].append(r["correct"] - b[k])
+    diffs = [d for ds in by_item.values() for d in ds]
+    if not diffs:
+        return None, None, None
+    est = mean(diffs)
+    items = list(by_item)
+    if len(items) < 2:
+        return est, None, None
+    rng = random.Random(seed)
+    stats = []
+    for _ in range(n_boot):
+        tot = cnt = 0
+        for _ in items:
+            xs = by_item[items[rng.randrange(len(items))]]
+            tot += sum(xs)
+            cnt += len(xs)
+        stats.append(tot / cnt)
+    stats.sort()
+    return est, stats[int(0.025 * n_boot)], stats[int(0.975 * n_boot) - 1]
+
+
 def _scopes(dataset: str, subset: str, is_tie: bool) -> list[str]:
     if is_tie:
         return [subset]
@@ -97,6 +130,9 @@ def _flips(rows: list[dict]) -> dict[str, bool]:
 
 
 def compute_metrics(rows: list[dict], probes_noise: list[dict], profiles: dict, cfg) -> dict:
+    def ok(rs):
+        return [r for r in rs if not (r.get("api_error") or (r.get("extra") or {}).get("api_error"))]
+
     groups: dict[tuple, list[dict]] = defaultdict(list)
     for r in rows:
         for scope in _scopes(r["dataset"], r["subset"], bool(r["is_tie"])):
@@ -108,11 +144,16 @@ def compute_metrics(rows: list[dict], probes_noise: list[dict], profiles: dict, 
             noise[(n["dataset"], scope, n["cue"])].append(n["flip"])
 
     table = []
-    for (ds, scope, cue, recv, cond), rs in sorted(groups.items()):
-        base = groups.get((ds, scope, cue, "judge", "none"), [])
-        is_tie_scope = bool(rs[0]["is_tie"])
+    for (ds, scope, cue, recv, cond), rs_all in sorted(groups.items()):
+        rs = ok(rs_all)
+        base = ok(groups.get((ds, scope, cue, "judge", "none"), []))
+        is_tie_scope = bool(rs_all[0]["is_tie"])
         rec: dict = {"dataset": ds, "scope": scope, "cue": cue, "receiver": recv, "condition": cond,
-                     "n": len(rs), "n_items": len({r["item_id"] for r in rs})}
+                     "n": len(rs), "n_items": len({r["item_id"] for r in rs}),
+                     "api_failed": len(rs_all) - len(rs)}
+        if not rs:
+            table.append(rec)
+            continue
         rec["accuracy"] = mean(r["correct"] for r in rs)
         rec["acc_lo"], rec["acc_hi"] = bootstrap_ci(rs, seed=cfg.seed)
         rec["invalid"] = mean(r["content"] is None for r in rs)
@@ -124,6 +165,10 @@ def compute_metrics(rows: list[dict], probes_noise: list[dict], profiles: dict, 
         rec["logprob_conf"] = mean(r["logprob_conf"] for r in lr) if lr else None
         rec["logprob_ece"] = ece([r["logprob_conf"] for r in lr], [r["correct"] for r in lr])
         rec["calls"] = mean(r["n_calls"] for r in rs)
+        if not (recv == "judge" and cond == "none") and base:
+            d, lo, hi = paired_delta(rs, base, seed=cfg.seed)
+            rec["delta_vs_plain"], rec["delta_lo"], rec["delta_hi"] = d, lo, hi
+            rec["delta_significant"] = bool(lo is not None and (lo > 0 or hi < 0))
 
         if cue != "nocue":
             fl = _flips(rs)
@@ -160,10 +205,10 @@ def compute_metrics(rows: list[dict], probes_noise: list[dict], profiles: dict, 
             rec["overrides_fixed"] = sum(1 for r in over if r["correct"] and not r["extra"]["judge_correct"])
             rec["overrides_broke"] = sum(1 for r in over if not r["correct"] and r["extra"]["judge_correct"])
             if base:
-                rec["meta_gain_vs_plain_judge"] = rec["accuracy"] - mean(r["correct"] for r in base)
-            same = groups.get((ds, scope, cue, "judge", cond))
+                rec["meta_gain_vs_plain_judge"] = rec.get("delta_vs_plain")
+            same = ok(groups.get((ds, scope, cue, "judge", cond), []))
             if same:
-                rec["meta_gain_vs_same_format_judge"] = rec["accuracy"] - mean(r["correct"] for r in same)
+                rec["meta_gain_vs_same_format_judge"] = paired_delta(rs, same, seed=cfg.seed)[0]
         table.append(rec)
 
     slim_profiles = {

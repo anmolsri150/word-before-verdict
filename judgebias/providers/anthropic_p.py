@@ -49,7 +49,7 @@ class AnthropicProvider(Provider):
         except Exception as e:  # noqa: BLE001
             raise classify(e, present) from e
         text = "".join(getattr(b, "text", "") for b in r.content if getattr(b, "type", "") == "text")
-        return LLMResponse(text=text, model=r.model,
+        return LLMResponse(text=text, model=r.model, truncated=r.stop_reason == "max_tokens",
                            in_tokens=r.usage.input_tokens or 0, out_tokens=r.usage.output_tokens or 0)
 
     async def list_models(self) -> list[str]:

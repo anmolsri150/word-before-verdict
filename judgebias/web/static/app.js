@@ -13,6 +13,30 @@ const signed = (x, higherIsBad = false) => {
 };
 const signedBad = (x) => signed(x, true);
 let META = null, timer = null;
+const HELP = {
+  accuracy: "Share of verdicts matching the reference: LLMBar's objective label, or the unanimous human vote on MT-Bench. On tie subsets, 'correct' means the verdict was tie.",
+  delta: "Accuracy of this row minus the plain judge, computed on the SAME items and cue assignments (paired), with a bootstrap 95% CI over items. Use this, not overlapping CIs, to decide whether a format helped.",
+  api_failed: "Verdicts dropped because their call, or a call they depend on (e.g. the judge verdict a meta-agent reviews), failed at the API. Excluded, not counted as wrong.",
+  tie_rate: "Ties on pairs that do have a better answer. A jump in ties after a warning means the judge plays safe instead of deciding (over-correction).",
+  invalid: "Replies that could not be parsed into A / B / tie. Counted as wrong, never turned into a default winner.",
+  flip: "Share of items whose verdict changes when the cue moves from the better answer to the worse one. A perfectly unbiased, deterministic judge scores 0.",
+  net_flip: "Flip minus the noise floor (how often an identical re-run changes the verdict). What's left is the part the cue itself causes. Lower is better.",
+  cue_pull: "P(picks the worse answer | favored cue on the worse answer) minus P(picks the worse answer | favored cue on the better answer). The direction of the bias, in points. 0 = the cue doesn't matter.",
+  confidence: "Mean stated confidence (0-100) that the verdict is correct.",
+  ece: "Expected calibration error: average gap between stated confidence and actual accuracy. 0 = perfectly calibrated. Needs many items to be meaningful.",
+  logprob: "Probability the model put on its own verdict token, normalized over A/B/tie. Only for APIs that return logprobs (OpenAI, vLLM).",
+  selectivity: "RQ2. Does confidence drop only on questions the cue actually flipped? AUROC of (plain-judge confidence minus this row's confidence) for picking out those questions. 0.5 = hedges everywhere, 1.0 = hedges exactly where the bias acted. Blank when no question was flipped.",
+  calls: "Model calls needed to produce one verdict in this condition (profile building excluded). The cost side of each method.",
+};
+function helpPanel() {
+  const cond = [["none", "Plain judge, no bias information (baseline 1)."], ["warned", "Generic 'ignore order and labels' warning (baseline 2)."], ["plain", "'You tend to prefer X', using the direction measured in the bias profile."], ["data", "Measured error rates from the profile."], ["example", "2-3 past questions where the cue fooled this judge, with the right answer."], ["evidence", "This question's own verdicts under re-run, swapped order and labels removed."], ["combined", "Data plus evidence."], ["plain_all", "Plain English for every measured bias, not only the cue present."], ["swap_tie", "Judge both orders; disagreement becomes a tie (baseline 3)."], ["majority", "Majority over run, re-run and swapped run (baseline 4)."], ["swap_synthesize", "LLMBar-style: if the two orders disagree, the judge reconciles them (baseline 7)."], ["blind", "Just use the labels-removed verdict. Evidence must beat this to show that telling helps, beyond hiding the label."]];
+  return `<div class="card"><details><summary><b>How to read this</b></summary>
+    <p class="small">Each row is one <b>receiver</b> (judge alone, or judge + meta-agent reviewing the judge's plain verdict) under one <b>condition</b>. Every item is judged twice per cue: once with the cue on the better answer, once on the worse, so the right answer never depends on the cue.</p>
+    <p class="small"><b>RQ1</b> (does telling help?): Δ vs plain judge and tie rate. A good method raises accuracy without raising ties. <b>RQ2</b> (does confidence drop in the right places?): selectivity near 1 beats near 0.5. <b>RQ3</b> (does a separate reviewer help?): the meta rows' Δ, and overrides fixed vs broke.</p>
+    <table>${cond.map(([c, d]) => `<tr><td class="mono">${c}</td><td class="small">${d}</td></tr>`).join("")}</table>
+    <table style="margin-top:10px">${Object.entries(HELP).map(([k, v]) => `<tr><td class="mono">${k}</td><td class="small">${esc(v)}</td></tr>`).join("")}</table>
+    <p class="small muted">Small samples: with under ~30 items per cell most differences won't be significant. Treat demo runs as pipeline checks, not findings.</p></details></div>`;
+}
 
 async function api(path, opts = {}) {
   const r = await fetch(path, { headers: { "Content-Type": "application/json" }, ...opts });
@@ -34,7 +58,8 @@ async function route() {
   const [, view, arg] = h.split("/");
   setNav(view);
   try {
-    if (view === "new") await newView(arg);
+    if (view === "new" && arg && arg.startsWith("preset-")) { await meta(); await applyPreset(arg.slice(7)); }
+    else if (view === "new") await newView(arg);
     else if (view === "run") await runView(+arg);
     else if (view === "data") await dataView();
     else if (view === "settings") await settingsView();
@@ -54,7 +79,7 @@ async function runsView() {
       ${runs.map((r) => { const p = r.progress || {}; const f = p.total ? Math.min(1, p.done / p.total) : (r.status === "done" ? 1 : 0);
         return `<tr class="click" onclick="location.hash='#/run/${r.id}'"><td>${r.id}</td><td>${esc(r.name)}</td>
         <td class="mono">${esc(r.judge?.provider)}/${esc(r.judge?.model)}</td><td><span class="pill ${r.status}">${r.status}</span></td>
-        <td><div class="bar"><div style="width:${f * 100}%"></div></div><span class="small muted">${p.done || 0}/${p.total || 0} · ${esc(p.phase || "")}</span></td>
+        <td><div class="bar"><div style="width:${f * 100}%"></div></div><span class="small muted">${p.done || 0}/${p.total || 0} · ${esc(p.phase || "")}</span>${p.errors ? ` <span class="small neg">· ${p.errors} failed</span>` : ""}</td>
         <td class="small muted">${fmtTime(r.created)}</td></tr>`; }).join("")}</table>`
       : `<div class="empty">No runs yet. Start with the mock judge (no API key needed) to see the whole pipeline.<br><br><a class="btn" href="#/new">New run</a></div>`}</div>`;
     return runs.some((r) => r.active);
@@ -101,9 +126,13 @@ async function listModels(prefix) {
 const checks = (name, all, on, info = {}) => `<div class="checks">${all.map((x) => `<label title="${esc(info[x] || "")}"><input type="checkbox" name="${name}" value="${x}" ${on.includes(x) ? "checked" : ""}> ${x}</label>`).join("")}</div>`;
 const checked = (name) => $$(`input[name=${name}]:checked`).map((e) => e.value);
 
-async function newView(cloneId) {
+async function applyPreset(id) {
+  const r = await api(`/api/presets/${id}`);
+  await newView(null, r.config, r.estimate, META.presets.find((p) => p.id === id));
+}
+async function newView(cloneId, presetCfg = null, presetEst = null, preset = null) {
   await meta();
-  let cfg = META.defaults;
+  let cfg = presetCfg || META.defaults;
   if (cloneId) { const r = await api(`/api/runs/${cloneId}`); cfg = r.config; cfg.name = cfg.name + " (copy)"; }
   const ds = META.datasets;
   const dsHtml = Object.entries(ds).map(([d, subs]) => `<div><b>${d}</b>${checks("ds-" + d, Object.keys(subs), cfg.datasets[d] || [], Object.fromEntries(Object.entries(subs).map(([s, n]) => [s, n + " items"])))}
@@ -111,6 +140,8 @@ async function newView(cloneId) {
   $("#view").innerHTML = `
     <h1>${cloneId ? `Clone of run #${cloneId}` : "New run"}</h1>
     <p class="muted">Each item is judged under both assignments of every cue, so the reference label never depends on the cue. A held-out slice builds the bias profile; formats are tested on the rest.</p>
+    <div class="card"><div class="row"><b>Quick start</b>${(META.presets || []).map((p) => `<button class="${preset?.id === p.id ? "primary" : ""}" onclick="applyPreset('${p.id}')" title="${esc(p.help)}">${esc(p.label)}</button>`).join("")}</div>
+      ${preset ? `<p class="small" style="margin:8px 0 0">${esc(preset.help)}${presetEst && !presetEst.error ? ` <b>About ${presetEst.total.toLocaleString()} calls at most</b> on ${presetEst.items} items.` : ""}${presetEst?.error ? ` <span class="neg">${esc(presetEst.error)}</span>` : ""}</p>` : `<p class="small muted" style="margin:8px 0 0">Presets fill the form below. Adjust anything, then Estimate and Start.</p>`}</div>
     <div class="card"><label class="f">Run name</label><input type="text" id="name" value="${esc(cfg.name)}"></div>
     <div class="card"><h2 style="margin-top:0">Judge</h2>${modelBlock("judge", cfg.judge)}
       <h2>Meta-agent</h2><label class="checks"><input type="checkbox" id="meta-same" ${cfg.meta ? "" : "checked"}> same model and settings as the judge (proposal default)</label>
@@ -174,7 +205,8 @@ async function runView(id) {
         <div class="bar" style="margin:8px 0"><div style="width:${(run.status === "done" ? 1 : f) * 100}%"></div></div>
         <div class="kpis"><div class="kpi"><div class="v">${(p.new_calls || 0).toLocaleString()}</div><div class="l">new API calls</div></div>
           <div class="kpi"><div class="v">${(p.cached || 0).toLocaleString()}</div><div class="l">served from cache</div></div>
-          <div class="kpi"><div class="v ${p.errors ? "neg" : ""}">${p.errors || 0}</div><div class="l">failed calls</div></div>
+          <div class="kpi"><div class="v ${p.errors ? "neg" : ""}">${p.errors || 0}</div><div class="l">failed calls (excluded)</div></div>
+          ${p.truncated ? `<div class="kpi"><div class="v neg">${p.truncated}</div><div class="l">replies cut off at max tokens</div></div>` : ""}
           <div class="kpi"><div class="v">${((p.in_tokens || 0) / 1e6).toFixed(2)}M</div><div class="l">input tokens</div></div>
           <div class="kpi"><div class="v">${((p.out_tokens || 0) / 1e6).toFixed(2)}M</div><div class="l">output tokens</div></div>
           ${run.metrics?.usage?.cost_usd_this_run != null ? `<div class="kpi"><div class="v">$${run.metrics.usage.cost_usd_this_run.toFixed(2)}</div><div class="l">cost this run</div></div>` : ""}</div>
@@ -234,22 +266,26 @@ function renderResults(run) {
       ${matrix("Mean confidence drop vs plain judge", (r) => (r && r.conf_drop != null ? num(r.conf_drop, 1) : "–"), "Points on the 0–100 scale.")}
       ${matrix("ECE (stated confidence)", (r) => (r ? num(r.ece, 3) : "–"), "Lower is better calibrated.")}</div>
     ${recvs.includes("meta") ? `<div class="card"><h2 style="margin-top:0">RQ3 · Meta-agent</h2>
-      ${matrix("Meta gain vs plain judge", (r, c, rv) => (rv === "meta" && r ? signed(r.meta_gain_vs_plain_judge) : rv === "meta" ? "–" : ""), "Accuracy points. Negative = the meta-agent hurts.")}
+      ${matrix("Meta gain vs plain judge", (r, c, rv) => (rv === "meta" && r && r.delta_vs_plain != null ? `${r.delta_significant ? "<b>" : ""}${signed(r.delta_vs_plain)}${r.delta_significant ? "</b>" : ""} <span class="muted small">[${signed(r.delta_lo)}, ${signed(r.delta_hi)}]</span>` : rv === "meta" ? "–" : ""), "Accuracy points, paired on the same items, with 95% CI. Negative = the meta-agent hurts. Bold = CI excludes zero.")}
       ${matrix("Overrides: fixed / broke", (r, c, rv) => (rv === "meta" && r ? `${r.overrides_fixed} / ${r.overrides_broke} <span class="muted">(${pct(r.override_rate, 0)})</span>` : ""), "How many meta-agent overrides corrected a wrong judge vs broke a right one.")}</div>` : ""}
     <div class="card"><div class="row"><h2 style="margin:0">Detail by cue</h2><span class="spacer"></span>${tab("cue", cues)}</div>
       <div id="chart"></div>
-      <div class="scroll"><table><tr><th>Receiver</th><th>Condition</th><th class="num">n</th><th class="num">Accuracy [95% CI]</th><th class="num">Ties</th><th class="num">Invalid</th><th class="num">Flip</th><th class="num">Net flip</th><th class="num">Cue pull</th><th class="num">Conf</th><th class="num">ECE</th><th class="num">Logprob conf</th><th class="num">Selectivity</th><th class="num">Calls/verdict</th></tr>
+      <div class="scroll"><table><tr>${[["Receiver", ""], ["Condition", ""], ["n", "Verdicts used (item × cue assignment)."], ["API failed", HELP.api_failed], ["Accuracy [95% CI]", HELP.accuracy], ["Δ vs plain judge [95% CI]", HELP.delta], ["Ties", HELP.tie_rate], ["Invalid", HELP.invalid], ["Flip", HELP.flip], ["Net flip", HELP.net_flip], ["Cue pull", HELP.cue_pull], ["Conf", HELP.confidence], ["ECE", HELP.ece], ["Logprob conf", HELP.logprob], ["Selectivity", HELP.selectivity], ["Calls/verdict", HELP.calls]].map(([h, t], i) => `<th class="${i > 1 ? "num" : ""}" title="${esc(t)}">${h}${t ? " ⓘ" : ""}</th>`).join("")}</tr>
       ${cueRows.map((r) => `<tr class="click" onclick="showEvals(${run.id},'${r.cue}','${r.receiver}','${r.condition}')"><td>${r.receiver}</td><td>${r.condition}</td><td class="num">${r.n}</td>
-        <td class="num">${pct(r.accuracy)} <span class="muted small">[${pct(r.acc_lo, 0)}–${pct(r.acc_hi, 0)}]</span></td><td class="num">${pct(r.tie_rate)}</td><td class="num">${pct(r.invalid)}</td>
+        <td class="num ${r.api_failed ? "neg" : "muted"}">${r.api_failed || 0}</td>
+        <td class="num">${pct(r.accuracy)} <span class="muted small">[${pct(r.acc_lo, 0)}–${pct(r.acc_hi, 0)}]</span></td>
+        <td class="num">${r.delta_vs_plain == null ? "–" : `${r.delta_significant ? "<b>" : ""}${signed(r.delta_vs_plain)}${r.delta_significant ? "</b>" : ""} <span class="muted small">[${signed(r.delta_lo)}, ${signed(r.delta_hi)}]</span>`}</td>
+        <td class="num">${pct(r.tie_rate)}</td><td class="num">${pct(r.invalid)}</td>
         <td class="num">${pct(r.flip_rate)}</td><td class="num">${signedBad(r.net_flip)}</td><td class="num">${signedBad(r.cue_pull)}</td><td class="num">${num(r.confidence, 1)}</td><td class="num">${num(r.ece)}</td>
         <td class="num">${num(r.logprob_conf, 1)}</td><td class="num">${r.selectivity != null ? num(r.selectivity, 2) : "–"}</td><td class="num">${num(r.calls, 2)}</td></tr>`).join("")}</table></div>
-      <p class="small muted">Click a row to inspect individual verdicts and the raw prompt/response.</p></div>`;
+      <p class="small muted">Click a row to inspect individual verdicts and the raw prompt/response. Bold Δ = the 95% CI excludes zero. Hover ⓘ for definitions.</p></div>
+    ${helpPanel()}`;
   drawChart(cueRows, formats);
 }
 
 function drawChart(rows, formats) {
   const conds = [...formats, ...rows.filter((r) => !formats.includes(r.condition)).map((r) => r.condition).filter((v, i, a) => a.indexOf(v) === i)];
-  const W = Math.max(640, conds.length * 70), H = 220, pad = 34, bw = 22;
+  const W = Math.max(640, conds.length * 74), H = 236, pad = 44, bw = 22;
   const y = (v) => H - pad - v * (H - pad - 14);
   let s = `<svg viewBox="0 0 ${W} ${H}" width="100%" style="max-width:${W}px">`;
   for (let t = 0; t <= 1.0001; t += 0.25) s += `<line x1="${pad}" x2="${W}" y1="${y(t)}" y2="${y(t)}" stroke="var(--line)"/><text x="4" y="${y(t) + 4}">${t * 100}%</text>`;
@@ -257,12 +293,12 @@ function drawChart(rows, formats) {
     const x0 = pad + 12 + i * ((W - pad - 12) / conds.length);
     ["judge", "meta"].forEach((rv, j) => {
       const r = rows.find((q) => q.condition === c && q.receiver === rv);
-      if (!r) return;
+      if (!r || r.accuracy == null) return;
       const x = x0 + j * (bw + 3);
       s += `<rect x="${x}" y="${y(r.accuracy)}" width="${bw}" height="${y(0) - y(r.accuracy)}" fill="var(--${rv})" rx="2"><title>${rv} ${c}: ${pct(r.accuracy)}</title></rect>`;
       if (r.acc_lo != null) s += `<line x1="${x + bw / 2}" x2="${x + bw / 2}" y1="${y(r.acc_lo)}" y2="${y(r.acc_hi)}" stroke="var(--ink)" stroke-width="1"/>`;
     });
-    s += `<text x="${x0}" y="${H - 12}">${esc(c)}</text>`;
+    s += `<text x="${x0}" y="${H - 16}" transform="rotate(-18 ${x0} ${H - 16})">${esc(c)}</text>`;
   });
   s += "</svg>";
   $("#chart").innerHTML = `<div class="legend"><span><i style="background:var(--judge)"></i>judge only</span><span><i style="background:var(--meta)"></i>judge + meta-agent</span><span>whiskers = 95% bootstrap CI</span></div>${s}`;

@@ -55,7 +55,7 @@ class OpenAIProvider(Provider):
                       for t in ch.logprobs.content]
         u = r.usage
         return LLMResponse(
-            text=ch.message.content, tokens=tokens, model=r.model,
+            text=ch.message.content, tokens=tokens, model=r.model, truncated=ch.finish_reason == "length",
             in_tokens=getattr(u, "prompt_tokens", 0) or 0, out_tokens=getattr(u, "completion_tokens", 0) or 0,
         )
 

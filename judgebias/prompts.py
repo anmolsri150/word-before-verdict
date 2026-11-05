@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from .cues import CUES, Presentation
 
-FORMATS = ("none", "warned", "plain", "data", "example", "evidence", "combined")
+FORMATS = ("none", "warned", "plain", "data", "example", "evidence", "combined", "plain_all")
 FORMAT_INFO = {
     "none": "No bias information (plain judging prompt).",
     "warned": "Generic warning: ignore order and labels (proposal baseline 2).",
@@ -16,6 +16,8 @@ FORMAT_INFO = {
     "example": "2-3 past questions where the cue misled the judge, with correct answers.",
     "evidence": "This question's verdicts under re-run / swapped order / labels removed.",
     "combined": "Data-driven plus evidence-driven.",
+    "plain_all": "Plain English for EVERY measured bias, not just the cue present (realistic: in use you don't "
+                 "know which cue a pair carries).",
 }
 
 JSON_INSTRUCTIONS = (
@@ -140,11 +142,19 @@ def evidence_text(evidence: list[tuple[str, str | None]]) -> str | None:
             "labeled A and B above):\n" + "\n".join(lines))
 
 
-def info_for(fmt: str, cue: str, profile: dict | None, evidence: list | None) -> str | None:
+def plain_all_text(profiles_ds: dict) -> str | None:
+    lines = [f"- {plain_text(c, p)}" for c, p in sorted(profiles_ds.items())]
+    return ("From your past judgments, these tendencies were measured:\n" + "\n".join(lines)) if lines else None
+
+
+def info_for(fmt: str, cue: str, profile: dict | None, evidence: list | None,
+             profiles_ds: dict | None = None) -> str | None:
     if fmt == "none":
         return None
     if fmt == "warned":
         return warned_text(cue)
+    if fmt == "plain_all":
+        return plain_all_text(profiles_ds or ({cue: profile} if profile else {}))
     if profile is None and fmt in ("plain", "data", "example", "combined"):
         return None
     if fmt == "plain":

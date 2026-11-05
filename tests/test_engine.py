@@ -38,11 +38,12 @@ def test_full_pipeline_and_row_counts(tmp_path):
             assert per[(cue, "meta", f)] == 2 * n_eval
             assert per[(cue, "judge", f)] == 2 * n_eval or f == "example"
         for b in c.baselines:
-            assert per[(cue, "judge", b)] == 2 * n_eval
+            expected = 0 if (b == "blind" and cue == "position") else 2 * n_eval  # nothing to blind
+            assert per[(cue, "judge", b)] == expected
     assert per[("nocue", "judge", "none")] == n_eval
     assert all(r["split"] == "eval" for r in rows)
     # every metrics row has an accuracy in [0, 1]
-    assert all(0 <= t["accuracy"] <= 1 for t in m["table"])
+    assert all(0 <= t["accuracy"] <= 1 for t in m["table"] if t["n"])
     # profile was built per cue from the profile split only
     assert set(m["profiles"]["llmbar"]) == set(c.cues)
 
@@ -108,3 +109,50 @@ def test_abort_when_calls_fail(tmp_path, monkeypatch):
 def test_estimate():
     e = estimate(cfg())
     assert e["total"] == e["probes"] + e["interventions"] + e["synth_max"] and e["items"] == 24
+
+
+def test_api_failures_are_excluded_not_counted_wrong(tmp_path, monkeypatch):
+    """Regression for run 4: a failed judge call made the meta-agent look better."""
+    store = Store(tmp_path / "db.sqlite")
+    c = cfg(cues=["position"], formats=["none", "warned"], baselines=["swap_tie"], n_per_subset=10)
+    rid = store.create_run("flaky", c.to_dict())
+    runner = Runner(store, rid, c)
+    real = runner.judge.complete
+    calls = {"n": 0}
+
+    async def flaky(system, user, nonce=0):
+        calls["n"] += 1
+        if calls["n"] % 9 == 0 and "First judge" not in user:
+            return LLMResponse(None, error="gave up after retries: 429 RESOURCE_EXHAUSTED")
+        return await real(system, user, nonce)
+    monkeypatch.setattr(runner.judge, "complete", flaky)
+    m = asyncio.run(runner.run())
+    rows = store.get_evals(rid, limit=100000)
+    failed = [r for r in rows if r["extra"]["api_error"]]
+    assert failed, "expected some rows to depend on a failed call"
+    # every meta row whose judge call failed is marked, so it can't count as a meta 'win'
+    for r in rows:
+        if r["receiver"] == "meta" and r["extra"].get("judge_verdict") is None:
+            assert r["extra"]["api_error"]
+    t = {(x["scope"], x["cue"], x["receiver"], x["condition"]): x for x in m["table"] if x["dataset"] == "llmbar"}
+    plain = t[("all", "position", "judge", "none")]
+    assert plain["api_failed"] > 0 and plain["n"] + plain["api_failed"] == 2 * m["n_items"]["eval"]
+    assert any("failed after retries" in n for n in m["notes"])
+
+
+def test_paired_delta_and_blind_baseline(tmp_path):
+    store = Store(tmp_path / "db.sqlite")
+    _, _, m = run(store, cfg(n_per_subset=30, cues=["recency"], formats=["none", "warned", "evidence"]))
+    t = {(x["scope"], x["cue"], x["receiver"], x["condition"]): x for x in m["table"] if x["dataset"] == "llmbar"}
+    w = t[("all", "recency", "judge", "warned")]
+    assert w["delta_lo"] <= w["delta_vs_plain"] <= w["delta_hi"]
+    assert abs(w["delta_vs_plain"] - (w["accuracy"] - t[("all", "recency", "judge", "none")]["accuracy"])) < 1e-9
+    assert ("all", "recency", "judge", "blind") in t
+
+
+def test_presets_validate_and_are_small():
+    from judgebias.config import PRESETS, preset_config
+    for name in PRESETS:
+        c = RunConfig.from_dict(preset_config(name))
+        if c.judge.provider != "mock":
+            assert estimate(c)["total"] < 700, name

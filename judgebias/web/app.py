@@ -21,7 +21,7 @@ from pydantic import BaseModel
 
 from .. import data as data_mod
 from ..cli import COLS
-from ..config import BASELINES, RECEIVERS, RunConfig
+from ..config import BASELINES, PRESETS, RECEIVERS, RunConfig, preset_config
 from ..cues import CUES
 from ..engine import Runner, estimate
 from ..env import KNOWN_KEYS, load_env, save_key
@@ -78,7 +78,20 @@ def meta():
         "datasets": data_mod.available(),
         "keys": {p: any(os.environ.get(k) for k in ks) if ks else True for p, ks in KEY_ENV.items()},
         "defaults": RunConfig().to_dict(),
+        "presets": [{"id": k, "label": v["label"], "help": v["help"]} for k, v in PRESETS.items()],
     }
+
+
+@app.get("/api/presets/{name}")
+def get_preset(name: str):
+    if name not in PRESETS:
+        raise HTTPException(404)
+    cfg = preset_config(name)
+    try:
+        est = estimate(RunConfig.from_dict(cfg))
+    except Exception as e:  # noqa: BLE001
+        est = {"error": str(e)}
+    return {"config": cfg, "estimate": est}
 
 
 @app.get("/api/models")

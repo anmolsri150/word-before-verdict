@@ -9,7 +9,8 @@ from .cues import CUES
 from .prompts import FORMATS
 from .providers import ModelSettings
 
-BASELINES = ("swap_tie", "majority", "swap_synthesize")
+BASELINES = ("swap_tie", "majority", "swap_synthesize", "blind")
+DEFAULT_FORMATS = ("none", "warned", "plain", "data", "example", "evidence", "combined")
 RECEIVERS = ("judge", "meta")
 
 DEFAULT_SUBSETS = {
@@ -28,7 +29,7 @@ class RunConfig:
     judge: ModelSettings = field(default_factory=lambda: ModelSettings("mock", "biased-judge-v1"))
     meta: ModelSettings | None = None      # None = same model as the judge (proposal default)
     cues: list[str] = field(default_factory=lambda: list(CUES))
-    formats: list[str] = field(default_factory=lambda: list(FORMATS))
+    formats: list[str] = field(default_factory=lambda: list(DEFAULT_FORMATS))
     receivers: list[str] = field(default_factory=lambda: list(RECEIVERS))
     baselines: list[str] = field(default_factory=lambda: list(BASELINES))
     n_examples: int = 3
@@ -81,3 +82,54 @@ class RunConfig:
     @classmethod
     def load(cls, path: str | Path) -> "RunConfig":
         return cls.from_dict(json.loads(Path(path).read_text()))
+
+
+# ------------------------------------------------------------------ presets
+# Small, fixed designs for demos. Both model presets use the same items and conditions,
+# so their results can be compared side by side.
+_DEMO_DESIGN = dict(
+    datasets={"llmbar": ["adv_neighbor", "adv_gptinst"]},   # adversarial pairs: where judges actually slip
+    n_per_subset=8,
+    profile_fraction=0.3,
+    seed=0,
+    cues=["position", "recency"],
+    formats=["none", "warned", "plain", "evidence"],        # baseline, over-correction, description, evidence
+    receivers=["judge", "meta"],
+    baselines=["swap_tie", "blind"],                         # both free: built from probe calls
+    n_examples=3,
+)
+
+PRESETS: dict[str, dict] = {
+    "demo_local": {
+        "label": "Demo: local Llama 3.1 8B (recommended)",
+        "help": "Free and unlimited. Needs Ollama running: brew install ollama, then ollama serve and "
+                "ollama pull llama3.1:8b. Small judges show order and label bias far more than frontier models.",
+        "config": dict(_DEMO_DESIGN, name="demo: llama3.1:8b (local)", concurrency=2, judge=dict(
+            provider="openai_compat", model="llama3.1:8b", base_url="http://localhost:11434/v1",
+            temperature=0.0, max_tokens=400, structured=True, logprobs=False)),
+    },
+    "demo_gemini": {
+        "label": "Demo: Gemini 3.1 Flash-Lite",
+        "help": "Uses your Gemini key. Kept at 2 parallel requests so a free-tier key stays under its "
+                "per-minute limit; expect roughly 30 minutes.",
+        "config": dict(_DEMO_DESIGN, name="demo: gemini-3.1-flash-lite", concurrency=2, judge=dict(
+            provider="gemini", model="gemini-3.1-flash-lite", temperature=0.0, max_tokens=1024,
+            structured=True, logprobs=False)),
+    },
+    "demo_mock": {
+        "label": "Demo: mock judge (instant, no key)",
+        "help": "Fake judge with planted biases. Shows every table and chart in seconds.",
+        "config": dict(_DEMO_DESIGN, name="demo: mock judge", n_per_subset=30, concurrency=16,
+                       formats=list(DEFAULT_FORMATS), baselines=list(BASELINES),
+                       cues=["position", "recency", "source"],
+                       judge=dict(provider="mock", model="biased-judge-v1", temperature=0.0, logprobs=True)),
+    },
+}
+
+
+def preset_config(name: str) -> dict:
+    full = RunConfig().to_dict()
+    full.update(PRESETS[name]["config"])
+    full["judge"] = {**RunConfig().judge.__dict__, **PRESETS[name]["config"]["judge"]}
+    full["meta"] = None
+    return full

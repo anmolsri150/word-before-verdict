@@ -23,8 +23,8 @@ from .store import Store
 ROOT = Path(__file__).resolve().parent.parent
 DB = ROOT / "runs" / "judgebias.db"
 
-COLS = ["dataset", "scope", "cue", "receiver", "condition", "n", "accuracy", "acc_lo", "acc_hi", "tie_rate",
-        "invalid", "flip_rate", "net_flip", "cue_pull", "confidence", "ece", "selectivity", "calls",
+COLS = ["dataset", "scope", "cue", "receiver", "condition", "n", "api_failed", "accuracy", "acc_lo", "acc_hi",
+        "tie_rate", "invalid", "flip_rate", "net_flip", "cue_pull", "confidence", "ece", "selectivity", "calls",
         "override_rate", "meta_gain_vs_plain_judge"]
 
 
@@ -38,7 +38,7 @@ def _fmt(v):
 
 def print_table(metrics: dict, scope: str = "all") -> None:
     rows = [r for r in metrics["table"] if r["scope"] == scope] or metrics["table"]
-    cols = ["dataset", "scope", "cue", "receiver", "condition", "n", "accuracy", "tie_rate", "net_flip",
+    cols = ["dataset", "scope", "cue", "receiver", "condition", "n", "api_failed", "accuracy", "tie_rate", "net_flip",
             "cue_pull", "selectivity", "ece", "calls"]
     widths = [max(len(c), *(len(_fmt(r.get(c))) for r in rows)) for c in cols]
     print("  ".join(c.ljust(w) for c, w in zip(cols, widths)))

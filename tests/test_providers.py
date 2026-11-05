@@ -111,3 +111,23 @@ def test_unreachable_server_fails_fast():
     t0 = _t.monotonic()
     r = asyncio.run(prov.complete("s", "u"))
     assert r.error and "cannot reach" in r.error and _t.monotonic() - t0 < 20
+
+
+def test_quota_and_network_classification():
+    from judgebias.providers.base import QuotaExhausted
+
+    class ReadError(Exception):
+        pass
+    assert isinstance(classify(ReadError(""), set()), RetryableError)
+    assert isinstance(classify(_E(429, "You exceeded your current quota. insufficient_quota"), set()), QuotaExhausted)
+    assert isinstance(classify(_E(429, "Quota exceeded for metric x, limit: 0, model: y"), set()), QuotaExhausted)
+    r = classify(_E(429, "RESOURCE_EXHAUSTED per minute"), set())
+    assert isinstance(r, RetryableError) and r.rate_limited
+
+
+def test_gemini_drops_logprobs_under_either_name():
+    prov = make_provider(ModelSettings("gemini", "gemini-x", logprobs=True))
+    e = classify(_E(400, "Logprobs is not enabled for this model"), prov._config("s", set())[1])
+    assert isinstance(e, UnsupportedParam)
+    config, _ = prov._config("s", {e.param})
+    assert config.response_logprobs is None and config.logprobs is None
