@@ -106,7 +106,9 @@ def _gemma(model_id: str, size: str) -> dict:
                 "(free tier: 30 / 16K), about 20 calls a minute, so expect 25-30 minutes. Quotas are per model, "
                 "so the 26B and 31B demos can run at the same time. Thinking is set to minimal to save tokens.",
         "config": dict(_DEMO_DESIGN, name=f"demo: {model_id}", concurrency=4, judge=dict(
-            provider="gemini", model=model_id, temperature=0.0, max_tokens=768, reasoning_effort="minimal",
+            # 256 is plenty: verdict and confidence come first; a capped 'reason' costs nothing,
+            # and Gemma at temperature 0 sometimes loops inside 'reason' until the cap
+            provider="gemini", model=model_id, temperature=0.0, max_tokens=256, reasoning_effort="minimal",
             structured=True, logprobs=False, rpm=28, tpm=15000)),
     }
 

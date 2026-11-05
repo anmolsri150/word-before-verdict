@@ -196,3 +196,15 @@ def test_pause_partial_results_then_resume_without_resending(tmp_path, monkeypat
     assert store.get_run(rid)["status"] == "done" and not m2["partial"]
     assert first_batch + r2.prog["new_calls"] == unique_calls
     assert all(not r.get("pending") for r in m2["table"])
+
+
+def test_cache_never_crosses_models_and_dedup_is_counted_separately(tmp_path):
+    store = Store(tmp_path / "db.sqlite")
+    base = dict(cues=["position", "recency"], formats=["none"], baselines=[], receivers=["judge"], n_per_subset=6)
+    _, r1, _ = run(store, cfg(**base))
+    assert r1.prog["cached"] == 0 and r1.prog["dedup"] > 0     # first run: only in-run reuse
+    _, r2, _ = run(store, cfg(**base, judge=ModelSettings("mock", "another-model")))
+    assert r2.prog["cached"] == 0                               # a different model never reuses replies
+    assert r2.prog["new_calls"] == r1.prog["new_calls"]
+    _, r3, _ = run(store, cfg(**base))
+    assert r3.prog["new_calls"] == 0 and r3.prog["cached"] > 0  # same model again: all from cache

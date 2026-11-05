@@ -209,9 +209,11 @@ async function runView(id) {
       <div class="card"><div class="row"><b>${esc(p.phase || run.status)}</b><span class="spacer"></span><span class="small muted">${p.done || 0} / ${p.total || 0} calls${eta ? ` · ~${Math.ceil(eta / 60)} min left` : ""}</span></div>
         <div class="bar" style="margin:8px 0"><div style="width:${(run.status === "done" ? 1 : f) * 100}%"></div></div>
         <div class="kpis"><div class="kpi"><div class="v">${(p.new_calls || 0).toLocaleString()}</div><div class="l">new API calls</div></div>
-          <div class="kpi"><div class="v">${(p.cached || 0).toLocaleString()}</div><div class="l">served from cache</div></div>
+          <div class="kpi" title="Prompts this run needs more than once (e.g. the unlabeled pair is used by position, no-cue and labels-removed). Sent once, reused."><div class="v">${(p.dedup || 0).toLocaleString()}</div><div class="l">reused within this run</div></div>
+          <div class="kpi" title="Answered by an earlier run with the same model, settings and prompt."><div class="v">${(p.cached || 0).toLocaleString()}</div><div class="l">from earlier runs</div></div>
           <div class="kpi"><div class="v ${p.errors ? "neg" : ""}">${p.errors || 0}</div><div class="l">failed calls (excluded)</div></div>
-          ${p.truncated ? `<div class="kpi"><div class="v neg">${p.truncated}</div><div class="l">replies cut off at max tokens</div></div>` : ""}
+          ${p.truncated ? `<div class="kpi" title="Cut off after the verdict and confidence were written, so they still count. Usually the model looping in its reason."><div class="v">${p.truncated}</div><div class="l">cut off, verdict kept</div></div>` : ""}
+          ${p.truncated_lost ? `<div class="kpi" title="Cut off before a verdict could be read; counted invalid."><div class="v neg">${p.truncated_lost}</div><div class="l">cut off, verdict lost</div></div>` : ""}
           <div class="kpi"><div class="v">${((p.in_tokens || 0) / 1e6).toFixed(2)}M</div><div class="l">input tokens</div></div>
           <div class="kpi"><div class="v">${((p.out_tokens || 0) / 1e6).toFixed(2)}M</div><div class="l">output tokens</div></div>
           ${run.metrics?.usage?.cost_usd_this_run != null ? `<div class="kpi"><div class="v">$${run.metrics.usage.cost_usd_this_run.toFixed(2)}</div><div class="l">cost this run</div></div>` : ""}</div>

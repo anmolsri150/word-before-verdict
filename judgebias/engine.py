@@ -70,7 +70,9 @@ class Runner:
         self.sem: asyncio.Semaphore | None = None
         self.memo: dict[str, dict] = {}
         self.inflight: dict[str, asyncio.Future] = {}
-        self.prog = {"phase": "starting", "done": 0, "total": 0, "cached": 0, "new_calls": 0, "errors": 0,
+        # cached = answered by an earlier run (same model + settings + prompt); dedup = a prompt this run
+        # needs more than once (e.g. the unlabeled pair serves position, no-cue and labels-removed)
+        self.prog = {"phase": "starting", "done": 0, "total": 0, "cached": 0, "dedup": 0, "new_calls": 0, "errors": 0,
                      "in_tokens": 0, "out_tokens": 0, "started": time.time(), "last_error": None}
         self._last_flush = 0.0
         self.notes: set[str] = set()
@@ -89,12 +91,12 @@ class Runner:
         key = call_key(prov.s.cache_signature(), system, user, nonce)
         if key in self.memo:
             self.prog["done"] += 1
-            self.prog["cached"] += 1
+            self.prog["dedup"] += 1   # same prompt already used in this run
             return self.memo[key]
         if key in self.inflight:
             rec = await self.inflight[key]
             self.prog["done"] += 1
-            self.prog["cached"] += 1
+            self.prog["dedup"] += 1   # same prompt already used in this run
             return rec
         fut = asyncio.get_running_loop().create_future()
         self.inflight[key] = fut
@@ -135,7 +137,8 @@ class Runner:
                 for n in resp.notes or []:
                     self.notes.add(n)
                 if resp.truncated:
-                    self.prog["truncated"] = self.prog.get("truncated", 0) + 1
+                    k = "truncated" if parsed.verdict is not None else "truncated_lost"
+                    self.prog[k] = self.prog.get(k, 0) + 1
                 if resp.error:
                     self.prog["errors"] += 1
                     self.prog["last_error"] = resp.error
@@ -201,8 +204,12 @@ class Runner:
                                "them are excluded from the metrics (see the 'API failed' column). Resume, or "
                                "Clone with fewer parallel requests, to retry only the failed calls.")
             if self.prog.get("truncated"):
-                self.notes.add(f"{self.prog['truncated']} replies hit the max output tokens limit and were cut off. "
-                               "Raise 'Max output tokens' (reasoning models need more).")
+                self.notes.add(f"{self.prog['truncated']} replies were cut off at max output tokens AFTER the verdict "
+                               "and confidence were written, so they still count. Usually the model looping inside "
+                               "'reason'; raising max tokens won't help, it only spends more tokens.")
+            if self.prog.get("truncated_lost"):
+                self.notes.add(f"{self.prog['truncated_lost']} replies were cut off before a verdict could be read "
+                               "(counted invalid). Raise 'Max output tokens', or lower thinking effort.")
             metrics["notes"] = sorted(self.notes)
             metrics["usage"] = self._usage()
             metrics["n_items"] = {"profile": sum(i["split"] == "profile" for i in items),
@@ -242,7 +249,8 @@ class Runner:
         cost = None
         if self.cfg.price_in_per_m is not None and self.cfg.price_out_per_m is not None:
             cost = (p["in_tokens"] * self.cfg.price_in_per_m + p["out_tokens"] * self.cfg.price_out_per_m) / 1e6
-        return {"new_calls": p["new_calls"], "cached_calls": p["cached"], "in_tokens": p["in_tokens"],
+        return {"new_calls": p["new_calls"], "cached_calls": p["cached"], "reused_in_run": p.get("dedup", 0),
+                "in_tokens": p["in_tokens"],
                 "out_tokens": p["out_tokens"], "cost_usd_this_run": cost, "errors": p["errors"],
                 "seconds": round(time.time() - p["started"], 1)}
 

@@ -40,7 +40,7 @@ _active: dict[int, dict] = {}   # run_id -> {"thread", "cancel", "runner"}
 
 # Runs that were 'running' when the server died can be resumed from cache.
 for _r in store.list_runs():
-    if _r["status"] in ("running", "queued"):
+    if _r["status"] in ("running", "queued", "pausing"):
         store.update_run(_r["id"], status="interrupted")
 
 
