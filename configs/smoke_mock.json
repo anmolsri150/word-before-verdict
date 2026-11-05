@@ -1,0 +1,13 @@
+{
+  "name": "smoke test (mock judge, no API key)",
+  "datasets": {"llmbar": ["natural", "adv_neighbor"], "mtbench": ["llmbar200"]},
+  "n_per_subset": 30,
+  "profile_fraction": 0.3,
+  "seed": 0,
+  "judge": {"provider": "mock", "model": "biased-judge-v1", "temperature": 0.0, "logprobs": true},
+  "cues": ["position", "recency", "source"],
+  "formats": ["none", "warned", "plain", "data", "example", "evidence", "combined"],
+  "receivers": ["judge", "meta"],
+  "baselines": ["swap_tie", "majority", "swap_synthesize"],
+  "concurrency": 16
+}

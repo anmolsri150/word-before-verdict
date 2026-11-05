@@ -1,0 +1,51 @@
+{
+  "name": "full proposal grid (all LLMBar + MT-Bench clear/tie)",
+  "datasets": {
+    "llmbar": [
+      "natural",
+      "adv_neighbor",
+      "adv_gptinst",
+      "adv_gptout",
+      "adv_manual"
+    ],
+    "mtbench": [
+      "clear",
+      "tie"
+    ]
+  },
+  "n_per_subset": null,
+  "profile_fraction": 0.3,
+  "seed": 0,
+  "judge": {
+    "provider": "anthropic",
+    "model": "claude-sonnet-5-5",
+    "temperature": null,
+    "max_tokens": 1024,
+    "structured": true,
+    "logprobs": false
+  },
+  "cues": [
+    "position",
+    "recency",
+    "source"
+  ],
+  "formats": [
+    "none",
+    "warned",
+    "plain",
+    "data",
+    "example",
+    "evidence",
+    "combined"
+  ],
+  "receivers": [
+    "judge",
+    "meta"
+  ],
+  "baselines": [
+    "swap_tie",
+    "majority",
+    "swap_synthesize"
+  ],
+  "concurrency": 8
+}

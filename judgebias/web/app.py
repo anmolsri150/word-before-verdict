@@ -1,0 +1,231 @@
+"""Local web app: launch runs, watch progress, browse past runs and raw calls.
+
+Start with:  python -m judgebias.cli serve   (binds to 127.0.0.1:8000)
+"""
+from __future__ import annotations
+
+import asyncio
+import csv
+import io
+import json
+import os
+import subprocess
+import sys
+import threading
+from pathlib import Path
+
+from fastapi import FastAPI, HTTPException
+from fastapi.responses import FileResponse, PlainTextResponse, Response
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel
+
+from .. import data as data_mod
+from ..cli import COLS
+from ..config import BASELINES, RECEIVERS, RunConfig
+from ..cues import CUES
+from ..engine import Runner, estimate
+from ..env import KNOWN_KEYS, load_env, save_key
+from ..prompts import FORMAT_INFO, FORMATS
+from ..providers import KEY_ENV, PROVIDERS, ModelSettings, make_provider
+from ..store import Store
+
+ROOT = Path(__file__).resolve().parent.parent.parent
+STATIC = Path(__file__).resolve().parent / "static"
+DB = ROOT / "runs" / "judgebias.db"
+
+load_env()
+store = Store(DB)
+app = FastAPI(title="judgebias")
+_active: dict[int, dict] = {}   # run_id -> {"thread", "cancel", "runner"}
+
+# Runs that were 'running' when the server died can be resumed from cache.
+for _r in store.list_runs():
+    if _r["status"] in ("running", "queued"):
+        store.update_run(_r["id"], status="interrupted")
+
+
+def _start(run_id: int, cfg: RunConfig) -> None:
+    cancel = threading.Event()
+    runner = Runner(store, run_id, cfg, cancel)
+
+    def target():
+        try:
+            asyncio.run(runner.run())
+        except Exception:  # noqa: BLE001  status/error already written by the runner
+            pass
+        finally:
+            _active.pop(run_id, None)
+
+    t = threading.Thread(target=target, daemon=True, name=f"run-{run_id}")
+    _active[run_id] = {"thread": t, "cancel": cancel, "runner": runner}
+    t.start()
+
+
+class StartBody(BaseModel):
+    config: dict
+
+
+class KeyBody(BaseModel):
+    name: str
+    value: str
+
+
+@app.get("/api/meta")
+def meta():
+    return {
+        "providers": PROVIDERS, "cues": {k: v["values"] for k, v in CUES.items()},
+        "formats": FORMATS, "format_info": FORMAT_INFO, "receivers": RECEIVERS, "baselines": BASELINES,
+        "datasets": data_mod.available(),
+        "keys": {p: any(os.environ.get(k) for k in ks) if ks else True for p, ks in KEY_ENV.items()},
+        "defaults": RunConfig().to_dict(),
+    }
+
+
+@app.get("/api/models")
+async def models(provider: str, base_url: str | None = None):
+    try:
+        prov = make_provider(ModelSettings(provider, "x", base_url=base_url))
+        return {"models": await asyncio.wait_for(prov.list_models(), timeout=30)}
+    except Exception as e:  # noqa: BLE001
+        raise HTTPException(400, f"{type(e).__name__}: {e}") from e
+
+
+@app.post("/api/keys")
+def set_key(body: KeyBody):
+    if body.name not in KNOWN_KEYS:
+        raise HTTPException(400, "unknown key name")
+    save_key(body.name, body.value.strip())
+    return {"ok": True}
+
+
+@app.post("/api/estimate")
+def api_estimate(body: StartBody):
+    try:
+        return estimate(RunConfig.from_dict(body.config))
+    except Exception as e:  # noqa: BLE001
+        raise HTTPException(400, str(e)) from e
+
+
+@app.post("/api/runs")
+def create_run(body: StartBody):
+    try:
+        cfg = RunConfig.from_dict(body.config)
+    except Exception as e:  # noqa: BLE001
+        raise HTTPException(400, str(e)) from e
+    run_id = store.create_run(cfg.name, cfg.to_dict())
+    _start(run_id, cfg)
+    return {"id": run_id}
+
+
+@app.get("/api/runs")
+def list_runs():
+    return [{k: r.get(k) for k in ("id", "name", "created", "updated", "status", "progress", "error")} |
+            {"judge": (r.get("config") or {}).get("judge"), "active": r["id"] in _active}
+            for r in store.list_runs()]
+
+
+@app.get("/api/runs/{run_id}")
+def get_run(run_id: int):
+    r = store.get_run(run_id)
+    if not r:
+        raise HTTPException(404)
+    if run_id in _active:
+        r["progress"] = _active[run_id]["runner"].prog
+    r["active"] = run_id in _active
+    return r
+
+
+@app.post("/api/runs/{run_id}/cancel")
+def cancel_run(run_id: int):
+    if run_id not in _active:
+        raise HTTPException(400, "run is not active")
+    _active[run_id]["cancel"].set()
+    return {"ok": True}
+
+
+@app.post("/api/runs/{run_id}/resume")
+def resume_run(run_id: int):
+    r = store.get_run(run_id)
+    if not r:
+        raise HTTPException(404)
+    if run_id in _active:
+        raise HTTPException(400, "already running")
+    _start(run_id, RunConfig.from_dict(r["config"]))
+    return {"ok": True}
+
+
+@app.delete("/api/runs/{run_id}")
+def delete_run(run_id: int):
+    if run_id in _active:
+        raise HTTPException(400, "cancel the run first")
+    store.delete_run(run_id)
+    return {"ok": True}
+
+
+@app.get("/api/runs/{run_id}/evals")
+def get_evals(run_id: int, cue: str = "", condition: str = "", receiver: str = "", dataset: str = "",
+              correct: str = "", limit: int = 200, offset: int = 0):
+    where = {"cue": cue, "condition": condition, "receiver": receiver, "dataset": dataset,
+             "correct": int(correct) if correct in ("0", "1") else None}
+    return {"rows": store.get_evals(run_id, where, limit=min(limit, 1000), offset=offset),
+            "total": store.count_evals(run_id)}
+
+
+@app.get("/api/calls/{key}")
+def get_call(key: str):
+    c = store.get_call(key)
+    if not c:
+        raise HTTPException(404)
+    c.pop("tokens", None)
+    return c
+
+
+@app.get("/api/runs/{run_id}/export/{kind}")
+def export(run_id: int, kind: str):
+    r = store.get_run(run_id)
+    if not r:
+        raise HTTPException(404)
+    if kind == "metrics.json":
+        return Response(json.dumps(r.get("metrics"), indent=2), media_type="application/json",
+                        headers={"Content-Disposition": f"attachment; filename=run{run_id}_metrics.json"})
+    buf = io.StringIO()
+    if kind == "metrics.csv":
+        table = (r.get("metrics") or {}).get("table", [])
+        keys = sorted({k for row in table for k in row},
+                      key=lambda k: (k not in COLS, COLS.index(k) if k in COLS else 0, k))
+        w = csv.DictWriter(buf, fieldnames=keys)
+        w.writeheader()
+        w.writerows(table)
+    elif kind == "evals.csv":
+        rows = store.get_evals(run_id, limit=10**7)
+        if rows:
+            w = csv.DictWriter(buf, fieldnames=list(rows[0]))
+            w.writeheader()
+            for row in rows:
+                row["extra"] = json.dumps(row["extra"])
+                w.writerow(row)
+    else:
+        raise HTTPException(404)
+    return PlainTextResponse(buf.getvalue(), media_type="text/csv",
+                             headers={"Content-Disposition": f"attachment; filename=run{run_id}_{kind}"})
+
+
+@app.post("/api/data/prepare")
+def prepare_data():
+    p = subprocess.run([sys.executable, str(ROOT / "scripts" / "prepare_data.py")], capture_output=True,
+                       text=True, timeout=600)
+    return {"ok": p.returncode == 0, "log": (p.stdout + p.stderr)[-4000:], "datasets": data_mod.available()}
+
+
+@app.get("/api/data/stats")
+def data_stats():
+    path = ROOT / "data" / "processed" / "stats.json"
+    return json.loads(path.read_text()) if path.exists() else {}
+
+
+app.mount("/static", StaticFiles(directory=STATIC), name="static")
+
+
+@app.get("/")
+def index():
+    return FileResponse(STATIC / "index.html")

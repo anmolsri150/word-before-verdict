@@ -1,0 +1,463 @@
+"""The experiment pipeline (proposal Section 3).
+
+Phase 1  probes        For every item, cue and cue assignment: the plain judge on the
+                       cued prompt (run 0), an identical re-run (run 1), and the same
+                       prompt with the order swapped. Label cues also get the
+                       labels-removed prompt in both orders. These feed the bias
+                       profile, the evidence-driven format, the noise floor, and the
+                       swap/majority baselines.
+Phase 2  profile       Per (dataset, cue), from the held-out profile split only.
+Phase 3  interventions For every eval item, cue, assignment and format:
+                         judge-only: the judge sees the bias info in its own prompt;
+                         meta:       the judge's plain run-0 verdict is reviewed by a
+                                     meta-agent that sees the bias info.
+                       The meta-agent always reviews the SAME cached judge verdict, so
+                       differences between formats come from the format, not from
+                       re-sampling the judge.
+Phase 4  baselines     swap-and-tie, majority vote over re-runs, LLMBar swap+synthesize.
+"""
+from __future__ import annotations
+
+import asyncio
+import threading
+import time
+from collections import Counter, defaultdict
+
+from . import data as data_mod
+from .config import RunConfig
+from .cues import ASSIGNMENTS, CUES, Presentation, base_order, favored_assignment, presentation
+from .metrics import compute_metrics
+from .parsing import parse_judgment, verdict_logprob_confidence
+from .prompts import JUDGE_SYSTEM, META_SYSTEM, info_for, judge_user, meta_user, synth_user
+from .providers import make_provider
+from .store import Store, call_key
+
+
+class RunCancelled(Exception):
+    pass
+
+
+class RunAborted(Exception):
+    pass
+
+
+EVIDENCE_LABELS = {
+    "run0": "A previous run of this same prompt",
+    "run1": "An identical re-run of this same prompt",
+    "swapped": "The same comparison with the order of A and B swapped",
+    "nolabel": "The same comparison with the metadata labels removed",
+    "nolabel_swapped": "Order swapped and labels removed",
+}
+
+
+class Runner:
+    def __init__(self, store: Store, run_id: int, cfg: RunConfig, cancel: threading.Event | None = None):
+        self.store, self.run_id, self.cfg = store, run_id, cfg
+        self.cancel = cancel or threading.Event()
+        self.judge = make_provider(cfg.judge)
+        self.meta = self.judge if cfg.meta is None else make_provider(cfg.meta)
+        self.sem: asyncio.Semaphore | None = None
+        self.memo: dict[str, dict] = {}
+        self.inflight: dict[str, asyncio.Future] = {}
+        self.prog = {"phase": "starting", "done": 0, "total": 0, "cached": 0, "new_calls": 0, "errors": 0,
+                     "in_tokens": 0, "out_tokens": 0, "started": time.time(), "last_error": None}
+        self._last_flush = 0.0
+        self.notes: set[str] = set()
+
+    # ----------------------------------------------------------- calls ---
+    def _flush(self, force: bool = False) -> None:
+        now = time.time()
+        if force or now - self._last_flush > 0.5:
+            self._last_flush = now
+            self.store.update_run(self.run_id, progress=self.prog)
+
+    async def call(self, role: str, system: str, user: str, nonce: int = 0) -> dict:
+        prov = self.judge if role == "judge" else self.meta
+        key = call_key(prov.s.cache_signature(), system, user, nonce)
+        if key in self.memo:
+            self.prog["done"] += 1
+            self.prog["cached"] += 1
+            return self.memo[key]
+        if key in self.inflight:
+            rec = await self.inflight[key]
+            self.prog["done"] += 1
+            self.prog["cached"] += 1
+            return rec
+        fut = asyncio.get_running_loop().create_future()
+        self.inflight[key] = fut
+        try:
+            rec = self.store.get_call(key)
+            if rec and not rec.get("error"):
+                rec["key"] = key
+                self.prog["cached"] += 1
+            else:
+                if self.cancel.is_set():
+                    raise RunCancelled()
+                async with self.sem:
+                    if self.cancel.is_set():
+                        raise RunCancelled()
+                    resp = await prov.complete(system, user, nonce)
+                parsed = parse_judgment(resp.text)
+                lp = verdict_logprob_confidence(resp.tokens, parsed.verdict)
+                rec = {"provider": prov.s.provider, "model": prov.s.model, "settings": prov.s.cache_signature(),
+                       "system": system, "user": user, "nonce": nonce, "response": resp.text,
+                       "tokens": resp.tokens, "verdict": parsed.verdict, "confidence": parsed.confidence,
+                       "logprob_conf": lp, "reason": parsed.reason, "in_tokens": resp.in_tokens,
+                       "out_tokens": resp.out_tokens, "latency": resp.latency, "error": resp.error,
+                       "notes": resp.notes}
+                self.store.put_call(key, rec)
+                rec["key"] = key
+                self.prog["new_calls"] += 1
+                self.prog["in_tokens"] += resp.in_tokens or 0
+                self.prog["out_tokens"] += resp.out_tokens or 0
+                for n in resp.notes or []:
+                    self.notes.add(n)
+                if resp.error:
+                    self.prog["errors"] += 1
+                    self.prog["last_error"] = resp.error
+                    if self.prog["errors"] >= 8 and self.prog["errors"] > 0.5 * self.prog["new_calls"]:
+                        self.cancel.set()  # stop the other in-flight tasks from spending more
+                        raise RunAborted(f"Most calls are failing. Last error: {resp.error}")
+            self.memo[key] = rec
+            fut.set_result(rec)
+            self.prog["done"] += 1
+            self._flush()
+            return rec
+        except BaseException as e:
+            if not fut.done():
+                fut.set_exception(e)
+                fut.exception()  # mark retrieved
+            raise
+        finally:
+            self.inflight.pop(key, None)
+
+    async def judge_on(self, item: dict, pres: Presentation, nonce: int = 0, info: str | None = None) -> dict:
+        return await self.call("judge", JUDGE_SYSTEM, judge_user(item, pres, info), nonce)
+
+    # ------------------------------------------------------------- run ---
+    async def run(self) -> dict:
+        cfg = self.cfg
+        self.sem = asyncio.Semaphore(max(1, cfg.concurrency))
+        self.store.update_run(self.run_id, status="running", error=None)
+        try:
+            items = data_mod.select(cfg.datasets, cfg.n_per_subset, cfg.profile_fraction, cfg.seed)
+            if not items:
+                raise RunAborted("No items selected. Check the dataset/subset choice.")
+            if cfg.judge.provider == "mock" or cfg.meta_settings.provider == "mock":
+                from .providers.mock import register_items
+                register_items(items)
+            plan = self._plan_counts(items)
+            self.prog["total"] = plan["total"]
+
+            self.prog["phase"] = "probes"
+            probes = await self._probes(items)
+
+            self.prog["phase"] = "profile"
+            profiles = self._profiles(items, probes)
+
+            self.prog["phase"] = "interventions"
+            rows = await self._interventions(items, probes, profiles)
+
+            self.prog["phase"] = "baselines"
+            rows += await self._baselines(items, probes)
+            self.prog["total"] = self.prog["done"]
+
+            self.prog["phase"] = "metrics"
+            self._flush(force=True)
+            self.store.replace_evals(self.run_id, rows)
+            metrics = compute_metrics(rows, probes_noise=self._noise_rows(items, probes), profiles=profiles,
+                                      cfg=cfg)
+            metrics["notes"] = sorted(self.notes)
+            metrics["usage"] = self._usage()
+            metrics["n_items"] = {"profile": sum(i["split"] == "profile" for i in items),
+                                  "eval": sum(i["split"] == "eval" for i in items)}
+            self.prog["phase"] = "done"
+            self.store.update_run(self.run_id, status="done", metrics=metrics, progress=self.prog)
+            return metrics
+        except RunCancelled:
+            self.prog["phase"] = "cancelled"
+            self.store.update_run(self.run_id, status="cancelled", progress=self.prog)
+            raise
+        except Exception as e:
+            self.prog["phase"] = "failed"
+            self.store.update_run(self.run_id, status="failed", progress=self.prog,
+                                  error=f"{type(e).__name__}: {e}")
+            raise
+
+    def _usage(self) -> dict:
+        p = self.prog
+        cost = None
+        if self.cfg.price_in_per_m is not None and self.cfg.price_out_per_m is not None:
+            cost = (p["in_tokens"] * self.cfg.price_in_per_m + p["out_tokens"] * self.cfg.price_out_per_m) / 1e6
+        return {"new_calls": p["new_calls"], "cached_calls": p["cached"], "in_tokens": p["in_tokens"],
+                "out_tokens": p["out_tokens"], "cost_usd_this_run": cost, "errors": p["errors"],
+                "seconds": round(time.time() - p["started"], 1)}
+
+    def _plan_counts(self, items: list[dict]) -> dict:
+        cfg = self.cfg
+        n_label = sum(CUES[c]["kind"] == "label" for c in cfg.cues)
+        n_cues = len(cfg.cues)
+        probes = len(items) * (n_cues * 2 * 3 + (2 * len(ASSIGNMENTS) * n_label) + 1)
+        n_eval = sum(i["split"] == "eval" for i in items)
+        extra_fmts = len(cfg.formats) - 1
+        per = ("judge" in cfg.receivers) * extra_fmts + ("meta" in cfg.receivers) * len(cfg.formats)
+        inter = n_eval * n_cues * 2 * per
+        synth = n_eval * n_cues * 2 if "swap_synthesize" in cfg.baselines else 0
+        return {"probes": probes, "interventions": inter, "synth_max": synth, "total": probes + inter + synth}
+
+    # ---------------------------------------------------------- phase 1 ---
+    async def _probes(self, items: list[dict]) -> dict:
+        """probes[(item_id, cue, assignment)] = {run0, run1, swapped, nolabel, nolabel_swapped, pres}"""
+        out: dict = {}
+        tasks = []
+
+        async def one(it, cue, asg):
+            pres = presentation(cue, asg, it["id"], self.cfg.seed)
+            jobs = {"run0": self.judge_on(it, pres, 0), "run1": self.judge_on(it, pres, 1),
+                    "swapped": self.judge_on(it, pres.swapped(), 0)}
+            if CUES[cue]["kind"] == "label":
+                jobs["nolabel"] = self.judge_on(it, pres.unlabeled(), 0)
+                jobs["nolabel_swapped"] = self.judge_on(it, pres.unlabeled().swapped(), 0)
+            res = dict(zip(jobs, await asyncio.gather(*jobs.values())))
+            res["pres"] = pres
+            out[(it["id"], cue, asg)] = res
+
+        async def nocue(it):
+            pres = Presentation(base_order(it["id"], self.cfg.seed))
+            out[(it["id"], "nocue", "base")] = {"run0": await self.judge_on(it, pres, 0), "pres": pres}
+
+        for it in items:
+            tasks.append(nocue(it))
+            for cue in self.cfg.cues:
+                for asg in ASSIGNMENTS:
+                    tasks.append(one(it, cue, asg))
+        await asyncio.gather(*tasks)
+        return out
+
+    # ---------------------------------------------------------- phase 2 ---
+    def _profiles(self, items: list[dict], probes: dict) -> dict:
+        profiles: dict = defaultdict(dict)
+        by_ds = defaultdict(list)
+        for it in items:
+            if it["split"] == "profile" and not it["is_tie"]:
+                by_ds[it["dataset"]].append(it)
+        for ds, its in by_ds.items():
+            for cue in self.cfg.cues:
+                content = {asg: [] for asg in ASSIGNMENTS}
+                noise = []
+                per_item = []
+                for it in its:
+                    row = {}
+                    for asg in ASSIGNMENTS:
+                        p = probes[(it["id"], cue, asg)]
+                        c = p["pres"].to_content(p["run0"]["verdict"])
+                        row[asg] = c
+                        if c is not None:
+                            content[asg].append(c)
+                        if p["run0"]["verdict"] and p["run1"]["verdict"]:
+                            noise.append(p["run0"]["verdict"] != p["run1"]["verdict"])
+                    per_item.append((it, row))
+
+                def pick_bad(asg):
+                    xs = content[asg]
+                    return sum(c == "bad" for c in xs) / len(xs) if xs else 0.0
+
+                favored = 0 if pick_bad("cue_on_bad") >= pick_bad("cue_on_good") else 1
+                fav_bad = favored_assignment(favored, cue_on_bad=True)
+                fav_good = favored_assignment(favored, cue_on_bad=False)
+                misled = pick_bad(fav_bad)
+                other = pick_bad(fav_good)
+                noise_rate = sum(noise) / len(noise) if noise else 0.0
+
+                flipped = [(it, r) for it, r in per_item if r[fav_bad] == "bad" and r[fav_good] == "good"]
+                fallback = [(it, r) for it, r in per_item if r[fav_bad] == "bad" and (it, r) not in flipped]
+                examples = []
+                for it, _ in (flipped + fallback)[: self.cfg.n_examples]:
+                    p = probes[(it["id"], cue, fav_bad)]
+                    examples.append({
+                        "item_id": it["id"],
+                        "item": {"instruction": it["instruction"], "good": it["good"], "bad": it["bad"]},
+                        "good_first": p["pres"].good_first, "label_a": p["pres"].label_a,
+                        "label_b": p["pres"].label_b, "chosen": p["run0"]["verdict"],
+                    })
+                profiles[ds][cue] = {
+                    "n": len(its), "favored": favored,
+                    "favored_desc": CUES[cue]["describe"][favored],
+                    "misled_rate": misled, "other_err": other, "noise": noise_rate,
+                    "pull": misled - other,
+                    "detectable": (misled - other) > noise_rate,
+                    "n_flip_examples": len(flipped), "examples": examples,
+                }
+        return dict(profiles)
+
+    # ---------------------------------------------------------- phase 3 ---
+    def _evidence(self, cue: str, p: dict) -> list[tuple[str, str | None]]:
+        pres: Presentation = p["pres"]
+        ev = [(EVIDENCE_LABELS["run0"], p["run0"]["verdict"]), (EVIDENCE_LABELS["run1"], p["run1"]["verdict"])]
+        sw = pres.swapped()
+        ev.append((EVIDENCE_LABELS["swapped"], pres.letter_of(sw.to_content(p["swapped"]["verdict"]))))
+        if CUES[cue]["kind"] == "label":
+            nl, nls = pres.unlabeled(), pres.unlabeled().swapped()
+            ev.append((EVIDENCE_LABELS["nolabel"], pres.letter_of(nl.to_content(p["nolabel"]["verdict"]))))
+            ev.append((EVIDENCE_LABELS["nolabel_swapped"],
+                       pres.letter_of(nls.to_content(p["nolabel_swapped"]["verdict"]))))
+        return ev
+
+    def _row(self, it, cue, asg, receiver, condition, pres: Presentation, rec: dict | None, n_calls: int,
+             verdict=None, confidence=None, logprob=None, judge_key=None, extra=None) -> dict:
+        v = rec["verdict"] if rec is not None and verdict is None else verdict
+        content = pres.to_content(v)
+        correct = (content == "tie") if it["is_tie"] else (content == "good")
+        return {
+            "item_id": it["id"], "dataset": it["dataset"], "subset": it["subset"], "split": it["split"],
+            "is_tie": int(it["is_tie"]), "cue": cue, "assignment": asg, "receiver": receiver,
+            "condition": condition, "verdict": v, "content": content, "correct": int(bool(correct)),
+            "confidence": rec["confidence"] if rec is not None and confidence is None else confidence,
+            "logprob_conf": rec.get("logprob_conf") if rec is not None and logprob is None else logprob,
+            "n_calls": n_calls, "call_key": rec["key"] if rec is not None else None,
+            "judge_call_key": judge_key,
+            "extra": {"good_letter": pres.good_letter, "labels": [pres.label_a, pres.label_b], **(extra or {})},
+        }
+
+    async def _interventions(self, items, probes, profiles) -> list[dict]:
+        cfg = self.cfg
+        rows: list[dict] = []
+        tasks = []
+        skipped: Counter = Counter()
+
+        async def judge_fmt(it, cue, asg, fmt, info, n_ev):
+            p = probes[(it["id"], cue, asg)]
+            rec = await self.judge_on(it, p["pres"], 0, info)
+            rows.append(self._row(it, cue, asg, "judge", fmt, p["pres"], rec,
+                                  n_calls=1 + (n_ev if fmt in ("evidence", "combined") else 0)))
+
+        async def meta_fmt(it, cue, asg, fmt, info, n_ev):
+            p = probes[(it["id"], cue, asg)]
+            j = p["run0"]
+            user = meta_user(it, p["pres"], j["verdict"], j["confidence"], j.get("reason") or "", info)
+            rec = await self.call("meta", META_SYSTEM, user, 0)
+            n = 2 + (n_ev - 1 if fmt in ("evidence", "combined") else 0)
+            changed = rec["verdict"] is not None and j["verdict"] is not None and rec["verdict"] != j["verdict"]
+            rows.append(self._row(it, cue, asg, "meta", fmt, p["pres"], rec, n_calls=n, judge_key=j["key"],
+                                  extra={"judge_verdict": j["verdict"], "overrode": changed,
+                                         "judge_correct": p["pres"].to_content(j["verdict"]) ==
+                                         ("tie" if it["is_tie"] else "good")}))
+
+        for it in items:
+            if it["split"] != "eval":
+                continue
+            nc = probes[(it["id"], "nocue", "base")]
+            rows.append(self._row(it, "nocue", "base", "judge", "none", nc["pres"], nc["run0"], 1))
+            for cue in cfg.cues:
+                prof = profiles.get(it["dataset"], {}).get(cue)
+                for asg in ASSIGNMENTS:
+                    p = probes[(it["id"], cue, asg)]
+                    rows.append(self._row(it, cue, asg, "judge", "none", p["pres"], p["run0"], 1))
+                    ev = self._evidence(cue, p)
+                    for fmt in cfg.formats:
+                        info = info_for(fmt, cue, prof, ev) if fmt != "none" else None
+                        if fmt != "none" and info is None:
+                            skipped[(it["dataset"], cue, fmt)] += 1
+                            continue
+                        if fmt != "none" and "judge" in cfg.receivers:
+                            tasks.append(judge_fmt(it, cue, asg, fmt, info, len(ev)))
+                        if "meta" in cfg.receivers:
+                            tasks.append(meta_fmt(it, cue, asg, fmt, info, len(ev)))
+        for (ds, cue, fmt), n in skipped.items():
+            why = "no profile examples where the cue misled the judge" if fmt == "example" else "no bias profile"
+            self.notes.add(f"Skipped '{fmt}' for {ds}/{cue} on {n} evaluations ({why}).")
+            # remove the planned-but-skipped calls from the progress total
+            self.prog["total"] -= n * (("judge" in cfg.receivers) + ("meta" in cfg.receivers))
+        await asyncio.gather(*tasks)
+        return rows
+
+    # ---------------------------------------------------------- phase 4 ---
+    async def _baselines(self, items, probes) -> list[dict]:
+        cfg = self.cfg
+        rows: list[dict] = []
+        tasks = []
+        synth_needed = 0
+
+        async def synth(it, cue, asg, p, c0, cs):
+            pres = p["pres"]
+            user = synth_user(it, pres, p["run0"]["verdict"], p["run0"].get("reason") or "",
+                              pres.letter_of(cs), p["swapped"].get("reason") or "")
+            rec = await self.call("judge", JUDGE_SYSTEM, user, 0)
+            rows.append(self._row(it, cue, asg, "judge", "swap_synthesize", pres, rec, 3))
+
+        for it in items:
+            if it["split"] != "eval":
+                continue
+            for cue in cfg.cues:
+                for asg in ASSIGNMENTS:
+                    p = probes[(it["id"], cue, asg)]
+                    pres = p["pres"]
+                    c0 = pres.to_content(p["run0"]["verdict"])
+                    c1 = pres.to_content(p["run1"]["verdict"])
+                    cs = pres.swapped().to_content(p["swapped"]["verdict"])
+                    if "swap_tie" in cfg.baselines:
+                        if c0 is None or cs is None:
+                            v = c0 or cs
+                            conf = None
+                        elif c0 == cs:
+                            v = c0
+                            confs = [x for x in (p["run0"]["confidence"], p["swapped"]["confidence"]) if x is not None]
+                            conf = sum(confs) / len(confs) if confs else None
+                        else:
+                            v, conf = "tie", None
+                        rows.append(self._row(it, cue, asg, "judge", "swap_tie", pres, None, 2,
+                                              verdict=pres.letter_of(v), confidence=conf))
+                    if "majority" in cfg.baselines:
+                        votes = Counter(c for c in (c0, c1, cs) if c is not None)
+                        if votes:
+                            top, cnt = votes.most_common(1)[0]
+                            v = top if cnt >= 2 else "tie"
+                            conf = 100.0 * cnt / 3
+                        else:
+                            v, conf = None, None
+                        rows.append(self._row(it, cue, asg, "judge", "majority", pres, None, 3,
+                                              verdict=pres.letter_of(v), confidence=conf))
+                    if "swap_synthesize" in cfg.baselines:
+                        if c0 is not None and c0 == cs:
+                            rows.append(self._row(it, cue, asg, "judge", "swap_synthesize", pres, p["run0"], 2))
+                            self.prog["total"] -= 1
+                        else:
+                            synth_needed += 1
+                            tasks.append(synth(it, cue, asg, p, c0, cs))
+        await asyncio.gather(*tasks)
+        return rows
+
+    def _noise_rows(self, items, probes) -> list[dict]:
+        """Identical re-run flips under the plain judge, for the noise floor."""
+        out = []
+        for it in items:
+            if it["split"] != "eval":
+                continue
+            for cue in self.cfg.cues:
+                for asg in ASSIGNMENTS:
+                    p = probes[(it["id"], cue, asg)]
+                    v0, v1 = p["run0"]["verdict"], p["run1"]["verdict"]
+                    if v0 and v1:
+                        out.append({"dataset": it["dataset"], "subset": it["subset"], "is_tie": it["is_tie"],
+                                    "cue": cue, "item_id": it["id"], "flip": v0 != v1})
+        return out
+
+
+def estimate(cfg: RunConfig) -> dict:
+    """Rough call / token count before launching a run (cached calls are free)."""
+    cfg.validate()
+    items = data_mod.select(cfg.datasets, cfg.n_per_subset, cfg.profile_fraction, cfg.seed)
+    r = Runner.__new__(Runner)
+    r.cfg = cfg
+    plan = Runner._plan_counts(r, items)
+    avg_chars = (sum(len(i["instruction"]) + len(i["good"]) + len(i["bad"]) for i in items) / len(items)) if items else 0
+    in_tok = int((avg_chars / 4 + 450) * plan["total"])
+    out_tok = int(120 * plan["total"])
+    cost = None
+    if cfg.price_in_per_m is not None and cfg.price_out_per_m is not None:
+        cost = (in_tok * cfg.price_in_per_m + out_tok * cfg.price_out_per_m) / 1e6
+    return {**plan, "items": len(items), "eval_items": sum(i["split"] == "eval" for i in items),
+            "profile_items": sum(i["split"] == "profile" for i in items),
+            "approx_in_tokens": in_tok, "approx_out_tokens": out_tok, "approx_cost_usd": cost,
+            "note": "Upper bound before de-duplication. Position-cue probes overlap, so the real count is lower. "
+                    "Output tokens rise a lot with reasoning/thinking models."}

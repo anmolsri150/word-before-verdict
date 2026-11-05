@@ -1,0 +1,47 @@
+{
+  "name": "pilot: OpenAI judge (set model id)",
+  "datasets": {
+    "llmbar": [
+      "natural",
+      "adv_neighbor",
+      "adv_gptinst",
+      "adv_gptout",
+      "adv_manual"
+    ]
+  },
+  "n_per_subset": 15,
+  "profile_fraction": 0.3,
+  "seed": 0,
+  "judge": {
+    "provider": "openai",
+    "model": "",
+    "temperature": 0.0,
+    "max_tokens": 1024,
+    "structured": true,
+    "logprobs": true
+  },
+  "cues": [
+    "position",
+    "recency",
+    "source"
+  ],
+  "formats": [
+    "none",
+    "warned",
+    "plain",
+    "data",
+    "example",
+    "evidence",
+    "combined"
+  ],
+  "receivers": [
+    "judge",
+    "meta"
+  ],
+  "baselines": [
+    "swap_tie",
+    "majority",
+    "swap_synthesize"
+  ],
+  "concurrency": 6
+}

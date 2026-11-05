@@ -1,0 +1,10 @@
+# Pinned to the versions the provider adapters were verified against.
+# The SDKs change request shapes between major versions, so bump deliberately.
+openai==3.46.0
+anthropic==2.6.0
+google-genai==2.34.0
+fastapi==0.162.0
+uvicorn[standard]==0.54.0
+pyarrow==26.0.1
+httpx==0.28.1
+pytest==9.2.0

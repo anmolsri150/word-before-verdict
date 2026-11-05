@@ -1,0 +1,58 @@
+"""Load the processed pool, sample per subset, and split into profile / eval."""
+from __future__ import annotations
+
+import json
+import random
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+PROCESSED = ROOT / "data" / "processed"
+
+
+def load_dataset(name: str) -> list[dict]:
+    path = PROCESSED / f"{name}.jsonl"
+    if not path.exists():
+        raise FileNotFoundError(f"{path} missing. Run: python scripts/prepare_data.py")
+    return [json.loads(line) for line in path.read_text().splitlines() if line.strip()]
+
+
+def available() -> dict[str, dict[str, int]]:
+    out: dict[str, dict[str, int]] = {}
+    for name in ("llmbar", "mtbench"):
+        try:
+            items = load_dataset(name)
+        except FileNotFoundError:
+            continue
+        counts: dict[str, int] = {}
+        for it in items:
+            counts[it["subset"]] = counts.get(it["subset"], 0) + 1
+        out[name] = counts
+    return out
+
+
+def select(datasets: dict[str, list[str]], n_per_subset: int | None, profile_fraction: float,
+           seed: int) -> list[dict]:
+    """Return items with an added 'split' field ('profile' or 'eval').
+
+    Sampling and the split are stratified by (dataset, subset) and seeded, so the
+    same config always picks the same items. Tie items (MT-Bench) go to eval only:
+    the bias profile needs a clear better answer.
+    """
+    chosen: list[dict] = []
+    for ds, subsets in datasets.items():
+        pool = load_dataset(ds)
+        for sub in subsets:
+            items = sorted((it for it in pool if it["subset"] == sub), key=lambda x: x["id"])
+            if not items:
+                raise ValueError(f"{ds}/{sub} has no items. Run scripts/prepare_data.py "
+                                 "(or Data -> Download in the app) to fetch MT-Bench.")
+            rng = random.Random(f"{seed}:{ds}:{sub}")
+            rng.shuffle(items)
+            if n_per_subset:
+                items = items[:n_per_subset]
+            n_prof = 0 if (items and items[0]["is_tie"]) else int(round(len(items) * profile_fraction))
+            if len(items) >= 2 and not items[0]["is_tie"]:
+                n_prof = max(1, min(n_prof, len(items) - 1))
+            for i, it in enumerate(items):
+                chosen.append({**it, "split": "profile" if i < n_prof else "eval"})
+    return chosen

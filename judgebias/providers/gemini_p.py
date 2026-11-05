@@ -1,0 +1,71 @@
+"""Google Gemini via the google-genai SDK (key: GEMINI_API_KEY or GOOGLE_API_KEY)."""
+from __future__ import annotations
+
+import os
+
+from ..parsing import JUDGE_SCHEMA
+from .base import LLMResponse, ModelSettings, Provider, classify
+
+
+class GeminiProvider(Provider):
+    def __init__(self, settings: ModelSettings):
+        super().__init__(settings)
+        from google import genai
+
+        key = (os.environ.get(settings.api_key_env or "GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY")
+               or "missing-GEMINI_API_KEY")
+        self.client = genai.Client(api_key=key)
+
+    def _config(self, system: str, dropped: set[str]):
+        from google.genai import types
+
+        s = self.s
+        cfg: dict = {"system_instruction": system, "max_output_tokens": s.max_tokens}
+        if s.temperature is not None and "temperature" not in dropped:
+            cfg["temperature"] = s.temperature
+        if s.structured:
+            if "response_mime_type" not in dropped:
+                cfg["response_mime_type"] = "application/json"
+            if "response_json_schema" not in dropped:
+                cfg["response_json_schema"] = JUDGE_SCHEMA
+        if s.logprobs and "response_logprobs" not in dropped:
+            cfg["response_logprobs"] = True
+            cfg["logprobs"] = 5
+        if s.reasoning_effort and "thinking_config" not in dropped:
+            cfg["thinking_config"] = types.ThinkingConfig(thinking_level=s.reasoning_effort.upper())
+        return types.GenerateContentConfig(**cfg), set(cfg)
+
+    async def _call(self, system: str, user: str, dropped: set[str]) -> LLMResponse:
+        config, present = self._config(system, dropped)
+        try:
+            r = await self.client.aio.models.generate_content(model=self.s.model, contents=user, config=config)
+        except Exception as e:  # noqa: BLE001
+            raise classify(e, present) from e
+        tokens = None
+        cand = r.candidates[0] if r.candidates else None
+        lr = getattr(cand, "logprobs_result", None) if cand else None
+        if lr is not None and lr.chosen_candidates:
+            tops = lr.top_candidates or []
+            tokens = []
+            for i, c in enumerate(lr.chosen_candidates):
+                alts = tops[i].candidates if i < len(tops) and tops[i].candidates else []
+                tokens.append({"token": c.token or "", "logprob": c.log_probability or 0.0,
+                               "top": [{"token": a.token or "", "logprob": a.log_probability or 0.0} for a in alts]})
+        um = r.usage_metadata
+        out_tok = ((getattr(um, "candidates_token_count", 0) or 0) + (getattr(um, "thoughts_token_count", 0) or 0)) if um else 0
+        text = None
+        try:
+            text = r.text
+        except Exception:  # noqa: BLE001  (blocked / empty candidates)
+            text = None
+        return LLMResponse(text=text, tokens=tokens, model=self.s.model,
+                           in_tokens=(getattr(um, "prompt_token_count", 0) or 0) if um else 0, out_tokens=out_tok)
+
+    async def list_models(self) -> list[str]:
+        out = []
+        pager = await self.client.aio.models.list()
+        async for m in pager:
+            acts = m.supported_actions or []
+            if not acts or "generateContent" in acts:
+                out.append((m.name or "").removeprefix("models/"))
+        return out

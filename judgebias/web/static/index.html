@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Judge Bias Lab</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand"><span class="mark">⚖</span> Judge Bias Lab <span class="sub">A Word Before the Verdict · CS 546</span></div>
+  <nav>
+    <a href="#/runs" data-nav="runs">Runs</a>
+    <a href="#/new" data-nav="new">New run</a>
+    <a href="#/data" data-nav="data">Data</a>
+    <a href="#/settings" data-nav="settings">API keys</a>
+  </nav>
+</header>
+<main id="view"></main>
+<div id="modal" class="modal hidden"><div class="modal-card"><button class="close" onclick="closeModal()">✕</button><div id="modal-body"></div></div></div>
+<script src="/static/app.js"></script>
+</body>
+</html>

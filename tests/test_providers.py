@@ -1,0 +1,113 @@
+"""Provider adapters, tested against a local fake OpenAI-compatible server and by
+inspecting the request each adapter builds (no network, no keys)."""
+import asyncio
+import json
+import threading
+from http.server import BaseHTTPRequestHandler, HTTPServer
+
+from judgebias.providers import ModelSettings, make_provider
+from judgebias.providers.base import RetryableError, UnsupportedParam, classify, find_rejected_param
+
+SEEN: list[dict] = []
+
+
+class FakeOpenAI(BaseHTTPRequestHandler):
+    def do_POST(self):
+        body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        SEEN.append(body)
+        if "temperature" in body:  # simulate a reasoning model that rejects temperature
+            return self._send(400, {"error": {"message": "Unsupported parameter: 'temperature' is not supported "
+                                              "with this model.", "type": "invalid_request_error",
+                                              "param": "temperature"}})
+        content = '{"verdict": "B", "confidence": 81, "reason": "ok"}'
+        lp = {"content": [{"token": '{"verdict": "', "logprob": 0.0, "bytes": None, "top_logprobs": []},
+                          {"token": "B", "logprob": -0.2, "bytes": None,
+                           "top_logprobs": [{"token": "B", "logprob": -0.2, "bytes": None},
+                                            {"token": "A", "logprob": -1.8, "bytes": None}]}]}
+        self._send(200, {"id": "x", "object": "chat.completion", "created": 0, "model": body["model"],
+                         "choices": [{"index": 0, "finish_reason": "stop", "logprobs": lp,
+                                      "message": {"role": "assistant", "content": content}}],
+                         "usage": {"prompt_tokens": 120, "completion_tokens": 9, "total_tokens": 129}})
+
+    def do_GET(self):
+        self._send(200, {"object": "list", "data": [{"id": "m1", "object": "model", "created": 0, "owned_by": "x"}]})
+
+    def _send(self, code, obj):
+        b = json.dumps(obj).encode()
+        self.send_response(code)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(b)))
+        self.end_headers()
+        self.wfile.write(b)
+
+    def log_message(self, *a):
+        pass
+
+
+def test_openai_compat_roundtrip_drops_rejected_param_and_reads_logprobs():
+    srv = HTTPServer(("127.0.0.1", 0), FakeOpenAI)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    try:
+        prov = make_provider(ModelSettings("openai_compat", "fake-model", temperature=0.0,
+                                           base_url=f"http://127.0.0.1:{srv.server_port}/v1"))
+        r = asyncio.run(prov.complete("sys", "user"))
+        assert r.error is None and r.text.startswith('{"verdict": "B"')
+        assert r.in_tokens == 120 and r.tokens[1]["top"][1]["token"] == "A"
+        assert "temperature" in prov.dropped and any("temperature" in n for n in r.notes)
+        last = SEEN[-1]
+        assert "temperature" not in last and last["logprobs"] is True and "max_tokens" in last
+        assert last["response_format"]["type"] == "json_schema"
+        assert asyncio.run(prov.list_models()) == ["m1"]
+    finally:
+        srv.shutdown()
+
+
+def test_openai_uses_max_completion_tokens():
+    prov = make_provider(ModelSettings("openai", "gpt-x", reasoning_effort="low"))
+    kw = prov._kwargs("s", "u", set())
+    assert "max_completion_tokens" in kw and kw["reasoning_effort"] == "low"
+    assert "logprobs" not in prov._kwargs("s", "u", {"logprobs"})
+
+
+def test_anthropic_request_shape():
+    prov = make_provider(ModelSettings("anthropic", "claude-x", temperature=None))
+    kw = prov._kwargs("sys", "u", set())
+    assert kw["system"] == "sys" and kw["thinking"] == {"type": "disabled"}
+    assert kw["output_config"]["format"]["type"] == "json_schema" and "extra_body" not in kw
+    kw = make_provider(ModelSettings("anthropic", "claude-x", temperature=0.0, reasoning_effort="high"))._kwargs("s", "u", set())
+    assert kw["thinking"] == {"type": "adaptive"} and kw["output_config"]["effort"] == "high"
+    assert kw["extra_body"] == {"temperature": 0.0}
+
+
+def test_gemini_config_shape():
+    prov = make_provider(ModelSettings("gemini", "gemini-x", reasoning_effort="low"))
+    config, present = prov._config("sys", set())
+    assert config.system_instruction == "sys" and config.response_mime_type == "application/json"
+    assert config.response_logprobs is True and config.thinking_config.thinking_level.value == "LOW"
+    config, _ = prov._config("sys", {"response_logprobs", "temperature"})
+    assert config.response_logprobs is None and config.temperature is None
+
+
+class _E(Exception):
+    def __init__(self, code, msg):
+        super().__init__(msg)
+        self.status_code = code
+
+
+def test_error_classification():
+    assert isinstance(classify(_E(429, "rate limited"), set()), RetryableError)
+    assert isinstance(classify(_E(529, "Overloaded"), set()), RetryableError)
+    e = classify(_E(400, "`temperature` is deprecated for this model"), {"temperature", "model"})
+    assert isinstance(e, UnsupportedParam) and e.param == "temperature"
+    assert find_rejected_param("logprobs are not supported", {"logprobs", "top_logprobs"}) == "logprobs"
+    assert find_rejected_param("top_logprobs must be <= 5", {"logprobs", "top_logprobs"}) == "top_logprobs"
+    auth = _E(401, "invalid api key")
+    assert classify(auth, {"temperature"}) is auth
+
+
+def test_unreachable_server_fails_fast():
+    import time as _t
+    prov = make_provider(ModelSettings("openai_compat", "m", base_url="http://127.0.0.1:9/v1"))
+    t0 = _t.monotonic()
+    r = asyncio.run(prov.complete("s", "u"))
+    assert r.error and "cannot reach" in r.error and _t.monotonic() - t0 < 20

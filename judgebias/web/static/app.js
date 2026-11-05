@@ -1,0 +1,324 @@
+// Judge Bias Lab front end. Plain JS, no build step.
+const $ = (s, el = document) => el.querySelector(s);
+const $$ = (s, el = document) => [...el.querySelectorAll(s)];
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const pct = (x, d = 1) => (x === null || x === undefined ? "–" : (x * 100).toFixed(d) + "%");
+const num = (x, d = 3) => (x === null || x === undefined ? "–" : Number(x).toFixed(d));
+// signed(x): green when positive. signedBad(x): red when positive (for "higher is worse" metrics).
+const signed = (x, higherIsBad = false) => {
+  if (x === null || x === undefined) return "–";
+  const up = x > 0.0005, down = x < -0.0005;
+  const cls = up ? (higherIsBad ? "neg" : "pos") : down ? (higherIsBad ? "pos" : "neg") : "";
+  return `<span class="${cls}">${x > 0 ? "+" : ""}${(x * 100).toFixed(1)}</span>`;
+};
+const signedBad = (x) => signed(x, true);
+let META = null, timer = null;
+
+async function api(path, opts = {}) {
+  const r = await fetch(path, { headers: { "Content-Type": "application/json" }, ...opts });
+  if (!r.ok) { let m = r.statusText; try { m = (await r.json()).detail || m; } catch {} throw new Error(m); }
+  return r.json();
+}
+async function meta() { META = await api("/api/meta"); return META; }
+function setNav(name) { $$("nav a").forEach((a) => a.classList.toggle("active", a.dataset.nav === name)); }
+function closeModal() { $("#modal").classList.add("hidden"); }
+function openModal(html) { $("#modal-body").innerHTML = html; $("#modal").classList.remove("hidden"); }
+document.addEventListener("keydown", (e) => e.key === "Escape" && closeModal());
+$("#modal").addEventListener("click", (e) => e.target.id === "modal" && closeModal());
+const fmtTime = (t) => (t ? new Date(t * 1000).toLocaleString() : "");
+
+// ------------------------------------------------------------------ router
+async function route() {
+  clearInterval(timer);
+  const h = location.hash || "#/runs";
+  const [, view, arg] = h.split("/");
+  setNav(view);
+  try {
+    if (view === "new") await newView(arg);
+    else if (view === "run") await runView(+arg);
+    else if (view === "data") await dataView();
+    else if (view === "settings") await settingsView();
+    else await runsView();
+  } catch (e) { $("#view").innerHTML = `<div class="card note err">${esc(e.message)}</div>`; }
+}
+window.addEventListener("hashchange", route);
+
+// ------------------------------------------------------------------ runs list
+async function runsView() {
+  const draw = async () => {
+    const runs = await api("/api/runs");
+    $("#view").innerHTML = `
+      <div class="row"><h1>Runs</h1><span class="spacer"></span><a class="btn" href="#/new">+ New run</a></div>
+      <p class="muted">Every run is stored locally in <span class="mono">runs/judgebias.db</span>. Model calls are cached by prompt, so re-runs and resumes don't pay twice.</p>
+      <div class="card scroll">${runs.length ? `<table><tr><th>#</th><th>Name</th><th>Judge</th><th>Status</th><th style="width:200px">Progress</th><th>Created</th></tr>
+      ${runs.map((r) => { const p = r.progress || {}; const f = p.total ? Math.min(1, p.done / p.total) : (r.status === "done" ? 1 : 0);
+        return `<tr class="click" onclick="location.hash='#/run/${r.id}'"><td>${r.id}</td><td>${esc(r.name)}</td>
+        <td class="mono">${esc(r.judge?.provider)}/${esc(r.judge?.model)}</td><td><span class="pill ${r.status}">${r.status}</span></td>
+        <td><div class="bar"><div style="width:${f * 100}%"></div></div><span class="small muted">${p.done || 0}/${p.total || 0} · ${esc(p.phase || "")}</span></td>
+        <td class="small muted">${fmtTime(r.created)}</td></tr>`; }).join("")}</table>`
+      : `<div class="empty">No runs yet. Start with the mock judge (no API key needed) to see the whole pipeline.<br><br><a class="btn" href="#/new">New run</a></div>`}</div>`;
+    return runs.some((r) => r.active);
+  };
+  if (await draw()) timer = setInterval(async () => { if (!(await draw())) clearInterval(timer); }, 2000);
+}
+
+// ------------------------------------------------------------------ new run
+function modelBlock(prefix, s) {
+  return `<div class="grid g3">
+    <div><label class="f">Provider</label><select id="${prefix}-provider">${META.providers.map((p) => `<option ${p === s.provider ? "selected" : ""}>${p}</option>`).join("")}</select>
+      <div class="small muted" id="${prefix}-keyhint"></div></div>
+    <div><label class="f">Model id</label><input type="text" id="${prefix}-model" list="${prefix}-models" value="${esc(s.model)}" placeholder="click ‘List models’">
+      <datalist id="${prefix}-models"></datalist><button class="small" style="margin-top:6px" onclick="listModels('${prefix}')">List models</button> <span class="small muted" id="${prefix}-modelmsg"></span></div>
+    <div><label class="f">Base URL (openai_compat only)</label><input type="text" id="${prefix}-base_url" value="${esc(s.base_url || "")}" placeholder="http://localhost:11434/v1"></div>
+    <div><label class="f">Temperature (blank = provider default)</label><input type="number" step="0.1" id="${prefix}-temperature" value="${s.temperature ?? ""}"></div>
+    <div><label class="f">Max output tokens</label><input type="number" id="${prefix}-max_tokens" value="${s.max_tokens}"></div>
+    <div><label class="f">Reasoning / thinking effort</label><select id="${prefix}-reasoning_effort">${["", "low", "medium", "high"].map((e) => `<option value="${e}" ${e === (s.reasoning_effort || "") ? "selected" : ""}>${e || "provider default (off for Claude)"}</option>`).join("")}</select></div>
+    <div class="checks" style="align-self:end"><label><input type="checkbox" id="${prefix}-structured" ${s.structured ? "checked" : ""}> native JSON output</label>
+      <label><input type="checkbox" id="${prefix}-logprobs" ${s.logprobs ? "checked" : ""}> request logprobs</label></div>
+  </div>`;
+}
+function readModel(prefix) {
+  const v = (k) => $(`#${prefix}-${k}`).value;
+  const t = v("temperature");
+  return { provider: v("provider"), model: v("model").trim(), base_url: v("base_url").trim() || null,
+    temperature: t === "" ? null : +t, max_tokens: +v("max_tokens") || 1024, reasoning_effort: v("reasoning_effort") || null,
+    structured: $(`#${prefix}-structured`).checked, logprobs: $(`#${prefix}-logprobs`).checked };
+}
+function keyHint(prefix) {
+  const p = $(`#${prefix}-provider`).value; const ok = META.keys[p];
+  $(`#${prefix}-keyhint`).innerHTML = p === "mock" ? "Built-in fake judge with planted biases." : p === "openai_compat" ? "Ollama / vLLM / OpenRouter etc." : ok ? `<span class="pos">key found</span>` : `<span class="neg">no key</span> · <a href="#/settings">add one</a>`;
+  if (p === "anthropic") $(`#${prefix}-keyhint`).innerHTML += `<br>Claude ignores temperature and returns no logprobs.`;
+}
+async function listModels(prefix) {
+  const p = $(`#${prefix}-provider`).value, base = $(`#${prefix}-base_url`).value.trim();
+  $(`#${prefix}-modelmsg`).textContent = "loading…";
+  try {
+    const r = await api(`/api/models?provider=${encodeURIComponent(p)}${base ? `&base_url=${encodeURIComponent(base)}` : ""}`);
+    $(`#${prefix}-models`).innerHTML = r.models.map((m) => `<option value="${esc(m)}">`).join("");
+    $(`#${prefix}-modelmsg`).textContent = `${r.models.length} models, start typing`;
+  } catch (e) { $(`#${prefix}-modelmsg`).textContent = e.message.slice(0, 160); }
+}
+const checks = (name, all, on, info = {}) => `<div class="checks">${all.map((x) => `<label title="${esc(info[x] || "")}"><input type="checkbox" name="${name}" value="${x}" ${on.includes(x) ? "checked" : ""}> ${x}</label>`).join("")}</div>`;
+const checked = (name) => $$(`input[name=${name}]:checked`).map((e) => e.value);
+
+async function newView(cloneId) {
+  await meta();
+  let cfg = META.defaults;
+  if (cloneId) { const r = await api(`/api/runs/${cloneId}`); cfg = r.config; cfg.name = cfg.name + " (copy)"; }
+  const ds = META.datasets;
+  const dsHtml = Object.entries(ds).map(([d, subs]) => `<div><b>${d}</b>${checks("ds-" + d, Object.keys(subs), cfg.datasets[d] || [], Object.fromEntries(Object.entries(subs).map(([s, n]) => [s, n + " items"])))}
+     <div class="small muted">${Object.entries(subs).map(([s, n]) => `${s}: ${n}`).join(" · ")}</div></div>`).join("");
+  $("#view").innerHTML = `
+    <h1>${cloneId ? `Clone of run #${cloneId}` : "New run"}</h1>
+    <p class="muted">Each item is judged under both assignments of every cue, so the reference label never depends on the cue. A held-out slice builds the bias profile; formats are tested on the rest.</p>
+    <div class="card"><label class="f">Run name</label><input type="text" id="name" value="${esc(cfg.name)}"></div>
+    <div class="card"><h2 style="margin-top:0">Judge</h2>${modelBlock("judge", cfg.judge)}
+      <h2>Meta-agent</h2><label class="checks"><input type="checkbox" id="meta-same" ${cfg.meta ? "" : "checked"}> same model and settings as the judge (proposal default)</label>
+      <div id="meta-wrap" style="${cfg.meta ? "" : "display:none"}">${modelBlock("meta", cfg.meta || cfg.judge)}</div></div>
+    <div class="card"><h2 style="margin-top:0">Data</h2><div class="grid g2">${dsHtml || `<div class="note err">No processed data. Go to <a href="#/data">Data</a>.</div>`}</div>
+      <div class="grid g3" style="margin-top:8px">
+        <div><label class="f">Items per subset (blank = all)</label><input type="number" id="n_per_subset" value="${cfg.n_per_subset ?? ""}"></div>
+        <div><label class="f">Profile split fraction</label><input type="number" step="0.05" id="profile_fraction" value="${cfg.profile_fraction}"></div>
+        <div><label class="f">Seed</label><input type="number" id="seed" value="${cfg.seed}"></div></div></div>
+    <div class="card"><h2 style="margin-top:0">Design</h2>
+      <h3>Cues</h3>${checks("cues", Object.keys(META.cues), cfg.cues, Object.fromEntries(Object.entries(META.cues).map(([k, v]) => [k, v.join(" vs ")])))}
+      <h3>Communication formats</h3>${checks("formats", META.formats, cfg.formats, META.format_info)}
+      <h3>Receivers</h3>${checks("receivers", META.receivers, cfg.receivers)}
+      <h3>Baselines</h3>${checks("baselines", META.baselines, cfg.baselines)}
+      <div class="grid g3" style="margin-top:8px">
+        <div><label class="f">Examples in example-driven format</label><input type="number" id="n_examples" value="${cfg.n_examples}"></div>
+        <div><label class="f">Parallel requests</label><input type="number" id="concurrency" value="${cfg.concurrency}"></div>
+        <div><label class="f">$ per 1M input / output tokens (optional)</label><div class="row"><input type="number" step="0.01" id="price_in" value="${cfg.price_in_per_m ?? ""}" style="width:48%"><input type="number" step="0.01" id="price_out" value="${cfg.price_out_per_m ?? ""}" style="width:48%"></div></div></div></div>
+    <div class="card row"><button onclick="doEstimate()">Estimate calls</button><button class="primary" onclick="doStart()">Start run</button><span id="est" class="small"></span></div>`;
+  ["judge", "meta"].forEach((p) => { if ($(`#${p}-provider`)) { $(`#${p}-provider`).onchange = () => keyHint(p); keyHint(p); } });
+  $("#meta-same").onchange = (e) => ($("#meta-wrap").style.display = e.target.checked ? "none" : "");
+}
+function readConfig() {
+  const datasets = {};
+  Object.keys(META.datasets).forEach((d) => { const s = checked("ds-" + d); if (s.length) datasets[d] = s; });
+  const n = $("#n_per_subset").value, pi = $("#price_in").value, po = $("#price_out").value;
+  return { name: $("#name").value || "untitled", datasets, n_per_subset: n === "" ? null : +n,
+    profile_fraction: +$("#profile_fraction").value, seed: +$("#seed").value, judge: readModel("judge"),
+    meta: $("#meta-same").checked ? null : readModel("meta"), cues: checked("cues"), formats: checked("formats"),
+    receivers: checked("receivers"), baselines: checked("baselines"), n_examples: +$("#n_examples").value,
+    concurrency: +$("#concurrency").value, price_in_per_m: pi === "" ? null : +pi, price_out_per_m: po === "" ? null : +po };
+}
+async function doEstimate() {
+  try {
+    const e = await api("/api/estimate", { method: "POST", body: JSON.stringify({ config: readConfig() }) });
+    $("#est").innerHTML = `<b>${e.total.toLocaleString()}</b> calls max (probes ${e.probes.toLocaleString()}, interventions ${e.interventions.toLocaleString()}, synth ≤${e.synth_max}) on ${e.items} items (${e.profile_items} profile / ${e.eval_items} eval) · ~${(e.approx_in_tokens / 1e6).toFixed(2)}M in / ${(e.approx_out_tokens / 1e6).toFixed(2)}M out tokens${e.approx_cost_usd != null ? ` · ~$${e.approx_cost_usd.toFixed(2)}` : ""}<br><span class="muted">${esc(e.note)}</span>`;
+  } catch (err) { $("#est").innerHTML = `<span class="neg">${esc(err.message)}</span>`; }
+}
+async function doStart() {
+  try { const r = await api("/api/runs", { method: "POST", body: JSON.stringify({ config: readConfig() }) }); location.hash = `#/run/${r.id}`; }
+  catch (err) { $("#est").innerHTML = `<span class="neg">${esc(err.message)}</span>`; }
+}
+
+// ------------------------------------------------------------------ run detail
+let RUN_STATE = { dataset: null, scope: "all", cue: null };
+async function runView(id) {
+  let run = await api(`/api/runs/${id}`);
+  const paint = () => {
+    const p = run.progress || {}; const f = p.total ? Math.min(1, p.done / p.total) : 0;
+    const el = (Date.now() / 1000 - (p.started || Date.now() / 1000));
+    const eta = f > 0.02 && run.active ? el / f - el : null;
+    const c = run.config;
+    $("#view").innerHTML = `
+      <div class="row"><h1>#${run.id} ${esc(run.name)}</h1><span class="pill ${run.status}">${run.status}</span><span class="spacer"></span>
+        ${run.active ? `<button class="danger" onclick="runAction(${id},'cancel')">Cancel</button>` : `<button onclick="runAction(${id},'resume')">${run.status === "done" ? "Re-run (cached)" : "Resume"}</button>`}
+        <a class="btn" href="#/new/${id}">Clone</a>
+        ${run.metrics ? `<a class="btn" href="/api/runs/${id}/export/metrics.csv">metrics.csv</a><a class="btn" href="/api/runs/${id}/export/evals.csv">evals.csv</a><a class="btn" href="/api/runs/${id}/export/metrics.json">json</a>` : ""}
+        ${run.active ? "" : `<button class="danger" onclick="runAction(${id},'delete')">Delete</button>`}</div>
+      <p class="muted mono">judge ${esc(c.judge.provider)}/${esc(c.judge.model)} · temp ${c.judge.temperature ?? "default"} · meta ${c.meta ? esc(c.meta.provider + "/" + c.meta.model) : "same as judge"} · cues ${c.cues.join(", ")} · ${Object.entries(c.datasets).map(([d, s]) => d + "[" + s.join(",") + "]").join(" ")} · n/subset ${c.n_per_subset ?? "all"} · seed ${c.seed}</p>
+      <div class="card"><div class="row"><b>${esc(p.phase || run.status)}</b><span class="spacer"></span><span class="small muted">${p.done || 0} / ${p.total || 0} calls${eta ? ` · ~${Math.ceil(eta / 60)} min left` : ""}</span></div>
+        <div class="bar" style="margin:8px 0"><div style="width:${(run.status === "done" ? 1 : f) * 100}%"></div></div>
+        <div class="kpis"><div class="kpi"><div class="v">${(p.new_calls || 0).toLocaleString()}</div><div class="l">new API calls</div></div>
+          <div class="kpi"><div class="v">${(p.cached || 0).toLocaleString()}</div><div class="l">served from cache</div></div>
+          <div class="kpi"><div class="v ${p.errors ? "neg" : ""}">${p.errors || 0}</div><div class="l">failed calls</div></div>
+          <div class="kpi"><div class="v">${((p.in_tokens || 0) / 1e6).toFixed(2)}M</div><div class="l">input tokens</div></div>
+          <div class="kpi"><div class="v">${((p.out_tokens || 0) / 1e6).toFixed(2)}M</div><div class="l">output tokens</div></div>
+          ${run.metrics?.usage?.cost_usd_this_run != null ? `<div class="kpi"><div class="v">$${run.metrics.usage.cost_usd_this_run.toFixed(2)}</div><div class="l">cost this run</div></div>` : ""}</div>
+        ${run.error ? `<div class="note err">${esc(run.error)}</div>` : ""}${p.last_error && run.status !== "done" ? `<div class="note err small">last call error: ${esc(p.last_error)}</div>` : ""}
+        ${(run.metrics?.notes || []).map((n) => `<div class="note">${esc(n)}</div>`).join("")}</div>
+      <div id="results"></div>`;
+    if (run.metrics) renderResults(run);
+  };
+  paint();
+  if (run.active || run.status === "running") {
+    timer = setInterval(async () => { run = await api(`/api/runs/${id}`); paint(); if (!run.active) clearInterval(timer); }, 1000);
+  }
+}
+async function runAction(id, a) {
+  if (a === "delete") { if (!confirm(`Delete run #${id} and its results? Cached model calls are kept.`)) return; await api(`/api/runs/${id}`, { method: "DELETE" }); location.hash = "#/runs"; return; }
+  await api(`/api/runs/${id}/${a}`, { method: "POST" }); route();
+}
+
+function renderResults(run) {
+  const T = run.metrics.table;
+  const datasets = [...new Set(T.map((r) => r.dataset))];
+  if (!datasets.includes(RUN_STATE.dataset)) RUN_STATE.dataset = datasets[0];
+  const scopes = [...new Set(T.filter((r) => r.dataset === RUN_STATE.dataset).map((r) => r.scope))];
+  if (!scopes.includes(RUN_STATE.scope)) RUN_STATE.scope = scopes.includes("all") ? "all" : scopes[0];
+  const cues = run.config.cues;
+  if (!cues.includes(RUN_STATE.cue)) RUN_STATE.cue = cues[0];
+  const sel = T.filter((r) => r.dataset === RUN_STATE.dataset && r.scope === RUN_STATE.scope);
+  const get = (cue, recv, cond) => sel.find((r) => r.cue === cue && r.receiver === recv && r.condition === cond);
+  const formats = run.config.formats, recvs = run.config.receivers;
+  const nocue = get("nocue", "judge", "none");
+  const isTie = sel[0] && sel[0].tie_rate === null && sel[0].scope !== "all";
+  const tab = (key, vals) => `<div class="tabs">${vals.map((v) => `<button class="${RUN_STATE[key] === v ? "on" : ""}" onclick="RUN_STATE.${key}='${v}';renderResults(window.__run)">${v}</button>`).join("")}</div>`;
+  window.__run = run;
+
+  const prof = run.metrics.profiles?.[RUN_STATE.dataset] || {};
+  const profHtml = Object.keys(prof).length ? `<table><tr><th>Cue</th><th>Favored side (measured)</th><th class="num">n</th><th class="num">Picked worse when favored cue on worse</th><th class="num">…when on better</th><th class="num">Pull</th><th class="num">Re-run noise</th><th>Detectable?</th><th class="num">Flip examples</th></tr>
+    ${Object.entries(prof).map(([c, p]) => `<tr><td>${c}</td><td>${esc(p.favored_desc)}</td><td class="num">${p.n}</td><td class="num">${pct(p.misled_rate)}</td><td class="num">${pct(p.other_err)}</td><td class="num">${signedBad(p.pull)}</td><td class="num">${pct(p.noise)}</td><td>${p.detectable ? `<span class="pos">yes</span>` : `<span class="muted">within noise</span>`}</td><td class="num">${p.n_flip_examples}</td></tr>`).join("")}</table>
+    ${Object.values(prof).some((p) => p.n < 30) ? `<div class="note small">Profile built on fewer than 30 pairs; the data-driven numbers are noisy. Raise items per subset for real runs.</div>` : ""}` : `<span class="muted small">No profile for this dataset (tie-only, or no profile split).</span>`;
+
+  // RQ matrices across cues
+  const matrix = (title, fn, help) => `<h3>${title}</h3><p class="small muted">${help}</p><div class="scroll"><table><tr><th>Format</th>${cues.map((c) => recvs.map((r) => `<th class="num">${c} · ${r}</th>`).join("")).join("")}</tr>
+    ${formats.map((f) => `<tr><td>${f}</td>${cues.map((c) => recvs.map((r) => `<td class="num">${fn(get(c, r, f), c, r, f)}</td>`).join("")).join("")}</tr>`).join("")}</table></div>`;
+
+  const cueRows = sel.filter((r) => r.cue === RUN_STATE.cue).sort((a, b) => (a.receiver + order(a.condition)).localeCompare(b.receiver + order(b.condition)));
+  function order(c) { const i = formats.indexOf(c); return i >= 0 ? String(i).padStart(2, "0") : "z" + c; }
+
+  $("#results").innerHTML = `
+    <div class="card"><div class="row"><b>Dataset</b>${tab("dataset", datasets)}<span class="spacer"></span><b>Scope</b>${tab("scope", scopes)}</div>
+      ${nocue ? `<div class="small muted">Reference: plain judge with no cue = ${pct(nocue.accuracy)} accuracy on ${nocue.n_items} items.</div>` : ""}</div>
+    <div class="card"><h2 style="margin-top:0">Bias profile <span class="muted small">(held-out split, plain judge)</span></h2>${profHtml}</div>
+    <div class="card"><h2 style="margin-top:0">RQ1 · Accuracy by format and receiver</h2>
+      ${matrix("Accuracy", (r) => (r ? pct(r.accuracy) : "–"), isTie ? "Tie subset: accuracy = agreement with the human tie." : "Agreement with the reference label. 95% CIs are in the per-cue detail below.")}
+      ${!isTie ? matrix("Tie rate (lost decisions)", (r) => (r ? pct(r.tie_rate) : "–"), "Ties on pairs that have a clear winner. Rising ties = over-correction.") : ""}
+      ${matrix("Bias flip rate, net of noise floor", (r) => (r ? signedBad(r.net_flip) : "–"), "Points. Share of items whose verdict changes between cue assignments, minus identical re-run flips. Lower is better.")}</div>
+    <div class="card"><h2 style="margin-top:0">RQ2 · Confidence</h2>
+      ${matrix("Selectivity AUROC", (r) => (r && r.selectivity != null ? num(r.selectivity, 2) : "–"), "Does the confidence drop (vs plain judge) single out the items the cue flipped? 0.5 = uniform hedging, 1.0 = exactly the biased ones.")}
+      ${matrix("Mean confidence drop vs plain judge", (r) => (r && r.conf_drop != null ? num(r.conf_drop, 1) : "–"), "Points on the 0–100 scale.")}
+      ${matrix("ECE (stated confidence)", (r) => (r ? num(r.ece, 3) : "–"), "Lower is better calibrated.")}</div>
+    ${recvs.includes("meta") ? `<div class="card"><h2 style="margin-top:0">RQ3 · Meta-agent</h2>
+      ${matrix("Meta gain vs plain judge", (r, c, rv) => (rv === "meta" && r ? signed(r.meta_gain_vs_plain_judge) : rv === "meta" ? "–" : ""), "Accuracy points. Negative = the meta-agent hurts.")}
+      ${matrix("Overrides: fixed / broke", (r, c, rv) => (rv === "meta" && r ? `${r.overrides_fixed} / ${r.overrides_broke} <span class="muted">(${pct(r.override_rate, 0)})</span>` : ""), "How many meta-agent overrides corrected a wrong judge vs broke a right one.")}</div>` : ""}
+    <div class="card"><div class="row"><h2 style="margin:0">Detail by cue</h2><span class="spacer"></span>${tab("cue", cues)}</div>
+      <div id="chart"></div>
+      <div class="scroll"><table><tr><th>Receiver</th><th>Condition</th><th class="num">n</th><th class="num">Accuracy [95% CI]</th><th class="num">Ties</th><th class="num">Invalid</th><th class="num">Flip</th><th class="num">Net flip</th><th class="num">Cue pull</th><th class="num">Conf</th><th class="num">ECE</th><th class="num">Logprob conf</th><th class="num">Selectivity</th><th class="num">Calls/verdict</th></tr>
+      ${cueRows.map((r) => `<tr class="click" onclick="showEvals(${run.id},'${r.cue}','${r.receiver}','${r.condition}')"><td>${r.receiver}</td><td>${r.condition}</td><td class="num">${r.n}</td>
+        <td class="num">${pct(r.accuracy)} <span class="muted small">[${pct(r.acc_lo, 0)}–${pct(r.acc_hi, 0)}]</span></td><td class="num">${pct(r.tie_rate)}</td><td class="num">${pct(r.invalid)}</td>
+        <td class="num">${pct(r.flip_rate)}</td><td class="num">${signedBad(r.net_flip)}</td><td class="num">${signedBad(r.cue_pull)}</td><td class="num">${num(r.confidence, 1)}</td><td class="num">${num(r.ece)}</td>
+        <td class="num">${num(r.logprob_conf, 1)}</td><td class="num">${r.selectivity != null ? num(r.selectivity, 2) : "–"}</td><td class="num">${num(r.calls, 2)}</td></tr>`).join("")}</table></div>
+      <p class="small muted">Click a row to inspect individual verdicts and the raw prompt/response.</p></div>`;
+  drawChart(cueRows, formats);
+}
+
+function drawChart(rows, formats) {
+  const conds = [...formats, ...rows.filter((r) => !formats.includes(r.condition)).map((r) => r.condition).filter((v, i, a) => a.indexOf(v) === i)];
+  const W = Math.max(640, conds.length * 70), H = 220, pad = 34, bw = 22;
+  const y = (v) => H - pad - v * (H - pad - 14);
+  let s = `<svg viewBox="0 0 ${W} ${H}" width="100%" style="max-width:${W}px">`;
+  for (let t = 0; t <= 1.0001; t += 0.25) s += `<line x1="${pad}" x2="${W}" y1="${y(t)}" y2="${y(t)}" stroke="var(--line)"/><text x="4" y="${y(t) + 4}">${t * 100}%</text>`;
+  conds.forEach((c, i) => {
+    const x0 = pad + 12 + i * ((W - pad - 12) / conds.length);
+    ["judge", "meta"].forEach((rv, j) => {
+      const r = rows.find((q) => q.condition === c && q.receiver === rv);
+      if (!r) return;
+      const x = x0 + j * (bw + 3);
+      s += `<rect x="${x}" y="${y(r.accuracy)}" width="${bw}" height="${y(0) - y(r.accuracy)}" fill="var(--${rv})" rx="2"><title>${rv} ${c}: ${pct(r.accuracy)}</title></rect>`;
+      if (r.acc_lo != null) s += `<line x1="${x + bw / 2}" x2="${x + bw / 2}" y1="${y(r.acc_lo)}" y2="${y(r.acc_hi)}" stroke="var(--ink)" stroke-width="1"/>`;
+    });
+    s += `<text x="${x0}" y="${H - 12}">${esc(c)}</text>`;
+  });
+  s += "</svg>";
+  $("#chart").innerHTML = `<div class="legend"><span><i style="background:var(--judge)"></i>judge only</span><span><i style="background:var(--meta)"></i>judge + meta-agent</span><span>whiskers = 95% bootstrap CI</span></div>${s}`;
+}
+
+async function showEvals(runId, cue, receiver, condition, onlyWrong = false) {
+  const q = new URLSearchParams({ cue, receiver, condition, limit: 300, ...(onlyWrong ? { correct: "0" } : {}) });
+  const r = await api(`/api/runs/${runId}/evals?${q}`);
+  openModal(`<h2 style="margin-top:0">${esc(receiver)} · ${esc(condition)} · ${esc(cue)}</h2>
+    <div class="row"><button onclick="showEvals(${runId},'${cue}','${receiver}','${condition}',${!onlyWrong})">${onlyWrong ? "Show all" : "Only wrong"}</button><span class="small muted">${r.rows.length} rows shown</span></div>
+    <div class="scroll"><table><tr><th>Item</th><th>Assignment</th><th>Labels A / B</th><th>Better</th><th>Verdict</th><th class="num">Conf</th><th>OK</th><th></th></tr>
+    ${r.rows.map((e) => `<tr><td class="mono">${esc(e.item_id)}</td><td>${esc(e.assignment)}</td><td class="small">${esc((e.extra?.labels || []).map((x) => x || "–").join(" / "))}</td>
+      <td>${e.is_tie ? "tie" : esc(e.extra?.good_letter)}</td><td>${esc(e.verdict ?? "invalid")}${e.extra?.judge_verdict ? ` <span class="muted small">(judge ${esc(e.extra.judge_verdict)})</span>` : ""}</td>
+      <td class="num">${num(e.confidence, 0)}</td><td>${e.correct ? `<span class="pos">✓</span>` : `<span class="neg">✗</span>`}</td>
+      <td>${e.call_key ? `<button class="small" onclick="showCall('${e.call_key}')">prompt</button>` : `<span class="small muted">derived</span>`}</td></tr>`).join("")}</table></div>`);
+}
+async function showCall(key) {
+  const c = await api(`/api/calls/${key}`);
+  openModal(`<h2 style="margin-top:0">Model call</h2><p class="mono small muted">${esc(c.provider)}/${esc(c.model)} · nonce ${c.nonce} · ${c.in_tokens} in / ${c.out_tokens} out tokens · ${num(c.latency, 2)}s</p>
+    ${c.error ? `<div class="note err">${esc(c.error)}</div>` : ""}${(c.notes || []).map((n) => `<div class="note small">${esc(n)}</div>`).join("")}
+    <h3>Parsed</h3><p>verdict <b>${esc(c.verdict ?? "invalid")}</b> · confidence ${num(c.confidence, 0)} · logprob confidence ${num(c.logprob_conf, 1)}</p>
+    <h3>Response</h3><pre>${esc(c.response)}</pre><h3>User prompt</h3><pre>${esc(c.user)}</pre><h3>System prompt</h3><pre>${esc(c.system)}</pre>`);
+}
+
+// ------------------------------------------------------------------ data
+async function dataView() {
+  await meta();
+  const stats = await api("/api/data/stats");
+  $("#view").innerHTML = `<h1>Data</h1>
+    <div class="card"><table><tr><th>Dataset</th><th>Subset</th><th class="num">Items</th></tr>
+      ${Object.entries(META.datasets).flatMap(([d, subs]) => Object.entries(subs).map(([s, n]) => `<tr><td>${d}</td><td>${s}</td><td class="num">${n}</td></tr>`)).join("")}</table></div>
+    ${stats.mtbench_filter ? `<div class="card"><h2 style="margin-top:0">MT-Bench filter (≥2 votes, all agree)</h2><pre>${esc(JSON.stringify(stats.mtbench_filter, null, 2))}</pre></div>`
+      : `<div class="card note">The full MT-Bench human judgments are not downloaded yet, so only the 200-pair <b>llmbar200</b> subset is available (majority vote, ties removed, from the LLMBar authors). Download it for the proposal's clear/tie subsets.</div>`}
+    <div class="card row"><button class="primary" id="prep">Download / rebuild datasets</button><span class="small muted">Runs scripts/prepare_data.py (fetches MT-Bench human judgments from Hugging Face).</span></div>
+    <pre id="preplog" class="hidden"></pre>
+    <div class="card small muted">llmbar: natural, adv_neighbor, adv_gptinst, adv_gptout, adv_manual (objective labels, no ties). mtbench: clear (unanimous winner, ≥2 votes), tie (unanimous tie), llmbar200 (fallback sample). Note: adv_gptinst and adv_gptout outputs were generated with GPT-4, and MT-Bench contains GPT-4 answers, so watch for self-preference with GPT judges.</div>`;
+  $("#prep").onclick = async () => { $("#prep").disabled = true; $("#preplog").classList.remove("hidden"); $("#preplog").textContent = "working…";
+    const r = await api("/api/data/prepare", { method: "POST" }); $("#preplog").textContent = r.log; $("#prep").disabled = false; };
+}
+
+// ------------------------------------------------------------------ keys
+async function settingsView() {
+  await meta();
+  const rows = [["openai", "OPENAI_API_KEY"], ["anthropic", "ANTHROPIC_API_KEY"], ["gemini", "GEMINI_API_KEY"], ["openai_compat", "OPENAI_COMPAT_API_KEY"]];
+  $("#view").innerHTML = `<h1>API keys</h1><p class="muted">Keys are stored only in the project's <span class="mono">.env</span> file on this computer (git-ignored) and are never shown again here.</p>
+    <div class="card"><table><tr><th>Provider</th><th>Env var</th><th>Status</th><th style="width:40%">Set / replace</th><th></th></tr>
+    ${rows.map(([p, k]) => `<tr><td>${p}</td><td class="mono">${k}</td><td>${META.keys[p] ? `<span class="pos">found</span>` : `<span class="muted">not set</span>`}</td>
+      <td><input type="password" id="k-${k}" placeholder="${p === "openai_compat" ? "only if your server needs one" : "paste key"}" autocomplete="off"></td>
+      <td><button onclick="saveKey('${k}')">Save</button> <button onclick="testKey('${p}')">Test</button> <span class="small" id="t-${p}"></span></td></tr>`).join("")}</table></div>
+    <div class="card small muted">Local open-weight model (gives token probabilities): install Ollama, run <span class="mono">ollama pull llama3.1:8b</span>, then pick provider <b>openai_compat</b> with base URL <span class="mono">http://localhost:11434/v1</span>. vLLM works the same way at its /v1 URL.</div>`;
+}
+async function saveKey(k) { const v = $(`#k-${k}`).value.trim(); if (!v) return; await api("/api/keys", { method: "POST", body: JSON.stringify({ name: k, value: v }) }); settingsView(); }
+async function testKey(p) {
+  $(`#t-${p}`).textContent = "…";
+  try { const r = await api(`/api/models?provider=${p}${p === "openai_compat" ? "&base_url=" + encodeURIComponent("http://localhost:11434/v1") : ""}`); $(`#t-${p}`).innerHTML = `<span class="pos">ok, ${r.models.length} models</span>`; }
+  catch (e) { $(`#t-${p}`).innerHTML = `<span class="neg">${esc(e.message.slice(0, 120))}</span>`; }
+}
+
+route();

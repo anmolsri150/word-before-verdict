@@ -1,0 +1,22 @@
+{
+  "llmbar": {
+    "natural": 100,
+    "adv_neighbor": 134,
+    "adv_gptinst": 92,
+    "adv_gptout": 47,
+    "adv_manual": 46
+  },
+  "mtbench_filter": {
+    "votes": 3355,
+    "groups": 1814,
+    "dropped_single_vote": 853,
+    "dropped_disagreement": 386,
+    "kept_clear": 485,
+    "kept_tie": 90
+  },
+  "mtbench": {
+    "clear": 485,
+    "llmbar200": 200,
+    "tie": 90
+  }
+}

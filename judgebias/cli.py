@@ -1,0 +1,141 @@
+"""Command line entry points.
+
+  python -m judgebias.cli run configs/smoke_mock.json          # run an experiment
+  python -m judgebias.cli estimate configs/full_llmbar.json    # calls/tokens before spending
+  python -m judgebias.cli list                                 # past runs
+  python -m judgebias.cli report 3 [--csv out.csv]             # print / export a run
+  python -m judgebias.cli models anthropic                     # list model ids for a provider
+  python -m judgebias.cli serve [--port 8000]                  # web app
+"""
+from __future__ import annotations
+
+import argparse
+import asyncio
+import csv
+import json
+import sys
+from pathlib import Path
+
+from .config import RunConfig
+from .env import load_env
+from .store import Store
+
+ROOT = Path(__file__).resolve().parent.parent
+DB = ROOT / "runs" / "judgebias.db"
+
+COLS = ["dataset", "scope", "cue", "receiver", "condition", "n", "accuracy", "acc_lo", "acc_hi", "tie_rate",
+        "invalid", "flip_rate", "net_flip", "cue_pull", "confidence", "ece", "selectivity", "calls",
+        "override_rate", "meta_gain_vs_plain_judge"]
+
+
+def _fmt(v):
+    if v is None:
+        return "-"
+    if isinstance(v, float):
+        return f"{v:.3f}"
+    return str(v)
+
+
+def print_table(metrics: dict, scope: str = "all") -> None:
+    rows = [r for r in metrics["table"] if r["scope"] == scope] or metrics["table"]
+    cols = ["dataset", "scope", "cue", "receiver", "condition", "n", "accuracy", "tie_rate", "net_flip",
+            "cue_pull", "selectivity", "ece", "calls"]
+    widths = [max(len(c), *(len(_fmt(r.get(c))) for r in rows)) for c in cols]
+    print("  ".join(c.ljust(w) for c, w in zip(cols, widths)))
+    for r in rows:
+        print("  ".join(_fmt(r.get(c)).ljust(w) for c, w in zip(cols, widths)))
+
+
+def export_csv(metrics: dict, path: str) -> None:
+    keys = sorted({k for r in metrics["table"] for k in r}, key=lambda k: (k not in COLS, COLS.index(k) if k in COLS else 0, k))
+    with open(path, "w", newline="") as f:
+        w = csv.DictWriter(f, fieldnames=keys)
+        w.writeheader()
+        w.writerows(metrics["table"])
+
+
+def main(argv=None) -> int:
+    load_env()
+    ap = argparse.ArgumentParser(prog="judgebias", description=__doc__,
+                                 formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    r = sub.add_parser("run")
+    r.add_argument("config")
+    r.add_argument("--resume", type=int, help="re-run into an existing run id (cached calls are reused)")
+    e = sub.add_parser("estimate")
+    e.add_argument("config")
+    sub.add_parser("list")
+    rp = sub.add_parser("report")
+    rp.add_argument("run_id", type=int)
+    rp.add_argument("--scope", default="all")
+    rp.add_argument("--csv")
+    rp.add_argument("--json")
+    m = sub.add_parser("models")
+    m.add_argument("provider")
+    m.add_argument("--base-url")
+    s = sub.add_parser("serve")
+    s.add_argument("--port", type=int, default=8000)
+    s.add_argument("--host", default="127.0.0.1")
+    a = ap.parse_args(argv)
+
+    if a.cmd == "serve":
+        import uvicorn
+        uvicorn.run("judgebias.web.app:app", host=a.host, port=a.port, log_level="warning")
+        return 0
+    if a.cmd == "models":
+        from .providers import ModelSettings, make_provider
+        prov = make_provider(ModelSettings(a.provider, "x", base_url=a.base_url))
+        for mid in asyncio.run(prov.list_models()):
+            print(mid)
+        return 0
+    if a.cmd == "estimate":
+        from .engine import estimate
+        print(json.dumps(estimate(RunConfig.load(a.config)), indent=2))
+        return 0
+
+    store = Store(DB)
+    if a.cmd == "list":
+        for run in store.list_runs():
+            p = run.get("progress") or {}
+            print(f"#{run['id']:<4} {run['status']:<10} {p.get('done', 0)}/{p.get('total', 0):<8} {run['name']}")
+        return 0
+    if a.cmd == "report":
+        run = store.get_run(a.run_id)
+        if not run or not run.get("metrics"):
+            print("run not found or not finished", file=sys.stderr)
+            return 1
+        print_table(run["metrics"], a.scope)
+        if a.csv:
+            export_csv(run["metrics"], a.csv)
+            print(f"wrote {a.csv}")
+        if a.json:
+            Path(a.json).write_text(json.dumps(run["metrics"], indent=2))
+            print(f"wrote {a.json}")
+        return 0
+    if a.cmd == "run":
+        from .engine import Runner
+        cfg = RunConfig.load(a.config)
+        run_id = a.resume or store.create_run(cfg.name, cfg.to_dict())
+        runner = Runner(store, run_id, cfg)
+
+        async def go():
+            task = asyncio.create_task(runner.run())
+            while not task.done():
+                p = runner.prog
+                print(f"\r[{p['phase']:<13}] {p['done']}/{p['total']}  new={p['new_calls']} "
+                      f"cached={p['cached']} errors={p['errors']}   ", end="", flush=True)
+                await asyncio.sleep(0.5)
+            print()
+            return task.result()
+
+        metrics = asyncio.run(go())
+        print(f"run #{run_id} done\n")
+        print_table(metrics)
+        for n in metrics.get("notes", []):
+            print("note:", n)
+        return 0
+    return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
