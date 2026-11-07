@@ -6,6 +6,9 @@
   python -m judgebias.cli report 3 [--csv out.csv]             # print / export a run
   python -m judgebias.cli partial 3                            # results so far for a stopped run (no API calls)
   python -m judgebias.cli run CONFIG --resume 3                # finish a stopped run (finished calls are reused)
+  python -m judgebias.cli run --preset rerun_vllm_gemma26b      # run a built-in preset
+  python -m judgebias.cli presets                              # list presets
+  python -m judgebias.cli import path/to/other.db              # merge runs + cached calls from another machine
   python -m judgebias.cli models anthropic                     # list model ids for a provider
   python -m judgebias.cli serve [--port 8000]                  # web app
 """
@@ -26,8 +29,9 @@ ROOT = Path(__file__).resolve().parent.parent
 DB = ROOT / "runs" / "judgebias.db"
 
 COLS = ["dataset", "scope", "cue", "receiver", "condition", "n", "api_failed", "accuracy", "acc_lo", "acc_hi",
-        "tie_rate", "invalid", "flip_rate", "net_flip", "cue_pull", "confidence", "ece", "selectivity", "calls",
-        "override_rate", "meta_gain_vs_plain_judge"]
+        "tie_rate", "invalid", "delta_vs_none", "delta_lo", "delta_hi", "flip_rate", "net_flip", "cue_pull",
+        "confidence", "ece", "logprob_conf", "logprob_ece", "selectivity", "calls", "override_rate", "meta_gain",
+        "meta_gain_lo", "meta_gain_hi", "meta_gain_vs_plain_judge"]
 
 
 def _fmt(v):
@@ -40,7 +44,8 @@ def _fmt(v):
 
 def print_table(metrics: dict, scope: str = "all") -> None:
     rows = [r for r in metrics["table"] if r["scope"] == scope] or metrics["table"]
-    cols = ["dataset", "scope", "cue", "receiver", "condition", "n", "api_failed", "accuracy", "tie_rate", "net_flip",
+    cols = ["dataset", "scope", "cue", "receiver", "condition", "n", "api_failed", "accuracy", "delta_vs_none",
+            "meta_gain", "tie_rate", "net_flip",
             "cue_pull", "selectivity", "ece", "calls"]
     widths = [max(len(c), *(len(_fmt(r.get(c))) for r in rows)) for c in cols]
     print("  ".join(c.ljust(w) for c, w in zip(cols, widths)))
@@ -62,7 +67,9 @@ def main(argv=None) -> int:
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
     r = sub.add_parser("run")
-    r.add_argument("config")
+    r.add_argument("config", nargs="?")
+    r.add_argument("--preset", help="name of a built-in preset (see: presets)")
+    r.add_argument("--base-url", help="override the judge base_url (openai_compat), e.g. a tunnel URL")
     r.add_argument("--resume", type=int, help="re-run into an existing run id (cached calls are reused)")
     e = sub.add_parser("estimate")
     e.add_argument("config")
@@ -72,6 +79,9 @@ def main(argv=None) -> int:
     rp.add_argument("--scope", default="all")
     rp.add_argument("--csv")
     rp.add_argument("--json")
+    sub.add_parser("presets")
+    im = sub.add_parser("import")
+    im.add_argument("path")
     pa = sub.add_parser("partial")
     pa.add_argument("run_id", type=int)
     m = sub.add_parser("models")
@@ -92,12 +102,21 @@ def main(argv=None) -> int:
         for mid in asyncio.run(prov.list_models()):
             print(mid)
         return 0
+    if a.cmd == "presets":
+        from .config import PRESETS
+        for k, v in PRESETS.items():
+            print(f"{k:24} {v['label']}")
+        return 0
     if a.cmd == "estimate":
         from .engine import estimate
         print(json.dumps(estimate(RunConfig.load(a.config)), indent=2))
         return 0
 
     store = Store(DB)
+    if a.cmd == "import":
+        n_runs, n_calls = store.import_db(a.path)
+        print(f"imported {n_runs} runs and {n_calls} new cached calls from {a.path}")
+        return 0
     if a.cmd == "list":
         for run in store.list_runs():
             p = run.get("progress") or {}
@@ -130,7 +149,18 @@ def main(argv=None) -> int:
         return 0
     if a.cmd == "run":
         from .engine import Runner
-        cfg = RunConfig.load(a.config)
+        if a.preset:
+            from .config import preset_config
+            cfg = RunConfig.from_dict(preset_config(a.preset))
+        elif a.config:
+            cfg = RunConfig.load(a.config)
+        else:
+            print("give a config file or --preset NAME", file=sys.stderr)
+            return 1
+        if a.base_url:
+            cfg.judge.base_url = a.base_url
+            if cfg.meta:
+                cfg.meta.base_url = a.base_url
         run_id = a.resume or store.create_run(cfg.name, cfg.to_dict())
         runner = Runner(store, run_id, cfg)
 

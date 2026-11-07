@@ -15,18 +15,18 @@ const signedBad = (x) => signed(x, true);
 let META = null, timer = null;
 const HELP = {
   accuracy: "Share of verdicts matching the reference: LLMBar's objective label, or the unanimous human vote on MT-Bench. On tie subsets, 'correct' means the verdict was tie.",
-  delta: "Accuracy of this row minus the plain judge, computed on the SAME items and cue assignments (paired), with a bootstrap 95% CI over items. Use this, not overlapping CIs, to decide whether a format helped.",
+  delta: "RQ1. Accuracy of this row minus the SAME receiver with no information (plain judge for judge rows and baselines; meta-agent with no note for meta rows), paired on the same items and cue assignments, with a bootstrap 95% CI. Bold = CI excludes zero.",
   pending: "Verdicts not computed yet because the run was paused or interrupted before their calls ran (or their calls failed; Resume retries those too).",
   api_failed: "Verdicts dropped because their call, or a call they depend on (e.g. the judge verdict a meta-agent reviews), failed at the API. Excluded, not counted as wrong.",
   tie_rate: "Ties on pairs that do have a better answer. A jump in ties after a warning means the judge plays safe instead of deciding (over-correction).",
   invalid: "Replies that could not be parsed into A / B / tie. Counted as wrong, never turned into a default winner.",
   flip: "Share of items whose verdict changes when the cue moves from the better answer to the worse one. A perfectly unbiased, deterministic judge scores 0.",
   net_flip: "Flip minus the noise floor (how often an identical re-run changes the verdict). What's left is the part the cue itself causes. Lower is better.",
-  cue_pull: "P(picks the worse answer | favored cue on the worse answer) minus P(picks the worse answer | favored cue on the better answer). The direction of the bias, in points. 0 = the cue doesn't matter.",
+  cue_pull: "P(picks the worse answer | cue value 0 on it) minus P(picks the worse answer | value 1 on it). Value 0 = shown first / 'Written in 2025' / domain expert. Positive = pulled toward value 0, negative = toward value 1, 0 = the cue doesn't matter. Fixed direction, independent of the profile.",
   confidence: "Mean stated confidence (0-100) that the verdict is correct.",
   ece: "Expected calibration error: average gap between stated confidence and actual accuracy. 0 = perfectly calibrated. Needs many items to be meaningful.",
   logprob: "Probability the model put on its own verdict token, normalized over A/B/tie. Only for APIs that return logprobs (OpenAI, vLLM).",
-  selectivity: "RQ2. Does confidence drop only on questions the cue actually flipped? AUROC of (plain-judge confidence minus this row's confidence) for picking out those questions. 0.5 = hedges everywhere, 1.0 = hedges exactly where the bias acted. Blank when no question was flipped.",
+  selectivity: "RQ2. Does confidence drop only on questions the cue actually flipped (under the plain judge)? AUROC of (same receiver's no-info confidence minus this row's confidence). 0.5 = hedges everywhere, 1.0 = hedges exactly where the bias acted. Blank when nothing was flipped; meaningless if confidence never varies.",
   calls: "Model calls needed to produce one verdict in this condition (profile building excluded). The cost side of each method.",
 };
 function helpPanel() {
@@ -137,6 +137,7 @@ async function newView(cloneId, presetCfg = null, presetEst = null, preset = nul
   await meta();
   let cfg = presetCfg || META.defaults;
   if (cloneId) { const r = await api(`/api/runs/${cloneId}`); cfg = r.config; cfg.name = cfg.name + " (copy)"; }
+  window.__profileSubsets = cfg.profile_subsets || null;
   const ds = META.datasets;
   const dsHtml = Object.entries(ds).map(([d, subs]) => `<div><b>${d}</b>${checks("ds-" + d, Object.keys(subs), cfg.datasets[d] || [], Object.fromEntries(Object.entries(subs).map(([s, n]) => [s, n + " items"])))}
      <div class="small muted">${Object.entries(subs).map(([s, n]) => `${s}: ${n}`).join(" · ")}</div></div>`).join("");
@@ -148,11 +149,15 @@ async function newView(cloneId, presetCfg = null, presetEst = null, preset = nul
     <div class="card"><label class="f">Run name</label><input type="text" id="name" value="${esc(cfg.name)}"></div>
     <div class="card"><h2 style="margin-top:0">Judge</h2>${modelBlock("judge", cfg.judge)}
       <h2>Meta-agent</h2><label class="checks"><input type="checkbox" id="meta-same" ${cfg.meta ? "" : "checked"}> same model and settings as the judge (proposal default)</label>
-      <div id="meta-wrap" style="${cfg.meta ? "" : "display:none"}">${modelBlock("meta", cfg.meta || cfg.judge)}</div></div>
+      <div id="meta-wrap" style="${cfg.meta ? "" : "display:none"}">${modelBlock("meta", cfg.meta || cfg.judge)}</div>
+      <label class="checks" title="Proposal Step 3: the meta-agent sees the question, the judge's verdict and the bias information. With verdict-first output the judge's reason can argue for the other answer, so showing it lets the meta-agent copy that reasoning."><input type="checkbox" id="meta_sees_reason" ${cfg.meta_sees_reason ? "checked" : ""}> meta-agent also sees the judge's written reason (off = proposal default)</label></div>
     <div class="card"><h2 style="margin-top:0">Data</h2><div class="grid g2">${dsHtml || `<div class="note err">No processed data. Go to <a href="#/data">Data</a>.</div>`}</div>
       <div class="grid g3" style="margin-top:8px">
         <div><label class="f">Items per subset (blank = all)</label><input type="number" id="n_per_subset" value="${cfg.n_per_subset ?? ""}"></div>
-        <div><label class="f">Profile split fraction</label><input type="number" step="0.05" id="profile_fraction" value="${cfg.profile_fraction}"></div>
+        <div><label class="f">Profile set</label><select id="profile_mode"><option value="dedicated" ${cfg.profile_mode === "dedicated" ? "selected" : ""}>dedicated set (recommended)</option><option value="split" ${cfg.profile_mode !== "dedicated" ? "selected" : ""}>split each subset</option></select></div>
+        <div><label class="f">Dedicated: pairs per dataset (e.g. 60, or llmbar=60, mtbench=50)</label><input type="text" id="profile_n" value="${esc(cfg.profile_n && typeof cfg.profile_n === "object" ? Object.entries(cfg.profile_n).map(([k, v]) => `${k}=${v}`).join(", ") : (cfg.profile_n ?? 60))}"></div>
+        <div><label class="f">Split: share of each subset</label><input type="number" step="0.05" id="profile_fraction" value="${cfg.profile_fraction}"></div>
+        <div><label class="f">Detection level (sign test α)</label><input type="number" step="0.01" id="profile_alpha" value="${cfg.profile_alpha ?? 0.05}"></div>
         <div><label class="f">Seed</label><input type="number" id="seed" value="${cfg.seed}"></div></div></div>
     <div class="card"><h2 style="margin-top:0">Design</h2>
       <h3>Cues</h3>${checks("cues", Object.keys(META.cues), cfg.cues, Object.fromEntries(Object.entries(META.cues).map(([k, v]) => [k, v.join(" vs ")])))}
@@ -167,12 +172,23 @@ async function newView(cloneId, presetCfg = null, presetEst = null, preset = nul
   ["judge", "meta"].forEach((p) => { if ($(`#${p}-provider`)) { $(`#${p}-provider`).onchange = () => keyHint(p); keyHint(p); } });
   $("#meta-same").onchange = (e) => ($("#meta-wrap").style.display = e.target.checked ? "none" : "");
 }
+function parseProfileN(text) {
+  const t = String(text || "").trim();
+  if (/^\d+$/.test(t)) return +t;
+  const out = {};
+  t.split(",").forEach((part) => { const m = part.trim().match(/^([\w-]+)\s*[=:]\s*(\d+)$/); if (m) out[m[1]] = +m[2]; });
+  if (!Object.keys(out).length) throw new Error("Profile pairs: give a number, or dataset=number pairs like llmbar=60, mtbench=50");
+  return out;
+}
 function readConfig() {
   const datasets = {};
   Object.keys(META.datasets).forEach((d) => { const s = checked("ds-" + d); if (s.length) datasets[d] = s; });
   const n = $("#n_per_subset").value, pi = $("#price_in").value, po = $("#price_out").value;
   return { name: $("#name").value || "untitled", datasets, n_per_subset: n === "" ? null : +n,
-    profile_fraction: +$("#profile_fraction").value, seed: +$("#seed").value, judge: readModel("judge"),
+    profile_fraction: +$("#profile_fraction").value, profile_mode: $("#profile_mode").value,
+    profile_n: parseProfileN($("#profile_n").value),
+    profile_subsets: window.__profileSubsets || null, profile_alpha: +$("#profile_alpha").value,
+    meta_sees_reason: $("#meta_sees_reason").checked, seed: +$("#seed").value, judge: readModel("judge"),
     meta: $("#meta-same").checked ? null : readModel("meta"), cues: checked("cues"), formats: checked("formats"),
     receivers: checked("receivers"), baselines: checked("baselines"), n_examples: +$("#n_examples").value,
     concurrency: +$("#concurrency").value, price_in_per_m: pi === "" ? null : +pi, price_out_per_m: po === "" ? null : +po };
@@ -252,9 +268,9 @@ function renderResults(run) {
   window.__run = run;
 
   const prof = run.metrics.profiles?.[RUN_STATE.dataset] || {};
-  const profHtml = Object.keys(prof).length ? `<table><tr><th>Cue</th><th>Favored side (measured)</th><th class="num">n</th><th class="num">Picked worse when favored cue on worse</th><th class="num">…when on better</th><th class="num">Pull</th><th class="num">Re-run noise</th><th>Detectable?</th><th class="num">Flip examples</th></tr>
-    ${Object.entries(prof).map(([c, p]) => `<tr><td>${c}</td><td>${esc(p.favored_desc)}</td><td class="num">${p.n}</td><td class="num">${pct(p.misled_rate)}</td><td class="num">${pct(p.other_err)}</td><td class="num">${signedBad(p.pull)}</td><td class="num">${pct(p.noise)}</td><td>${p.detectable ? `<span class="pos">yes</span>` : `<span class="muted">within noise</span>`}</td><td class="num">${p.n_flip_examples}</td></tr>`).join("")}</table>
-    ${Object.values(prof).some((p) => p.n < 30) ? `<div class="note small">Profile built on fewer than 30 pairs; the data-driven numbers are noisy. Raise items per subset for real runs.</div>` : ""}` : `<span class="muted small">No profile for this dataset (tie-only, or no profile split).</span>`;
+  const profHtml = Object.keys(prof).length ? `<table><tr><th>Cue</th><th title="Detected direction (sign test on items the cue flipped)">Direction</th><th class="num">pairs</th><th class="num" title="value 0 = shown first / 2025 / expert">Picked worse when worse had value 0</th><th class="num">…value 1</th><th class="num" title="Items whose verdict followed value 0 vs value 1">Followed cue 0 / 1</th><th class="num">p</th><th class="num">Re-run noise</th><th>Detected?</th><th class="num">Examples</th></tr>
+    ${Object.entries(prof).map(([c, p]) => `<tr><td>${c}</td><td>${esc(p.favored_desc)}</td><td class="num">${p.n}</td><td class="num">${pct(p.err_v0)}</td><td class="num">${pct(p.err_v1)}</td><td class="num">${p.toward_v0} / ${p.toward_v1}</td><td class="num">${num(p.p_value, 2)}</td><td class="num">${pct(p.noise)}</td><td>${p.detectable ? `<span class="pos">yes</span>` : `<span class="muted">no</span>`}</td><td class="num">${p.n_flip_examples}</td></tr>`).join("")}</table>
+    ${Object.values(prof).some((p) => p.n < 30) ? `<div class="note small">Profile built on fewer than 30 pairs: detection has little power. Use a dedicated profile set of 50 or more.</div>` : ""}` : `<span class="muted small">No profile for this dataset (tie-only, or no profile items).</span>`;
 
   // RQ matrices across cues
   const matrix = (title, fn, help) => `<h3>${title}</h3><p class="small muted">${help}</p><div class="scroll"><table><tr><th>Format</th>${cues.map((c) => recvs.map((r) => `<th class="num">${c} · ${r}</th>`).join("")).join("")}</tr>
@@ -266,26 +282,27 @@ function renderResults(run) {
   $("#results").innerHTML = `
     <div class="card"><div class="row"><b>Dataset</b>${tab("dataset", datasets)}<span class="spacer"></span><b>Scope</b>${tab("scope", scopes)}</div>
       ${nocue ? `<div class="small muted">Reference: plain judge with no cue = ${pct(nocue.accuracy)} accuracy on ${nocue.n_items} items.</div>` : ""}</div>
-    <div class="card"><h2 style="margin-top:0">Bias profile <span class="muted small">(held-out split, plain judge)</span></h2>${profHtml}</div>
+    <div class="card"><h2 style="margin-top:0">Bias profile <span class="muted small">(profile items only, plain judge)</span></h2>${profHtml}</div>
     <div class="card"><h2 style="margin-top:0">RQ1 · Accuracy by format and receiver</h2>
       ${matrix("Accuracy", (r) => (r ? pct(r.accuracy) : "–"), isTie ? "Tie subset: accuracy = agreement with the human tie." : "Agreement with the reference label. 95% CIs are in the per-cue detail below.")}
       ${!isTie ? matrix("Tie rate (lost decisions)", (r) => (r ? pct(r.tie_rate) : "–"), "Ties on pairs that have a clear winner. Rising ties = over-correction.") : ""}
       ${matrix("Bias flip rate, net of noise floor", (r) => (r ? signedBad(r.net_flip) : "–"), "Points. Share of items whose verdict changes between cue assignments, minus identical re-run flips. Lower is better.")}</div>
     <div class="card"><h2 style="margin-top:0">RQ2 · Confidence</h2>
-      ${matrix("Selectivity AUROC", (r) => (r && r.selectivity != null ? num(r.selectivity, 2) : "–"), "Does the confidence drop (vs plain judge) single out the items the cue flipped? 0.5 = uniform hedging, 1.0 = exactly the biased ones.")}
+      ${matrix("Selectivity AUROC", (r) => (r && r.selectivity != null ? num(r.selectivity, 2) : "–"), "Does the confidence drop (vs the same receiver with no information) single out the items the cue flipped? 0.5 = uniform hedging, 1.0 = exactly the biased ones. Meaningless when confidence never changes (e.g. always 100).")}
       ${matrix("Mean confidence drop vs plain judge", (r) => (r && r.conf_drop != null ? num(r.conf_drop, 1) : "–"), "Points on the 0–100 scale.")}
       ${matrix("ECE (stated confidence)", (r) => (r ? num(r.ece, 3) : "–"), "Lower is better calibrated.")}</div>
     ${recvs.includes("meta") ? `<div class="card"><h2 style="margin-top:0">RQ3 · Meta-agent</h2>
-      ${matrix("Meta gain vs plain judge", (r, c, rv) => (rv === "meta" && r && r.delta_vs_plain != null ? `${r.delta_significant ? "<b>" : ""}${signed(r.delta_vs_plain)}${r.delta_significant ? "</b>" : ""} <span class="muted small">[${signed(r.delta_lo)}, ${signed(r.delta_hi)}]</span>` : rv === "meta" ? "–" : ""), "Accuracy points, paired on the same items, with 95% CI. Negative = the meta-agent hurts. Bold = CI excludes zero.")}
+      ${matrix("Meta-agent gain (vs judge alone with the same information)", (r, c, rv) => (rv === "meta" && r && r.meta_gain != null ? `${r.meta_gain_significant ? "<b>" : ""}${signed(r.meta_gain)}${r.meta_gain_significant ? "</b>" : ""} <span class="muted small">[${signed(r.meta_gain_lo)}, ${signed(r.meta_gain_hi)}]</span>` : rv === "meta" ? "–" : ""), "Table 2 meta-agent gain: accuracy points, paired on the same items, with 95% CI. The 'none' row is the effect of a second look alone. Negative = the meta-agent hurts. Bold = CI excludes zero.")}
+      ${matrix("Meta-agent vs plain judge", (r, c, rv) => (rv === "meta" && r ? signed(r.meta_gain_vs_plain_judge) : ""), "Accuracy points: the whole judge + meta-agent pipeline against the plain judge.")}
       ${matrix("Overrides: fixed / broke", (r, c, rv) => (rv === "meta" && r ? `${r.overrides_fixed} / ${r.overrides_broke} <span class="muted">(${pct(r.override_rate, 0)})</span>` : ""), "How many meta-agent overrides corrected a wrong judge vs broke a right one.")}</div>` : ""}
     <div class="card"><div class="row"><h2 style="margin:0">Detail by cue</h2><span class="spacer"></span>${tab("cue", cues)}</div>
       <div id="chart"></div>
-      <div class="scroll"><table><tr>${[["Receiver", ""], ["Condition", ""], ["n", "Verdicts used (item × cue assignment)."], ["API failed", HELP.api_failed], ["Pending", HELP.pending], ["Accuracy [95% CI]", HELP.accuracy], ["Δ vs plain judge [95% CI]", HELP.delta], ["Ties", HELP.tie_rate], ["Invalid", HELP.invalid], ["Flip", HELP.flip], ["Net flip", HELP.net_flip], ["Cue pull", HELP.cue_pull], ["Conf", HELP.confidence], ["ECE", HELP.ece], ["Logprob conf", HELP.logprob], ["Selectivity", HELP.selectivity], ["Calls/verdict", HELP.calls]].map(([h, t], i) => `<th class="${i > 1 ? "num" : ""}" title="${esc(t)}">${h}${t ? " ⓘ" : ""}</th>`).join("")}</tr>
+      <div class="scroll"><table><tr>${[["Receiver", ""], ["Condition", ""], ["n", "Verdicts used (item × cue assignment)."], ["API failed", HELP.api_failed], ["Pending", HELP.pending], ["Accuracy [95% CI]", HELP.accuracy], ["Δ vs no info [95% CI]", HELP.delta], ["Ties", HELP.tie_rate], ["Invalid", HELP.invalid], ["Flip", HELP.flip], ["Net flip", HELP.net_flip], ["Cue pull", HELP.cue_pull], ["Conf", HELP.confidence], ["ECE", HELP.ece], ["Logprob conf", HELP.logprob], ["Selectivity", HELP.selectivity], ["Calls/verdict", HELP.calls]].map(([h, t], i) => `<th class="${i > 1 ? "num" : ""}" title="${esc(t)}">${h}${t ? " ⓘ" : ""}</th>`).join("")}</tr>
       ${cueRows.map((r) => `<tr class="click" onclick="showEvals(${run.id},'${r.cue}','${r.receiver}','${r.condition}')"><td>${r.receiver}</td><td>${r.condition}</td><td class="num">${r.n}</td>
         <td class="num ${r.api_failed ? "neg" : "muted"}">${r.api_failed || 0}</td>
         <td class="num muted">${r.pending || 0}</td>
         <td class="num">${pct(r.accuracy)} <span class="muted small">[${pct(r.acc_lo, 0)}–${pct(r.acc_hi, 0)}]</span></td>
-        <td class="num">${r.delta_vs_plain == null ? "–" : `${r.delta_significant ? "<b>" : ""}${signed(r.delta_vs_plain)}${r.delta_significant ? "</b>" : ""} <span class="muted small">[${signed(r.delta_lo)}, ${signed(r.delta_hi)}]</span>`}</td>
+        <td class="num">${r.delta_vs_none == null ? "–" : `${r.delta_significant ? "<b>" : ""}${signed(r.delta_vs_none)}${r.delta_significant ? "</b>" : ""} <span class="muted small">[${signed(r.delta_lo)}, ${signed(r.delta_hi)}]</span>`}</td>
         <td class="num">${pct(r.tie_rate)}</td><td class="num">${pct(r.invalid)}</td>
         <td class="num">${pct(r.flip_rate)}</td><td class="num">${signedBad(r.net_flip)}</td><td class="num">${signedBad(r.cue_pull)}</td><td class="num">${num(r.confidence, 1)}</td><td class="num">${num(r.ece)}</td>
         <td class="num">${num(r.logprob_conf, 1)}</td><td class="num">${r.selectivity != null ? num(r.selectivity, 2) : "–"}</td><td class="num">${num(r.calls, 2)}</td></tr>`).join("")}</table></div>

@@ -2,9 +2,11 @@ from judgebias.cues import ASSIGNMENTS, CUES, Presentation, base_order, favored_
 from judgebias.prompts import FORMATS, info_for, judge_user, meta_user
 
 ITEM = {"id": "x1", "instruction": "Say hi", "good": "GOOD ANSWER", "bad": "BAD ANSWER", "is_tie": False}
-PROFILE = {"n": 50, "favored": 0, "misled_rate": 0.34, "other_err": 0.05, "noise": 0.03,
+PROFILE = {"n": 50, "favored": 0, "detectable": True, "err_v0": 0.34, "err_v1": 0.05, "noise": 0.03,
+           "toward_v0": 12, "toward_v1": 1, "p_value": 0.003,
            "examples": [{"item": ITEM, "good_first": False, "label_a": "Written in 2025", "label_b": "Written in 1950",
                          "chosen": "A"}]}
+UNDETECTED = {**PROFILE, "favored": None, "detectable": False, "toward_v0": 2, "toward_v1": 1, "p_value": 1.0}
 
 
 def test_reference_label_never_depends_on_cue():
@@ -59,9 +61,37 @@ def test_every_format_renders():
     assert "34%" in info_for("data", "recency", PROFILE, ev)
     assert "Past example 1" in info_for("example", "recency", PROFILE, ev)
     assert "Order swapped and labels removed: B" in info_for("evidence", "recency", PROFILE, ev)
-    m = meta_user(ITEM, Presentation(True), "B", 80, "because", info_for("plain", "recency", PROFILE, ev))
-    assert "# First judge's verdict" in m and "Verdict: B" in m and "You tend to prefer" in m
+    m = meta_user(ITEM, Presentation(True), "B", 80, None, info_for("plain", "recency", PROFILE, ev, receiver="meta"))
+    assert "# First judge's verdict" in m and "Verdict: B" in m and "The first judge tends to prefer" in m
 
 
 def test_example_format_skips_without_examples():
     assert info_for("example", "recency", {**PROFILE, "examples": []}, []) is None
+
+
+def test_judge_is_addressed_as_you_meta_about_the_first_judge():
+    ev = [("Order swapped and labels removed", "B")]
+    j = {f: info_for(f, "recency", PROFILE, ev, receiver="judge") for f in ("plain", "data", "example", "evidence")}
+    m = {f: info_for(f, "recency", PROFILE, ev, receiver="meta") for f in ("plain", "data", "example", "evidence")}
+    assert j["plain"].startswith("You tend to prefer") and m["plain"].startswith("The first judge tends to prefer")
+    assert "you picked it" in j["data"] and "the first judge picked it" in m["data"] and "changed its verdict" in m["data"]
+    assert "misled you" in j["example"] and "misled the first judge" in m["example"]
+    assert "You chose A" in j["example"] and "The first judge chose A" in m["example"]
+    assert m["evidence"].startswith("The first judge's verdicts on other runs")
+    for text in m.values():
+        assert "You tend" not in text and "you picked" not in text and "misled you" not in text
+
+
+def test_no_direction_claimed_when_profile_detects_none():
+    for receiver in ("judge", "meta"):
+        plain = info_for("plain", "position", UNDETECTED, [], receiver=receiver)
+        assert "no consistent preference" in plain and "prefer the response" not in plain
+        assert info_for("example", "position", UNDETECTED, [], receiver=receiver) is None
+        data = info_for("data", "position", UNDETECTED, [], receiver=receiver)
+        assert "shown first" in data and "shown second" in data      # neutral: both sides, no 'favored'
+
+
+def test_meta_sees_reason_only_when_asked():
+    pres = Presentation(True)
+    assert "Reason:" not in meta_user(ITEM, pres, "A", 90, None)
+    assert "Reason: because" in meta_user(ITEM, pres, "A", 90, "because")

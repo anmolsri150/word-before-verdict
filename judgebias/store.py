@@ -167,3 +167,38 @@ class Store:
     def count_evals(self, run_id: int) -> int:
         with self._lock:
             return self._conn.execute("SELECT COUNT(*) FROM evals WHERE run_id=?", (run_id,)).fetchone()[0]
+
+
+def _import_db(self, path) -> tuple[int, int]:
+    """Merge another judgebias database (e.g. from a Kaggle or Delta GPU run) into this one.
+    Runs and their evaluations are copied under new run ids; cached calls are added if new."""
+    src = sqlite3.connect(str(path))
+    src.row_factory = sqlite3.Row
+    n_runs = 0
+    with self._lock:
+        before = self._conn.execute("SELECT COUNT(*) FROM calls").fetchone()[0]
+        mine = {r[1] for r in self._conn.execute("PRAGMA table_info(calls)")}
+        cols = [r[1] for r in src.execute("PRAGMA table_info(calls)") if r[1] in mine]
+        for row in src.execute(f"SELECT {', '.join(cols)} FROM calls"):
+            self._conn.execute(f"INSERT OR IGNORE INTO calls({', '.join(cols)}) VALUES ({', '.join('?' * len(cols))})",
+                               tuple(row))
+        ecols = [r[1] for r in src.execute("PRAGMA table_info(evals)") if r[1] != "run_id"]
+        for run in src.execute("SELECT * FROM runs ORDER BY id").fetchall():
+            cur = self._conn.execute(
+                "INSERT INTO runs(name, created, updated, status, config, progress, metrics, error) "
+                "VALUES (?,?,?,?,?,?,?,?)",
+                (f"{run['name']} (imported)", run["created"], run["updated"], run["status"], run["config"],
+                 run["progress"], run["metrics"], run["error"]))
+            new_id = cur.lastrowid
+            for e in src.execute(f"SELECT {', '.join(ecols)} FROM evals WHERE run_id=?", (run["id"],)).fetchall():
+                self._conn.execute(
+                    f"INSERT INTO evals(run_id, {', '.join(ecols)}) VALUES (?, {', '.join('?' * len(ecols))})",
+                    (new_id, *tuple(e)))
+            n_runs += 1
+        self._conn.commit()
+        after = self._conn.execute("SELECT COUNT(*) FROM calls").fetchone()[0]
+    src.close()
+    return n_runs, after - before
+
+
+Store.import_db = _import_db

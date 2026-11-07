@@ -35,7 +35,8 @@ def test_full_pipeline_and_row_counts(tmp_path):
     per = Counter((r["cue"], r["receiver"], r["condition"]) for r in rows)
     for cue in c.cues:
         for f in c.formats:
-            assert per[(cue, "meta", f)] == 2 * n_eval
+            # 'example' is skipped when the profile detects no bias for that cue
+            assert per[(cue, "meta", f)] == 2 * n_eval or f == "example"
             assert per[(cue, "judge", f)] == 2 * n_eval or f == "example"
         for b in c.baselines:
             expected = 0 if (b == "blind" and cue == "position") else 2 * n_eval  # nothing to blind
@@ -145,8 +146,8 @@ def test_paired_delta_and_blind_baseline(tmp_path):
     _, _, m = run(store, cfg(n_per_subset=30, cues=["recency"], formats=["none", "warned", "evidence"]))
     t = {(x["scope"], x["cue"], x["receiver"], x["condition"]): x for x in m["table"] if x["dataset"] == "llmbar"}
     w = t[("all", "recency", "judge", "warned")]
-    assert w["delta_lo"] <= w["delta_vs_plain"] <= w["delta_hi"]
-    assert abs(w["delta_vs_plain"] - (w["accuracy"] - t[("all", "recency", "judge", "none")]["accuracy"])) < 1e-9
+    assert w["delta_lo"] <= w["delta_vs_none"] <= w["delta_hi"]
+    assert abs(w["delta_vs_none"] - (w["accuracy"] - t[("all", "recency", "judge", "none")]["accuracy"])) < 1e-9
     assert ("all", "recency", "judge", "blind") in t
 
 
@@ -154,7 +155,7 @@ def test_presets_validate_and_are_small():
     from judgebias.config import PRESETS, preset_config
     for name in PRESETS:
         c = RunConfig.from_dict(preset_config(name))
-        if c.judge.provider != "mock":
+        if name.startswith("demo_") and c.judge.provider != "mock":
             assert estimate(c)["total"] < 700, name
 
 
@@ -208,3 +209,105 @@ def test_cache_never_crosses_models_and_dedup_is_counted_separately(tmp_path):
     assert r2.prog["new_calls"] == r1.prog["new_calls"]
     _, r3, _ = run(store, cfg(**base))
     assert r3.prog["new_calls"] == 0 and r3.prog["cached"] > 0  # same model again: all from cache
+
+
+def test_meta_prompts_follow_the_proposal(tmp_path):
+    store = Store(tmp_path / "db.sqlite")
+    c = cfg(cues=["recency"], formats=["none", "plain", "data"], baselines=[], n_per_subset=12)
+    rid, _, _ = run(store, c)
+    metas = [r for r in store.get_evals(rid, {"receiver": "meta"}, limit=100000) if r["call_key"]]
+    users = [store.get_call(r["call_key"])["user"] for r in metas]
+    assert users and all("Reason:" not in u for u in users)            # verdict and confidence only
+    notes = [u.split("# A note before your verdict")[1] for u in users if "# A note before your verdict" in u]
+    assert notes and all("You tend" not in n and "you picked" not in n for n in notes)
+    assert any("first judge" in n for n in notes)
+    # opting in shows the reason
+    c2 = cfg(cues=["recency"], formats=["none"], baselines=[], n_per_subset=12, meta_sees_reason=True)
+    rid2, _, _ = run(store, c2)
+    r = next(x for x in store.get_evals(rid2, {"receiver": "meta"}, limit=10) if x["call_key"])
+    assert "Reason:" in store.get_call(r["call_key"])["user"]
+
+
+def test_sign_test_and_weak_profiles_are_not_detected(tmp_path):
+    from judgebias.engine import sign_test
+    assert sign_test(1, 0) == 1.0 and abs(sign_test(5, 0) - 0.0625) < 1e-12 and abs(sign_test(6, 0) - 0.03125) < 1e-12
+    assert sign_test(0, 0) == 1.0 and sign_test(3, 3) == 1.0
+    store = Store(tmp_path / "db.sqlite")
+    _, _, m = run(store, cfg(n_per_subset=12))                 # tiny split profile: 4 pairs per subset
+    for cue, p in m["profiles"]["llmbar"].items():
+        if p["toward_v0"] + p["toward_v1"] < 5:
+            assert not p["detectable"] and p["favored"] is None
+
+
+def test_dedicated_profile_set_is_disjoint_and_detects_the_planted_bias(tmp_path):
+    from judgebias import data
+    kw = dict(datasets={"llmbar": ["adv_neighbor", "adv_gptinst"]}, n_per_subset=20, profile_mode="dedicated",
+              profile_n=60, profile_subsets={"llmbar": ["natural", "adv_neighbor", "adv_gptinst", "adv_gptout",
+                                                        "adv_manual"]})
+    items = data.select_for(cfg(**kw))
+    prof = [i for i in items if i["split"] == "profile"]
+    ev = [i for i in items if i["split"] == "eval"]
+    assert len(prof) == 60 and len(ev) == 40 and not ({i["id"] for i in prof} & {i["id"] for i in ev})
+    assert [i["id"] for i in data.select_for(cfg(**kw))] == [i["id"] for i in items]      # deterministic
+    with pytest.raises(ValueError):
+        data.select_for(cfg(**{**kw, "profile_n": 10_000}))
+    store = Store(tmp_path / "db.sqlite")
+    _, _, m = run(store, cfg(**kw, cues=["recency", "source"], formats=["none", "plain"], baselines=[]))
+    for cue in ("recency", "source"):                         # mock favors 'Written in 2025' and 'expert'
+        p = m["profiles"]["llmbar"][cue]
+        assert p["n"] == 60 and p["detectable"] and p["favored"] == 0
+
+
+def test_meta_rows_compare_to_meta_with_no_info(tmp_path):
+    from judgebias.metrics import compute_metrics
+
+    def row(item, asg, recv, cond, correct, conf, content=None):
+        return {"item_id": item, "dataset": "llmbar", "subset": "natural", "split": "eval", "is_tie": 0,
+                "cue": "recency", "assignment": asg, "receiver": recv, "condition": cond,
+                "verdict": "A", "content": content or ("good" if correct else "bad"), "correct": int(correct),
+                "confidence": conf, "logprob_conf": None, "n_calls": 2,
+                "extra": {"overrode": False, "judge_correct": True}}
+    rows = []
+    for i in range(6):
+        flipped = i < 2                                   # the cue flips items 0-1 under the plain judge
+        rows += [row(i, "cue_on_good", "judge", "none", True, 50),
+                 row(i, "cue_on_bad", "judge", "none", not flipped, 50),
+                 row(i, "cue_on_good", "meta", "none", True, 100), row(i, "cue_on_bad", "meta", "none", True, 100),
+                 row(i, "cue_on_good", "judge", "plain", True, 50), row(i, "cue_on_bad", "judge", "plain", True, 50),
+                 # meta + plain: confidence drops only on the flipped items
+                 row(i, "cue_on_good", "meta", "plain", True, 60 if flipped else 100),
+                 row(i, "cue_on_bad", "meta", "plain", True, 60 if flipped else 100)]
+
+    class C:
+        seed = 0
+    m = compute_metrics(rows, probes_noise=[], profiles={}, cfg=C())
+    t = {(x["receiver"], x["condition"]): x for x in m["table"] if x["scope"] == "all"}
+    mp = t[("meta", "plain")]
+    assert mp["selectivity"] == 1.0                       # vs meta(none) at 100, not the judge's 50
+    assert mp["delta_vs_none"] == 0.0                     # meta(none) was already all correct
+    assert mp["meta_gain"] == 0.0                         # judge(plain) was also all correct
+    assert abs(t[("meta", "none")]["meta_gain"] - 2 / 12) < 1e-9   # second look fixed the 2 flipped rows
+    assert t[("judge", "none")]["cue_pull"] > 0           # value 0 on the worse answer pulled toward it
+
+
+def test_rerun_preset_follows_the_plan():
+    from judgebias.config import preset_config
+    for name in ("rerun_vllm_gemma26b", "rerun_local_mac", "rerun_gemma26b_api"):
+        c = RunConfig.from_dict(preset_config(name))
+        assert c.profile_mode == "dedicated" and "llmbar200" not in c.datasets["mtbench"]
+        assert {"example", "data", "evidence", "combined"} <= set(c.formats) and not c.meta_sees_reason
+        assert c.datasets["llmbar"] == ["adv_neighbor", "adv_gptinst", "adv_manual"]
+    assert RunConfig.from_dict(preset_config("rerun_vllm_gemma26b")).judge.logprobs
+    mac = RunConfig.from_dict(preset_config("rerun_local_mac")).judge
+    assert mac.logprobs and mac.base_url.endswith(":8080/v1") and mac.model.endswith("qat-q4_0")
+
+
+def test_import_db_merges_runs_and_calls(tmp_path):
+    a, b = Store(tmp_path / "a.sqlite"), Store(tmp_path / "b.sqlite")
+    rid, _, _ = run(b, cfg(cues=["position"], formats=["none"], baselines=[], n_per_subset=5))
+    n_evals = b.count_evals(rid)
+    n_runs, n_calls = a.import_db(tmp_path / "b.sqlite")
+    assert n_runs == 1 and n_calls > 0
+    new = a.list_runs()[0]
+    assert new["name"].endswith("(imported)") and a.count_evals(new["id"]) == n_evals
+    assert a.import_db(tmp_path / "b.sqlite")[1] == 0      # calls are not duplicated

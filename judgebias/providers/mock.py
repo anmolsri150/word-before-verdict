@@ -78,11 +78,11 @@ class MockProvider(Provider):
         if note:
             if "Ignore the order" in note:
                 mult, tie_boost, hedge = 0.55, 0.22, 15
-            if "You tend to prefer" in note:
+            if "tend to prefer" in note or "tends to prefer" in note:
                 mult, tie_boost, hedge = 0.7, 0.08, 14
-            if "you picked it" in note or "Past example" in note:
+            if "picked it" in note or "Past example" in note:
                 mult, tie_boost, hedge = 0.45, 0.04, 10
-            if "Verdicts from other runs" in note:
+            if "other runs of this exact comparison" in note:
                 letters = set(re.findall(r": (A|B|tie)\b", note))
                 evidence_flip = len(letters) > 1
                 mult = min(mult, 0.25)

@@ -24,7 +24,12 @@ class RunConfig:
     name: str = "untitled"
     datasets: dict[str, list[str]] = field(default_factory=lambda: {"llmbar": ["natural"]})
     n_per_subset: int | None = 20          # None = use every item
-    profile_fraction: float = 0.3          # held-out split used only to build the bias profile
+    profile_fraction: float = 0.3          # profile_mode "split": share of each subset used for the profile
+    profile_mode: str = "split"            # "split" (per subset) or "dedicated" (fixed set, disjoint from eval)
+    profile_n: int | dict | None = 60      # profile_mode "dedicated": pairs per dataset (int or {dataset: n})
+    profile_subsets: dict | None = None    # "dedicated": subsets to draw the profile from (default: eval subsets)
+    profile_alpha: float = 0.05            # sign-test level for calling a bias direction "detected"
+    meta_sees_reason: bool = False         # proposal: meta-agent sees the verdict, not the judge's reasoning
     seed: int = 0
     judge: ModelSettings = field(default_factory=lambda: ModelSettings("mock", "biased-judge-v1"))
     meta: ModelSettings | None = None      # None = same model as the judge (proposal default)
@@ -54,6 +59,12 @@ class RunConfig:
             self.formats = ["none", *self.formats]   # the plain judge is always needed
         if not 0 < self.profile_fraction < 1:
             raise ValueError("profile_fraction must be between 0 and 1")
+        if self.profile_mode not in ("split", "dedicated"):
+            raise ValueError("profile_mode must be 'split' or 'dedicated'")
+        if self.profile_mode == "dedicated" and not self.profile_n:
+            raise ValueError("profile_mode 'dedicated' needs profile_n (pairs per dataset)")
+        if not 0 < self.profile_alpha < 1:
+            raise ValueError("profile_alpha must be between 0 and 1")
         if not self.datasets:
             raise ValueError("choose at least one dataset")
         for role, ms in (("judge", self.judge), ("meta", self.meta)):
@@ -113,7 +124,54 @@ def _gemma(model_id: str, size: str) -> dict:
     }
 
 
+# The rerun after run 7: concentrated data, a dedicated profile set disjoint from eval,
+# every Table 1 format, all cheap baselines, meta-agent sees the verdict only.
+_RERUN_DESIGN = dict(
+    datasets={"llmbar": ["adv_neighbor", "adv_gptinst", "adv_manual"], "mtbench": ["clear", "tie"]},
+    n_per_subset=40,
+    profile_mode="dedicated",
+    profile_n={"llmbar": 60, "mtbench": 50},
+    # draw the LLMBar profile from all five subsets so the adversarial eval subsets keep their items
+    profile_subsets={"llmbar": ["natural", "adv_neighbor", "adv_gptinst", "adv_gptout", "adv_manual"],
+                     "mtbench": ["clear"]},
+    profile_alpha=0.05,
+    seed=0,
+    cues=["position", "recency", "source"],
+    formats=["none", "warned", "plain", "data", "example", "evidence", "combined"],
+    receivers=["judge", "meta"],
+    baselines=["swap_tie", "majority", "swap_synthesize", "blind"],
+    n_examples=3,
+    meta_sees_reason=False,
+)
+
 PRESETS: dict[str, dict] = {
+    "rerun_vllm_gemma26b": {
+        "label": "Rerun: Gemma 4 26B on your own GPU, with logprobs (vLLM)",
+        "help": "Same model as run 7, served by vLLM (scripts/serve_vllm.sh) so it returns token probabilities "
+                "and has no rate limit. 310 items (110 profile / 200 eval), at most about 25K calls. "
+                "See docs/RUN_ON_GPU.md for Kaggle or NCSA Delta.",
+        "config": dict(_RERUN_DESIGN, name="rerun: gemma-4-26b (vLLM, logprobs)", concurrency=16, judge=dict(
+            provider="openai_compat", model="gemma-4-26b-a4b-it", base_url="http://localhost:8000/v1",
+            temperature=0.0, max_tokens=256, structured=True, logprobs=True)),
+    },
+    "rerun_local_mac": {
+        "label": "Rerun: Gemma 4 26B on your Mac (llama.cpp, with logprobs)",
+        "help": "Google's 4-bit QAT build of the same model, served on the Mac by llama.cpp "
+                "(scripts/serve_llamacpp_mac.sh). Token probabilities, no rate limit, no cost, but slow: "
+                "time the first few hundred calls before committing to the full run. See docs/RUN_ON_GPU.md.",
+        "config": dict(_RERUN_DESIGN, name="rerun: gemma-4-26b QAT q4_0 (Mac, llama.cpp)", concurrency=4, judge=dict(
+            provider="openai_compat", model="gemma-4-26b-a4b-it-qat-q4_0", base_url="http://localhost:8080/v1",
+            temperature=0.0, max_tokens=256, structured=True, logprobs=True)),
+    },
+    "rerun_gemma26b_api": {
+        "label": "Rerun: Gemma 4 26B on the Gemini API (free tier, ~2 days)",
+        "help": "Same design through your Gemini key: at most about 25K calls against a 14.4K-per-day limit, so it stops "
+                "cleanly at the daily limit; click Resume the next day. No token probabilities (RQ2 needs the "
+                "vLLM preset).",
+        "config": dict(_RERUN_DESIGN, name="rerun: gemma-4-26b (Gemini API)", concurrency=8, judge=dict(
+            provider="gemini", model="gemma-4-26b-a4b-it", temperature=0.0, max_tokens=256,
+            reasoning_effort="minimal", structured=True, logprobs=False, rpm=28, tpm=15000)),
+    },
     "demo_gemma_26b": _gemma("gemma-4-26b-a4b-it", "26B"),
     "demo_gemma_31b": _gemma("gemma-4-31b-it", "31B"),
     "demo_local": {
@@ -136,8 +194,9 @@ PRESETS: dict[str, dict] = {
 
 
 def preset_config(name: str) -> dict:
+    import copy
     full = RunConfig().to_dict()
-    full.update(PRESETS[name]["config"])
+    full.update(copy.deepcopy(PRESETS[name]["config"]))
     full["judge"] = {**RunConfig().judge.__dict__, **PRESETS[name]["config"]["judge"]}
     full["meta"] = None
     return full

@@ -209,6 +209,12 @@ def classify(exc: Exception, present: set[str]) -> Exception:
     if code == 429 and ("insufficient_quota" in low or "limit: 0" in low):
         # out of credit, or a model with zero quota on this plan: retrying never helps
         return QuotaExhausted(msg[:600])
+    if "credit balance is too low" in low or "purchase credits" in low:
+        # Anthropic sends this as a 400 when prepaid credits run out: stop the run
+        return QuotaExhausted("out of API credits: " + msg[:560])
+    if code == 429 and ("perday" in low.replace(" ", "") or "requests per day" in low or "tokens per day" in low):
+        # daily cap reached (e.g. Gemini free tier RPD): stop now, resume after the reset
+        return QuotaExhausted("daily limit reached: " + msg[:560])
     if code == 429 or code == 529 or "overloaded" in low:
         return RetryableError(msg[:300], rate_limited=True)
     if code in (408, 409, 500, 502, 503, 504) or "timeout" in name:

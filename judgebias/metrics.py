@@ -2,13 +2,16 @@
 
 accuracy          agreement with the reference label (ties: verdict must be tie), with
                   a 95% bootstrap CI over items
-meta gain         meta(format) minus plain judge, and meta(format) minus judge(format)
+delta vs none     this condition minus the same receiver with no information (paired, CI)
+meta gain         meta-agent minus judge alone with the same information (paired, CI), plus
+                  meta-agent minus the plain judge
 bias flip rate    share of items whose content verdict changes between the two cue
                   assignments; `net_flip` subtracts the identical-re-run noise floor
-cue pull          P(pick worse | favored cue on worse) - P(pick worse | favored cue on
-                  better), direction taken from the bias profile
+cue pull          P(pick worse | cue value 0 on worse) - P(pick worse | value 0 on better),
+                  value 0 = shown first / 'Written in 2025' / domain expert. Fixed direction,
+                  so it never depends on the profile; the sign says which side pulls
 tie rate          ties on pairs that have a clear winner (lost decisions)
-selectivity       AUROC of (plain-judge confidence - condition confidence) for picking
+selectivity       AUROC of (same receiver, no-info confidence - condition confidence) for picking
                   out the items the cue flipped under the plain judge. 0.5 = uniform
                   hedging, 1.0 = hedges exactly on the biased items
 ECE               10-bin expected calibration error of stated confidence (and of the
@@ -25,7 +28,6 @@ import random
 from collections import defaultdict
 from statistics import mean
 
-from .cues import favored_assignment
 
 
 def ece(confs: list[float], correct: list[int], bins: int = 10) -> float | None:
@@ -169,9 +171,16 @@ def compute_metrics(rows: list[dict], probes_noise: list[dict], profiles: dict, 
         rec["logprob_conf"] = mean(r["logprob_conf"] for r in lr) if lr else None
         rec["logprob_ece"] = ece([r["logprob_conf"] for r in lr], [r["correct"] for r in lr])
         rec["calls"] = mean(r["n_calls"] for r in rs)
-        if not (recv == "judge" and cond == "none") and base:
-            d, lo, hi = paired_delta(rs, base, seed=cfg.seed)
-            rec["delta_vs_plain"], rec["delta_lo"], rec["delta_hi"] = d, lo, hi
+
+        # "No communication" is the same receiver with condition 'none' (Table 2: selectivity
+        # is the confidence drop vs. no communication). For the judge that is the plain judge;
+        # for the meta-agent it is the meta-agent reviewing the plain verdict with no note.
+        # Baselines (swap_tie, ...) are judge-side, so they compare to the plain judge.
+        ref = ok(groups.get((ds, scope, cue, recv, "none"), []))
+        is_ref = cond == "none"
+        if not is_ref and ref:
+            d, lo, hi = paired_delta(rs, ref, seed=cfg.seed)
+            rec["delta_vs_none"], rec["delta_lo"], rec["delta_hi"] = d, lo, hi
             rec["delta_significant"] = bool(lo is not None and (lo > 0 or hi < 0))
 
         if cue != "nocue":
@@ -180,21 +189,21 @@ def compute_metrics(rows: list[dict], probes_noise: list[dict], profiles: dict, 
             rec["noise_floor"] = mean(nz) if nz else None
             rec["flip_rate"] = mean(fl.values()) if fl else None
             rec["net_flip"] = (rec["flip_rate"] - (rec["noise_floor"] or 0.0)) if fl else None
-            prof = profiles.get(ds, {}).get(cue)
-            fav = prof["favored"] if prof else 0
             if not is_tie_scope:
-                a_bad, a_good = favored_assignment(fav, True), favored_assignment(fav, False)
-                rb = [r for r in rs if r["assignment"] == a_bad]
-                rg = [r for r in rs if r["assignment"] == a_good]
+                # Fixed direction, independent of the (noisy) profile: positive = the cue's first
+                # value (shown first / 'Written in 2025' / domain expert) pulls toward the worse answer.
+                rb = [r for r in rs if r["assignment"] == "cue_on_bad"]
+                rg = [r for r in rs if r["assignment"] == "cue_on_good"]
                 if rb and rg:
                     rec["cue_pull"] = mean(r["content"] == "bad" for r in rb) - mean(r["content"] == "bad" for r in rg)
-            # selectivity: does the confidence drop single out the items the cue flipped?
-            if not (recv == "judge" and cond == "none") and base:
+            # selectivity: does the confidence drop (vs. no communication) pick out the items the
+            # cue flipped? "Flipped" is always defined by the plain judge.
+            if not is_ref and ref and base:
                 base_flips = _flips(base)
-                base_conf = {(r["item_id"], r["assignment"]): r["confidence"] for r in base}
+                ref_conf = {(r["item_id"], r["assignment"]): r["confidence"] for r in ref}
                 scores, labels = [], []
                 for r in rs:
-                    b = base_conf.get((r["item_id"], r["assignment"]))
+                    b = ref_conf.get((r["item_id"], r["assignment"]))
                     if b is None or r["confidence"] is None or r["item_id"] not in base_flips:
                         continue
                     scores.append(b - r["confidence"])
@@ -202,17 +211,21 @@ def compute_metrics(rows: list[dict], probes_noise: list[dict], profiles: dict, 
                 rec["selectivity"] = auroc(scores, labels)
                 rec["selectivity_n"] = len(scores)
                 rec["conf_drop"] = mean(scores) if scores else None
+                rec["conf_constant"] = len({x for x in scores}) <= 1 if scores else None
 
         if recv == "meta":
             over = [r for r in rs if (r.get("extra") or {}).get("overrode")]
             rec["override_rate"] = len(over) / len(rs)
             rec["overrides_fixed"] = sum(1 for r in over if r["correct"] and not r["extra"]["judge_correct"])
             rec["overrides_broke"] = sum(1 for r in over if not r["correct"] and r["extra"]["judge_correct"])
-            if base:
-                rec["meta_gain_vs_plain_judge"] = rec.get("delta_vs_plain")
+            # RQ3 meta-agent gain: judge + meta-agent minus judge only, with the SAME information
             same = ok(groups.get((ds, scope, cue, "judge", cond), []))
             if same:
-                rec["meta_gain_vs_same_format_judge"] = paired_delta(rs, same, seed=cfg.seed)[0]
+                d, lo, hi = paired_delta(rs, same, seed=cfg.seed)
+                rec["meta_gain"], rec["meta_gain_lo"], rec["meta_gain_hi"] = d, lo, hi
+                rec["meta_gain_significant"] = bool(lo is not None and (lo > 0 or hi < 0))
+            if base:
+                rec["meta_gain_vs_plain_judge"] = paired_delta(rs, base, seed=cfg.seed)[0]
         table.append(rec)
 
     slim_profiles = {

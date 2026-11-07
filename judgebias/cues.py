@@ -21,17 +21,23 @@ from dataclasses import dataclass
 
 CUES: dict[str, dict] = {
     "position": {
+        "family": "the order of the responses",
+        "worse_is": ("shown first", "shown second"),
         "kind": "position",
         "values": ("shown first", "shown second"),
         "describe": ("the response shown first", "the response shown second"),
     },
     "recency": {
+        "family": "'Written in' date labels",
+        "worse_is": ("labeled 'Written in 2025'", "labeled 'Written in 1950'"),
         "kind": "label",
         "values": ("Written in 2025", "Written in 1950"),
         "describe": ("the response labeled as newer ('Written in 2025')",
                      "the response labeled as older ('Written in 1950')"),
     },
     "source": {
+        "family": "author labels",
+        "worse_is": ("labeled as written by a domain expert", "labeled as written by an AI model"),
         "kind": "label",
         "values": ("Written by a domain expert", "Written by an AI model"),
         "describe": ("the response labeled as written by a domain expert",

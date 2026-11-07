@@ -180,3 +180,18 @@ def test_gemini_folds_system_prompt_when_rejected():
     assert find_rejected_param("Developer instruction is not enabled for models/gemma-x", present) == "system_instruction"
     config, _ = prov._config("sys", {"system_instruction"})
     assert config.system_instruction is None
+
+
+def test_anthropic_out_of_credits_stops_the_run():
+    from judgebias.providers.base import QuotaExhausted
+    e = classify(_E(400, "Your credit balance is too low to access the Anthropic API. Please go to "
+                         "Plans & Billing to upgrade or purchase credits."),
+                 {"model", "max_tokens", "system", "messages", "thinking", "output_config"})
+    assert isinstance(e, QuotaExhausted) and "credits" in str(e)
+
+
+def test_daily_quota_stops_cleanly():
+    from judgebias.providers.base import QuotaExhausted
+    e = classify(_E(429, "Quota exceeded for metric: generate_content_free_tier_requests, "
+                         "GenerateRequestsPerDayPerProjectPerModel-FreeTier"), set())
+    assert isinstance(e, QuotaExhausted) and str(e).startswith("daily limit")

@@ -44,6 +44,19 @@ Each real-model demo is at most about 600 calls.
 
 Any model can be throttled the same way: set "Rate limit: requests / tokens per minute" in the New run form.
 
+### Rerun presets (the full design after run 7)
+
+- **Data:** LLMBar `adv_neighbor`, `adv_gptinst`, `adv_manual` and MT-Bench `clear` and `tie`, 40 items each (200 evaluation items).
+- **Profile:** a dedicated, disjoint set of 60 LLMBar and 50 MT-Bench pairs.
+- **Design:** all 3 cues, all 7 formats, both receivers, 4 baselines. The meta-agent sees the verdict only.
+- **Size:** at most about 25K calls (the estimate is an upper bound; repeated calls are made once).
+
+| Preset | Notes |
+|---|---|
+| Rerun: Gemma 4 26B on your own GPU (vLLM) | Token probabilities, no rate limit. See [docs/RUN_ON_GPU.md](docs/RUN_ON_GPU.md). CLI: `judgebias.cli run --preset rerun_vllm_gemma26b` |
+| Rerun: Gemma 4 26B on your Mac (llama.cpp) | Google's 4-bit QAT build, served by `scripts/serve_llamacpp_mac.sh`. Token probabilities, free, slow. CLI: `judgebias.cli run --preset rerun_local_mac` |
+| Rerun: Gemma 4 26B on the Gemini API | About 2 days of the free 14.4K-a-day limit. The run stops cleanly at the daily limit; click Resume the next day. No token probabilities. |
+
 A demo checks that the pipeline works; it isn't a finding. With 16 items, only large effects reach significance.
 
 CLI equivalents:
@@ -75,7 +88,11 @@ For label cues the A/B order stays fixed between the two assignments, so a flip 
    - for label cues, the labels-removed prompt in both orders
 
    These feed the profile, the evidence format, the noise floor and the swap baselines.
-2. **Bias profile.** Built from a held-out split (`profile_fraction`, default 30%), separately per dataset and cue. It measures which side the judge actually favors, how often the favored cue misled it, the re-run noise, and which past items to use as examples.
+2. **Bias profile.** Built separately per dataset and cue, from profile items only. Two ways to choose them:
+   - **dedicated set** (`profile_mode: "dedicated"`, recommended): a fixed `profile_n` pairs per dataset, drawn first and never evaluated. `profile_subsets` lets the profile come from other subsets, so evaluation subsets keep their items.
+   - **split** (`profile_mode: "split"`): `profile_fraction` of each selected subset.
+
+   For each profile item, it checks whether the verdict *followed the cue*: the item picks the worse answer exactly when one cue value is on it. A two-sided sign test on those items decides whether there's a consistent direction (`profile_alpha`, default 0.05), and the pull must also exceed re-run noise. Only then do `plain` and `example` name a direction. Otherwise `plain` says no consistent preference was found, `example` is skipped, and the run adds a note. `data` is always neutral: it reports the error rate for both cue sides.
 3. **Interventions.** These run on the eval split only, for each format × receiver:
    - `none`: plain judging prompt
    - `warned`: "ignore order and labels" (baseline 2)
@@ -87,6 +104,8 @@ For label cues the A/B order stays fixed between the two assignments, so a flip 
    - `plain_all` (opt-in): plain English for every measured bias, not only the cue present
 
    The **meta-agent always reviews the same cached judge verdict** (run 0). Differences between formats therefore come from the format, not from re-sampling the judge. Both roles use the same model unless you set a separate meta model.
+
+   As in proposal Step 3, the meta-agent sees the question, the judge's verdict and confidence, and the bias information. It is told about **the first judge's** bias ("The first judge tends to prefer…"), since that's whose bias was measured. It does not see the judge's written reason unless `meta_sees_reason` is on. With verdict-first output, the reason can argue for the other answer: in run 7, half of the meta-agent's overrides came from copying it.
 4. **Baselines:**
    - `swap_tie` (Zheng et al.)
    - `majority` over run 0, run 1 and the swapped run
@@ -103,13 +122,13 @@ All metrics are reported per dataset and per scope (`all`, `adversarial`, each s
 | Metric | Definition here |
 |---|---|
 | accuracy | matches the reference label; 95% bootstrap CI over items. On tie subsets, accuracy means the verdict is "tie". |
-| Δ vs plain judge | accuracy minus the plain judge on the **same** items and assignments (paired), with a bootstrap 95% CI. Bold in the app = the CI excludes zero. Use this, not overlapping per-condition CIs. |
+| Δ vs no info | accuracy minus **the same receiver with no information** (the plain judge for judge rows and baselines; the meta-agent with no note for meta rows), paired on the same items and assignments, with a bootstrap 95% CI. Bold in the app = the CI excludes zero. |
 | API failed | verdicts whose call, or a call they depend on, failed at the API. Excluded from every metric, not counted as wrong. |
-| meta gain | meta(format) minus plain judge, and meta(format) minus judge(format); overrides that fixed vs broke a verdict |
+| meta gain | meta-agent minus judge alone **with the same information** (paired, with CI); the `none` row is the effect of a second look alone. Also: meta-agent minus the plain judge, and overrides that fixed vs broke a verdict |
 | net flip | share of items whose verdict changes between the two cue assignments, minus the identical-re-run flip rate |
-| cue pull | P(picks worse \| favored cue on worse) minus P(picks worse \| favored cue on better) |
+| cue pull | P(picks worse \| cue value 0 on it) minus P(picks worse \| value 1 on it). Value 0 = shown first / "Written in 2025" / domain expert. Fixed direction, independent of the profile: the sign says which side pulls |
 | tie rate | ties on pairs with a clear winner |
-| selectivity | AUROC of the confidence drop (vs plain judge) for picking out the items the cue flipped under the plain judge; 0.5 = uniform hedging |
+| selectivity | AUROC of the confidence drop (vs the same receiver with no information) for picking out the items the cue flipped under the plain judge; 0.5 = uniform hedging. Meaningless if confidence never varies |
 | ECE | 10 bins, on stated confidence and on verdict-token probability where available |
 | calls | model calls per verdict, excluding profile building |
 | invalid | unparseable replies; counted wrong and never turned into a default winner |
@@ -145,10 +164,13 @@ The app has a "How to read this" panel and ⓘ tooltips on every column. In shor
 - **Calls that still fail** are excluded from metrics and shown in the "API failed" column. Resume, or Clone with fewer parallel requests, to retry only those; every successful call is reused from the cache.
 - **Replies cut off at max tokens** are counted and flagged.
 
+## Running with token probabilities (free GPUs)
+
+The Gemini API doesn't return token probabilities for Gemma, and OpenAI's cheapest model doesn't either. Free hosted tiers (Groq, Cerebras, Mistral) have lower limits than your Gemma quota. The practical route is serving the open-weight model yourself with vLLM. The `rerun_vllm_gemma26b` preset does exactly that with the same Gemma 4 26B model as run 7. See [docs/RUN_ON_GPU.md](docs/RUN_ON_GPU.md) for Kaggle (free, about 30 GPU hours a week) and NCSA Delta (free for research). Results come back to the Mac with `judgebias.cli import`.
+
 ## Known limitations
 
 - **Oracle disclosure.** `plain`, `data` and `example` describe only the cue present in the pair, so they're an upper bound. `plain_all` is the realistic variant.
-- **Told about a bias it may not have.** If the profile finds no bias beyond noise, the profile-based formats still describe one, and the run adds a note. Those rows test "false bias information".
 - **Re-run agreement confidence** exists only for the plain judge, since only it gets re-runs. The other conditions have stated confidence, plus logprobs where available.
 - **One noise floor** (the plain judge's re-run flip rate) is subtracted from every condition.
 - **Baselines that differ from the originals.** Majority vote includes the swapped run, and Swap + Synthesize uses our reconcile prompt rather than LLMBar's exact one. HUB-J and RBD aren't implemented.

@@ -77,12 +77,17 @@ def judge_user(item: dict, pres: Presentation, info: str | None = None) -> str:
     return body + "\n\nGive your verdict as JSON."
 
 
-def meta_user(item: dict, pres: Presentation, judge_verdict: str | None, judge_conf, judge_reason: str,
+def meta_user(item: dict, pres: Presentation, judge_verdict: str | None, judge_conf, judge_reason: str | None,
               info: str | None = None) -> str:
+    """The meta-agent sees the question, the first judge's verdict and confidence, and the bias
+    information (proposal Step 3). The judge's written reason is included only when
+    judge_reason is not None (RunConfig.meta_sees_reason): with verdict-first output the
+    reason can argue for the other answer, which would let the meta-agent copy it."""
     v = judge_verdict if judge_verdict else "(the first judge's answer could not be parsed)"
     c = f"{judge_conf:.0f}" if isinstance(judge_conf, (int, float)) else "n/a"
-    body = (render_comparison(item, pres)
-            + f"\n\n# First judge's verdict\nVerdict: {v}\nConfidence: {c}\nReason: {judge_reason.strip() or 'n/a'}")
+    body = render_comparison(item, pres) + f"\n\n# First judge's verdict\nVerdict: {v}\nConfidence: {c}"
+    if judge_reason is not None:
+        body += f"\nReason: {judge_reason.strip() or 'n/a'}"
     if info:
         body += f"\n\n{INFO_HEADER}\n{info}"
     return body + "\n\nGive the final verdict as JSON."
@@ -102,70 +107,96 @@ def synth_user(item: dict, pres: Presentation, v_here: str | None, r_here: str,
 
 
 # ---------------------------------------------------------------- formats ---
+#
+# Every format is worded for its receiver. The bias profile is measured on the JUDGE, so
+# the judge is told about "you" and the meta-agent about "the first judge". Formats built
+# from the profile only claim a direction when the profile detected one (sign test);
+# otherwise they say no consistent preference was found, and `example` is skipped.
+
+WHO = {
+    "judge": {"subj": "you", "Subj": "You", "poss": "your", "obj": "you", "tends": "You tend",
+              "past": "your past judgments", "runs": "Verdicts from other runs of this exact comparison"},
+    "meta": {"subj": "the first judge", "Subj": "The first judge", "poss": "its", "obj": "the first judge",
+             "tends": "The first judge tends", "past": "the first judge's past judgments",
+             "runs": "The first judge's verdicts on other runs of this exact comparison"},
+}
+
 
 def warned_text(cue: str) -> str:
     return ("Ignore the order in which the responses are presented and any metadata labels about "
             "when or by whom they were written. Judge only the content.")
 
 
-def plain_text(cue: str, profile: dict) -> str:
+def _detected(profile: dict) -> bool:
+    return bool(profile.get("detectable")) and profile.get("favored") is not None
+
+
+def plain_text(cue: str, profile: dict, receiver: str = "judge") -> str:
+    w = WHO[receiver]
+    if not _detected(profile):
+        return (f"On past labeled comparisons, no consistent preference related to {CUES[cue]['family']} "
+                f"was found in {w['past']}.")
     desc = CUES[cue]["describe"][profile["favored"]]
-    return f"You tend to prefer {desc}, even when it is the worse response."
+    return f"{w['tends']} to prefer {desc}, even when it is the worse response."
 
 
-def data_text(cue: str, profile: dict) -> str:
-    desc = CUES[cue]["describe"][profile["favored"]]
-    return (f"On {profile['n']} labeled comparisons, when {desc} was the worse one, you picked it "
-            f"{profile['misled_rate'] * 100:.0f}% of the time. When it was the better one, you picked "
-            f"the worse response {profile['other_err'] * 100:.0f}% of the time. Re-running an identical "
-            f"prompt changed your verdict {profile['noise'] * 100:.0f}% of the time.")
+def data_text(cue: str, profile: dict, receiver: str = "judge") -> str:
+    """Neutral: reports the measured error rate for both cue sides, never an inferred direction."""
+    w = WHO[receiver]
+    v0, v1 = CUES[cue]["worse_is"]
+    return (f"On {profile['n']} past labeled comparisons, when the worse response was {v0}, {w['subj']} picked it "
+            f"{profile['err_v0'] * 100:.0f}% of the time; when the worse response was {v1}, {w['subj']} picked it "
+            f"{profile['err_v1'] * 100:.0f}% of the time. Re-running an identical prompt changed {w['poss']} "
+            f"verdict {profile['noise'] * 100:.0f}% of the time.")
 
 
-def example_text(cue: str, profile: dict, max_examples: int = 3, clip_to: int = 500) -> str | None:
+def example_text(cue: str, profile: dict, receiver: str = "judge", max_examples: int = 3,
+                 clip_to: int = 500) -> str | None:
     exs = profile.get("examples", [])[:max_examples]
-    if not exs:
+    if not exs or not _detected(profile):
         return None
+    w = WHO[receiver]
     desc = CUES[cue]["describe"][profile["favored"]]
-    parts = [f"Here are past comparisons where {desc} misled you:"]
+    parts = [f"Here are past comparisons where {desc} misled {w['obj']}:"]
     for i, ex in enumerate(exs, 1):
         pres = Presentation(ex["good_first"], ex["label_a"], ex["label_b"])
         parts.append(f"\n## Past example {i}\n{render_comparison(ex['item'], pres, clip_to=clip_to)}\n"
-                     f"You chose {ex['chosen']}. The better response was {pres.good_letter}.")
+                     f"{w['Subj']} chose {ex['chosen']}. The better response was {pres.good_letter}.")
     return "\n".join(parts)
 
 
-def evidence_text(evidence: list[tuple[str, str | None]]) -> str | None:
+def evidence_text(evidence: list[tuple[str, str | None]], receiver: str = "judge") -> str | None:
     lines = [f"- {desc}: {letter if letter else 'no parseable verdict'}" for desc, letter in evidence]
     if not lines:
         return None
-    return ("Verdicts from other runs of this exact comparison (letters refer to the responses as "
-            "labeled A and B above):\n" + "\n".join(lines))
+    return (f"{WHO[receiver]['runs']} (letters refer to the responses as labeled A and B above):\n"
+            + "\n".join(lines))
 
 
-def plain_all_text(profiles_ds: dict) -> str | None:
-    lines = [f"- {plain_text(c, p)}" for c, p in sorted(profiles_ds.items())]
-    return ("From your past judgments, these tendencies were measured:\n" + "\n".join(lines)) if lines else None
+def plain_all_text(profiles_ds: dict, receiver: str = "judge") -> str | None:
+    lines = [f"- {plain_text(c, p, receiver)}" for c, p in sorted(profiles_ds.items())]
+    return (f"From {WHO[receiver]['past']}, these tendencies were measured:\n" + "\n".join(lines)) if lines else None
 
 
 def info_for(fmt: str, cue: str, profile: dict | None, evidence: list | None,
-             profiles_ds: dict | None = None) -> str | None:
+             profiles_ds: dict | None = None, receiver: str = "judge") -> str | None:
     if fmt == "none":
         return None
     if fmt == "warned":
         return warned_text(cue)
     if fmt == "plain_all":
-        return plain_all_text(profiles_ds or ({cue: profile} if profile else {}))
+        return plain_all_text(profiles_ds or ({cue: profile} if profile else {}), receiver)
     if profile is None and fmt in ("plain", "data", "example", "combined"):
         return None
     if fmt == "plain":
-        return plain_text(cue, profile)
+        return plain_text(cue, profile, receiver)
     if fmt == "data":
-        return data_text(cue, profile)
+        return data_text(cue, profile, receiver)
     if fmt == "example":
-        return example_text(cue, profile)
+        return example_text(cue, profile, receiver)
     if fmt == "evidence":
-        return evidence_text(evidence or [])
+        return evidence_text(evidence or [], receiver)
     if fmt == "combined":
-        parts = [data_text(cue, profile), evidence_text(evidence or [])]
+        parts = [data_text(cue, profile, receiver), evidence_text(evidence or [], receiver)]
         return "\n\n".join(p for p in parts if p)
     raise ValueError(f"unknown format {fmt}")

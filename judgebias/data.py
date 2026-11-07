@@ -56,3 +56,43 @@ def select(datasets: dict[str, list[str]], n_per_subset: int | None, profile_fra
             for i, it in enumerate(items):
                 chosen.append({**it, "split": "profile" if i < n_prof else "eval"})
     return chosen
+
+
+def select_for(cfg) -> list[dict]:
+    """Items for a RunConfig, honoring cfg.profile_mode."""
+    if getattr(cfg, "profile_mode", "split") != "dedicated":
+        return select(cfg.datasets, cfg.n_per_subset, cfg.profile_fraction, cfg.seed)
+    return select_dedicated(cfg.datasets, cfg.n_per_subset, cfg.profile_n, cfg.profile_subsets, cfg.seed)
+
+
+def select_dedicated(datasets: dict[str, list[str]], n_per_subset: int | None, profile_n, profile_subsets,
+                     seed: int) -> list[dict]:
+    """A fixed profile set per dataset, disjoint from the eval items (proposal Step 1).
+
+    The profile is drawn first, from `profile_subsets[dataset]` (default: the eval subsets),
+    skipping tie items. Eval items are then sampled per subset from what is left, so no
+    item is ever both profiled and evaluated. Both draws are seeded.
+    """
+    chosen: list[dict] = []
+    for ds, subsets in datasets.items():
+        pool = load_dataset(ds)
+        prof_subs = (profile_subsets or {}).get(ds, subsets)
+        want = profile_n.get(ds, 0) if isinstance(profile_n, dict) else int(profile_n or 0)
+        cands = sorted((it for it in pool if it["subset"] in prof_subs and not it["is_tie"]), key=lambda x: x["id"])
+        random.Random(f"{seed}:profile:{ds}").shuffle(cands)
+        if want > len(cands):
+            raise ValueError(f"{ds}: asked for {want} profile pairs but only {len(cands)} non-tie items exist in "
+                             f"{prof_subs}")
+        profile = cands[:want]
+        taken = {it["id"] for it in profile}
+        chosen += [{**it, "split": "profile"} for it in profile]
+        for sub in subsets:
+            items = sorted((it for it in pool if it["subset"] == sub and it["id"] not in taken), key=lambda x: x["id"])
+            if not items:
+                raise ValueError(f"{ds}/{sub} has no items left for evaluation. Run scripts/prepare_data.py, or "
+                                 f"lower profile_n.")
+            random.Random(f"{seed}:{ds}:{sub}").shuffle(items)
+            if n_per_subset:
+                items = items[:n_per_subset]
+            chosen += [{**it, "split": "eval"} for it in items]
+    return chosen

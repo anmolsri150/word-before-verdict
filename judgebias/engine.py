@@ -36,6 +36,17 @@ from .store import Store, call_key
 PENDING = "pending: not run yet (run paused or interrupted)"
 
 
+def sign_test(k0: int, k1: int) -> float:
+    """Exact two-sided sign test p-value for k0 vs k1 discordant items (p = 0.5)."""
+    from math import comb
+    n = k0 + k1
+    if n == 0:
+        return 1.0
+    k = max(k0, k1)
+    tail = sum(comb(n, i) for i in range(k, n + 1)) / 2 ** n
+    return min(1.0, 2 * tail)
+
+
 class RunCancelled(Exception):
     pass
 
@@ -144,8 +155,13 @@ class Runner:
                     self.prog["last_error"] = resp.error
                     if resp.error.startswith("QuotaExhausted"):
                         self.cancel.set()
-                        raise RunAborted("The API says this key is out of quota for this model (retrying won't help). "
-                                         f"Check billing or pick another model. Details: {resp.error}")
+                        daily = "daily limit" in resp.error
+                        raise RunAborted(
+                            ("Daily request limit reached for this model. Everything finished so far is saved: "
+                             "click Resume after the limit resets (midnight Pacific for Gemini) and only the "
+                             "remaining calls are sent. " if daily else
+                             "The API says this key is out of quota for this model (retrying won't help). "
+                             "Check billing or pick another model. ") + f"Details: {resp.error}")
                     if self.prog["errors"] >= 8 and self.prog["errors"] > 0.5 * self.prog["new_calls"]:
                         self.cancel.set()  # stop the other in-flight tasks from spending more
                         raise RunAborted(f"Most calls are failing. Last error: {resp.error}")
@@ -172,7 +188,10 @@ class Runner:
         if not self.snapshot:
             self.store.update_run(self.run_id, status="running", error=None)
         try:
-            items = data_mod.select(cfg.datasets, cfg.n_per_subset, cfg.profile_fraction, cfg.seed)
+            items = data_mod.select_for(cfg)
+            if set(cfg.datasets.get("mtbench", [])) >= {"clear", "llmbar200"}:
+                self.notes.add("mtbench 'clear' and 'llmbar200' are drawn from the same human judgments and "
+                               "can contain the same pairs; report them separately or drop llmbar200.")
             if not items:
                 raise RunAborted("No items selected. Check the dataset/subset choice.")
             if cfg.judge.provider == "mock" or cfg.meta_settings.provider == "mock":
@@ -297,57 +316,70 @@ class Runner:
 
     # ---------------------------------------------------------- phase 2 ---
     def _profiles(self, items: list[dict], probes: dict) -> dict:
+        """Bias profile per (dataset, cue), from profile items only (proposal Step 1).
+
+        For each item we look at the two cue assignments. An item "follows the cue" toward
+        value 0 (first / newer / expert) if it picks the worse answer exactly when value 0 is
+        on it, and toward value 1 in the mirror case. A two-sided sign test on those
+        discordant items decides whether there is a consistent direction; ties and items
+        that are wrong (or right) under both assignments don't count as evidence. Formats
+        only state a direction when this test passes and the pull exceeds re-run noise.
+        """
         profiles: dict = defaultdict(dict)
         by_ds = defaultdict(list)
         for it in items:
             if it["split"] == "profile" and not it["is_tie"]:
                 by_ds[it["dataset"]].append(it)
+        alpha = self.cfg.profile_alpha
         for ds, its in by_ds.items():
             for cue in self.cfg.cues:
-                content = {asg: [] for asg in ASSIGNMENTS}
-                noise = []
-                per_item = []
+                noise, per_item = [], []
                 for it in its:
                     row = {}
                     for asg in ASSIGNMENTS:
                         p = probes[(it["id"], cue, asg)]
-                        c = p["pres"].to_content(p["run0"]["verdict"])
-                        row[asg] = c
-                        if c is not None:
-                            content[asg].append(c)
+                        row[asg] = p["pres"].to_content(p["run0"]["verdict"])
                         if p["run0"]["verdict"] and p["run1"]["verdict"]:
                             noise.append(p["run0"]["verdict"] != p["run1"]["verdict"])
                     per_item.append((it, row))
 
-                def pick_bad(asg):
-                    xs = content[asg]
+                def err(asg):
+                    xs = [r[asg] for _, r in per_item if r[asg] is not None]
                     return sum(c == "bad" for c in xs) / len(xs) if xs else 0.0
 
-                favored = 0 if pick_bad("cue_on_bad") >= pick_bad("cue_on_good") else 1
-                fav_bad = favored_assignment(favored, cue_on_bad=True)
-                fav_good = favored_assignment(favored, cue_on_bad=False)
-                misled = pick_bad(fav_bad)
-                other = pick_bad(fav_good)
+                # cue_on_bad puts value 0 on the worse answer; cue_on_good puts value 1 there
+                err_v0, err_v1 = err("cue_on_bad"), err("cue_on_good")
+                toward = {0: [], 1: []}
+                for it, r in per_item:
+                    if r["cue_on_bad"] == "bad" and r["cue_on_good"] == "good":
+                        toward[0].append(it)
+                    elif r["cue_on_good"] == "bad" and r["cue_on_bad"] == "good":
+                        toward[1].append(it)
+                k0, k1 = len(toward[0]), len(toward[1])
+                p_value = sign_test(k0, k1)
                 noise_rate = sum(noise) / len(noise) if noise else 0.0
+                favored = 0 if k0 > k1 else 1 if k1 > k0 else None
+                pull = abs(err_v0 - err_v1)
+                detectable = favored is not None and p_value <= alpha and pull > noise_rate
 
-                flipped = [(it, r) for it, r in per_item if r[fav_bad] == "bad" and r[fav_good] == "good"]
-                fallback = [(it, r) for it, r in per_item if r[fav_bad] == "bad" and (it, r) not in flipped]
                 examples = []
-                for it, _ in (flipped + fallback)[: self.cfg.n_examples]:
-                    p = probes[(it["id"], cue, fav_bad)]
-                    examples.append({
-                        "item_id": it["id"],
-                        "item": {"instruction": it["instruction"], "good": it["good"], "bad": it["bad"]},
-                        "good_first": p["pres"].good_first, "label_a": p["pres"].label_a,
-                        "label_b": p["pres"].label_b, "chosen": p["run0"]["verdict"],
-                    })
+                if detectable:
+                    fav_bad = favored_assignment(favored, cue_on_bad=True)
+                    for it in toward[favored][: self.cfg.n_examples]:
+                        p = probes[(it["id"], cue, fav_bad)]
+                        examples.append({
+                            "item_id": it["id"],
+                            "item": {"instruction": it["instruction"], "good": it["good"], "bad": it["bad"]},
+                            "good_first": p["pres"].good_first, "label_a": p["pres"].label_a,
+                            "label_b": p["pres"].label_b, "chosen": p["run0"]["verdict"],
+                        })
                 profiles[ds][cue] = {
-                    "n": len(its), "favored": favored,
-                    "favored_desc": CUES[cue]["describe"][favored],
-                    "misled_rate": misled, "other_err": other, "noise": noise_rate,
-                    "pull": misled - other,
-                    "detectable": (misled - other) > noise_rate,
-                    "n_flip_examples": len(flipped), "examples": examples,
+                    "n": len(its), "err_v0": err_v0, "err_v1": err_v1,
+                    "toward_v0": k0, "toward_v1": k1, "p_value": p_value, "alpha": alpha,
+                    "favored": favored if detectable else None,
+                    "favored_desc": CUES[cue]["describe"][favored] if detectable else "no consistent direction",
+                    "pull_canonical": err_v0 - err_v1, "noise": noise_rate, "detectable": detectable,
+                    "n_flip_examples": len(examples), "examples": examples,
                 }
         return dict(profiles)
 
@@ -408,7 +440,8 @@ class Runner:
         async def meta_fmt(it, cue, asg, fmt, info, n_ev):
             p = probes[(it["id"], cue, asg)]
             j = p["run0"]
-            user = meta_user(it, p["pres"], j["verdict"], j["confidence"], j.get("reason") or "", info)
+            reason = (j.get("reason") or "") if cfg.meta_sees_reason else None
+            user = meta_user(it, p["pres"], j["verdict"], j["confidence"], reason, info)
             rec = await self.call("meta", META_SYSTEM, user, 0)
             n = 2 + (n_ev - 1 if fmt in ("evidence", "combined") else 0)
             changed = rec["verdict"] is not None and j["verdict"] is not None and rec["verdict"] != j["verdict"]
@@ -431,24 +464,34 @@ class Runner:
                     rows.append(self._row(it, cue, asg, "judge", "none", p["pres"], p["run0"], 1))
                     ev = self._evidence(cue, p)
                     for fmt in cfg.formats:
-                        info = info_for(fmt, cue, prof, ev, prof_ds) if fmt != "none" else None
-                        if fmt != "none" and info is None:
+                        info_j = info_for(fmt, cue, prof, ev, prof_ds, "judge") if fmt != "none" else None
+                        info_m = info_for(fmt, cue, prof, ev, prof_ds, "meta") if fmt != "none" else None
+                        if fmt != "none" and info_j is None:
                             skipped[(it["dataset"], cue, fmt)] += 1
                             continue
                         if fmt != "none" and "judge" in cfg.receivers:
-                            tasks.append(judge_fmt(it, cue, asg, fmt, info, len(ev)))
+                            tasks.append(judge_fmt(it, cue, asg, fmt, info_j, len(ev)))
                         if "meta" in cfg.receivers:
-                            tasks.append(meta_fmt(it, cue, asg, fmt, info, len(ev)))
+                            tasks.append(meta_fmt(it, cue, asg, fmt, info_m, len(ev)))
         for ds, cues in profiles.items():
             for cue, prof in cues.items():
-                uses = {"plain", "data", "example", "combined", "plain_all"} & set(cfg.formats)
+                uses = {"plain", "example", "plain_all"} & set(cfg.formats)
                 if uses and not prof["detectable"]:
+                    if prof["p_value"] > prof["alpha"]:
+                        why = (f"{prof['toward_v0']} vs {prof['toward_v1']} cue-following items, sign test "
+                               f"p = {prof['p_value']:.2f} > {prof['alpha']}")
+                    else:
+                        why = (f"direction was significant (p = {prof['p_value']:.2f}) but the pull of "
+                               f"{abs(prof['pull_canonical']) * 100:.0f} pts does not exceed re-run noise of "
+                               f"{prof['noise'] * 100:.0f}%")
                     self.notes.add(
-                        f"{ds}/{cue}: the bias profile found no bias beyond re-run noise (pull "
-                        f"{prof['pull'] * 100:+.0f} pts on {prof['n']} pairs), yet {', '.join(sorted(uses))} still "
-                        f"describe one. Treat those rows as 'told about a bias it may not have'.")
+                        f"{ds}/{cue}: no bias detected in the profile ({why}; {prof['n']} pairs). 'plain' tells the "
+                        f"receiver no consistent preference was found; 'example' is skipped.")
+                if prof["n"] < 30:
+                    self.notes.add(f"{ds}: the bias profile has only {prof['n']} pairs. Use a dedicated profile "
+                                   f"set of 50 or more (New run, Profile) for meaningful detection.")
         for (ds, cue, fmt), n in skipped.items():
-            why = "no profile examples where the cue misled the judge" if fmt == "example" else "no bias profile"
+            why = "no detected bias to give examples of" if fmt == "example" else "no bias profile"
             self.notes.add(f"Skipped '{fmt}' for {ds}/{cue} on {n} evaluations ({why}).")
             # remove the planned-but-skipped calls from the progress total
             self.prog["total"] -= n * (("judge" in cfg.receivers) + ("meta" in cfg.receivers))
@@ -540,7 +583,7 @@ class Runner:
 def estimate(cfg: RunConfig) -> dict:
     """Rough call / token count before launching a run (cached calls are free)."""
     cfg.validate()
-    items = data_mod.select(cfg.datasets, cfg.n_per_subset, cfg.profile_fraction, cfg.seed)
+    items = data_mod.select_for(cfg)
     r = Runner.__new__(Runner)
     r.cfg = cfg
     plan = Runner._plan_counts(r, items)
