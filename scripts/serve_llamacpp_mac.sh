@@ -5,6 +5,7 @@
 #   brew install llama.cpp
 #   scripts/serve_llamacpp_mac.sh          # Google's 4-bit QAT build, 14.4 GB (first run downloads it)
 #   scripts/serve_llamacpp_mac.sh small    # Unsloth IQ3_XXS, 11.4 GB, if the QAT build won't fit
+#   scripts/serve_llamacpp_mac.sh qwen9b   # Qwen3.5 9B, Q4_K_M, 5.7 GB (rerun_local_mac_qwen9b preset)
 #
 # Memory on a 24 GB Mac: macOS lets the GPU use only part of RAM by default (roughly 16 GB),
 # and the QAT build plus its working memory is right at that edge. If loading fails or the
@@ -21,7 +22,9 @@ case "${1:-qat}" in
          ALIAS=gemma-4-26b-a4b-it-qat-q4_0 ;;
   small) REPO=unsloth/gemma-4-26B-A4B-it-GGUF; FILE=gemma-4-26B-A4B-it-UD-IQ3_XXS.gguf
          ALIAS=gemma-4-26b-a4b-it-iq3_xxs ;;
-  *)     echo "usage: $0 [qat|small]" >&2; exit 1 ;;
+  qwen9b) REPO=unsloth/Qwen3.5-9B-GGUF; FILE=Qwen3.5-9B-Q4_K_M.gguf     # 5.7 GB, fits easily
+         ALIAS=qwen3.5-9b-q4_k_m ;;
+  *)     echo "usage: $0 [qat|small|qwen9b]" >&2; exit 1 ;;
 esac
 
 # --no-mmproj: skip the 1.2 GB vision projector (text only)

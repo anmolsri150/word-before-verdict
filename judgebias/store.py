@@ -32,6 +32,11 @@ CREATE TABLE IF NOT EXISTS evals (
     n_calls INTEGER, call_key TEXT, judge_call_key TEXT, extra TEXT
 );
 CREATE INDEX IF NOT EXISTS evals_run ON evals(run_id);
+CREATE TABLE IF NOT EXISTS analyses (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    run_id INTEGER, created REAL, source TEXT, model TEXT, text TEXT, data TEXT
+);
+CREATE INDEX IF NOT EXISTS analyses_run ON analyses(run_id);
 """
 
 
@@ -92,6 +97,7 @@ class Store:
     def delete_run(self, run_id: int) -> None:
         with self._lock:
             self._conn.execute("DELETE FROM evals WHERE run_id=?", (run_id,))
+            self._conn.execute("DELETE FROM analyses WHERE run_id=?", (run_id,))
             self._conn.execute("DELETE FROM runs WHERE id=?", (run_id,))
             self._conn.commit()
 
@@ -102,6 +108,39 @@ class Store:
             if k in d and d[k]:
                 d[k] = json.loads(d[k])
         return d
+
+    # --------------------------------------------------------- analyses ---
+    def add_analysis(self, run_id: int, source: str, model: str | None, text: str, data: dict | None) -> int:
+        """A written analysis of a run (from Claude Code, the API, or pasted in)."""
+        with self._lock:
+            cur = self._conn.execute(
+                "INSERT INTO analyses(run_id, created, source, model, text, data) VALUES (?,?,?,?,?,?)",
+                (run_id, time.time(), source, model, text, json.dumps(data) if data is not None else None))
+            self._conn.commit()
+            return int(cur.lastrowid)
+
+    def list_analyses(self, run_id: int) -> list[dict]:
+        with self._lock:
+            rows = self._conn.execute("SELECT * FROM analyses WHERE run_id=? ORDER BY id DESC", (run_id,)).fetchall()
+        out = []
+        for r in rows:
+            d = dict(r)
+            d["data"] = json.loads(d["data"]) if d["data"] else None
+            out.append(d)
+        return out
+
+    def latest_analysis(self, run_id: int) -> dict | None:
+        a = self.list_analyses(run_id)
+        return a[0] if a else None
+
+    def delete_analysis(self, analysis_id: int) -> None:
+        with self._lock:
+            self._conn.execute("DELETE FROM analyses WHERE id=?", (analysis_id,))
+            self._conn.commit()
+
+    def runs_with_analysis(self) -> set[int]:
+        with self._lock:
+            return {r[0] for r in self._conn.execute("SELECT DISTINCT run_id FROM analyses")}
 
     # ------------------------------------------------------------ calls ---
     def get_call(self, key: str) -> dict | None:
@@ -114,6 +153,19 @@ class Store:
             if d.get(k):
                 d[k] = json.loads(d[k])
         return d
+
+    def get_calls_brief(self, keys: list[str]) -> dict[str, dict]:
+        """verdict / confidence / error for many calls at once, without prompts or token data."""
+        out: dict[str, dict] = {}
+        keys = [k for k in dict.fromkeys(keys) if k]
+        with self._lock:
+            for i in range(0, len(keys), 500):
+                chunk = keys[i:i + 500]
+                q = (f"SELECT key, verdict, confidence, logprob_conf, error, nonce FROM calls "
+                     f"WHERE key IN ({', '.join('?' * len(chunk))})")
+                for r in self._conn.execute(q, chunk):
+                    out[r["key"]] = dict(r)
+        return out
 
     def put_call(self, key: str, rec: dict) -> None:
         rec = dict(rec)

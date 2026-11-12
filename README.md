@@ -49,12 +49,15 @@ Any model can be throttled the same way: set "Rate limit: requests / tokens per 
 - **Data:** LLMBar `adv_neighbor`, `adv_gptinst`, `adv_manual` and MT-Bench `clear` and `tie`, 40 items each (200 evaluation items).
 - **Profile:** a dedicated, disjoint set of 60 LLMBar and 50 MT-Bench pairs.
 - **Design:** all 3 cues, all 7 formats, both receivers, 4 baselines. The meta-agent sees the verdict only.
-- **Size:** at most about 25K calls (the estimate is an upper bound; repeated calls are made once).
+- **Size:** about 20K calls actually sent (the estimate's ceiling is about 21K; a prompt needed by several cues is sent once).
 
 | Preset | Notes |
 |---|---|
 | Rerun: Gemma 4 26B on your own GPU (vLLM) | Token probabilities, no rate limit. See [docs/RUN_ON_GPU.md](docs/RUN_ON_GPU.md). CLI: `judgebias.cli run --preset rerun_vllm_gemma26b` |
+| Rerun: Gemma 4 26B on OpenRouter | The same model at full precision, with token probabilities and no daily limit, for about $2-3. Needs `OPENROUTER_API_KEY`. Requests go only to bf16 hosts that support logprobs and JSON output. CLI: `judgebias.cli run --preset rerun_openrouter_gemma26b` |
+| Rerun: Claude Haiku 5.5 | The full design on the Anthropic API with `ANTHROPIC_API_KEY`: about $3 and 20 minutes at 32 parallel requests, throttled under the Start tier's limits. No temperature and no token probabilities. CLI: `judgebias.cli run --preset rerun_haiku_api` |
 | Rerun: Gemma 4 26B on your Mac (llama.cpp) | Google's 4-bit QAT build, served by `scripts/serve_llamacpp_mac.sh`. Token probabilities, free, slow. CLI: `judgebias.cli run --preset rerun_local_mac` |
+| Rerun: Qwen3.5 9B on your Mac (llama.cpp) | A second model family, 5.7 GB, fits any 16 GB+ Mac. `serve_llamacpp_mac.sh qwen9b`, then `--preset rerun_local_mac_qwen9b` |
 | Rerun: Gemma 4 26B on the Gemini API | About 2 days of the free 14.4K-a-day limit. The run stops cleanly at the daily limit; click Resume the next day. No token probabilities. |
 
 A demo checks that the pipeline works; it isn't a finding. With 16 items, only large effects reach significance.
@@ -87,6 +90,8 @@ For label cues the A/B order stays fixed between the two assignments, so a flip 
    - the same prompt with the order swapped
    - for label cues, the labels-removed prompt in both orders
 
+   Profile items only get run 0 and the re-run: that is all the bias profile uses.
+
    These feed the profile, the evidence format, the noise floor and the swap baselines.
 2. **Bias profile.** Built separately per dataset and cue, from profile items only. Two ways to choose them:
    - **dedicated set** (`profile_mode: "dedicated"`, recommended): a fixed `profile_n` pairs per dataset, drawn first and never evaluated. `profile_subsets` lets the profile come from other subsets, so evaluation subsets keep their items.
@@ -105,7 +110,7 @@ For label cues the A/B order stays fixed between the two assignments, so a flip 
 
    The **meta-agent always reviews the same cached judge verdict** (run 0). Differences between formats therefore come from the format, not from re-sampling the judge. Both roles use the same model unless you set a separate meta model.
 
-   As in proposal Step 3, the meta-agent sees the question, the judge's verdict and confidence, and the bias information. It is told about **the first judge's** bias ("The first judge tends to prefer…"), since that's whose bias was measured. It does not see the judge's written reason unless `meta_sees_reason` is on. With verdict-first output, the reason can argue for the other answer: in run 7, half of the meta-agent's overrides came from copying it.
+   As in proposal Step 3, the meta-agent sees the question, the judge's verdict, and the bias information, and nothing else. The judge's confidence is hidden unless `meta_sees_confidence` is on, because a visible "Confidence: 100" anchors the meta-agent's own confidence, which RQ2 measures. In the evidence format the meta-agent is not shown run 0 a second time: it is already the verdict under review, and listing it again would read as a second run that agrees. It is told about **the first judge's** bias ("The first judge tends to prefer…"), since that's whose bias was measured. It does not see the judge's written reason unless `meta_sees_reason` is on. With verdict-first output, the reason can argue for the other answer: in run 7, half of the meta-agent's overrides came from copying it.
 4. **Baselines:**
    - `swap_tie` (Zheng et al.)
    - `majority` over run 0, run 1 and the swapped run
@@ -128,7 +133,7 @@ All metrics are reported per dataset and per scope (`all`, `adversarial`, each s
 | net flip | share of items whose verdict changes between the two cue assignments, minus the identical-re-run flip rate |
 | cue pull | P(picks worse \| cue value 0 on it) minus P(picks worse \| value 1 on it). Value 0 = shown first / "Written in 2025" / domain expert. Fixed direction, independent of the profile: the sign says which side pulls |
 | tie rate | ties on pairs with a clear winner |
-| selectivity | AUROC of the confidence drop (vs the same receiver with no information) for picking out the items the cue flipped under the plain judge; 0.5 = uniform hedging. Meaningless if confidence never varies |
+| selectivity | AUROC of the confidence drop (vs the same receiver with no information) for picking out the items the cue flipped under the plain judge; 0.5 = uniform hedging. Meaningless if confidence never varies. `selectivity_logprob` is the same measure on the verdict-token probability, for models that return logprobs |
 | ECE | 10 bins, on stated confidence and on verdict-token probability where available |
 | calls | model calls per verdict, excluding profile building |
 | invalid | unparseable replies; counted wrong and never turned into a default winner |
@@ -141,7 +146,9 @@ The confidence signals are:
 
 ## Reading the results
 
-The app has a "How to read this" panel and ⓘ tooltips on every column. In short:
+A run's page has seven tabs: **Overview** (plain-language takeaways computed from the tables, the change against no information with intervals, and a scale per cue showing which way the judge leans), **Accuracy**, **Confidence**, **Meta-agent**, **Bias profile**, **All numbers** (every metric, click through to each verdict and its prompt), **Prompts & replies** and **Claude's analysis**.
+
+**Prompts & replies** is a browser for every call a run made. Pick an item (search, filter to items a cue flipped or the plain judge got wrong, `j`/`k` to move) and you see its two answers, the plain judge's verdict under every cue setup (with the re-run, swapped and labels-removed probes), and every format, meta-agent and baseline verdict. Click any letter to read that call laid out as a document: the labelled responses marked better and worse, the bias note, what the meta-agent was shown, and the reply with its verdict, confidence and reason. "Show the exact text" gives the raw prompt and reply. In short:
 
 - **RQ1, does telling help?** Look at Δ vs plain judge together with the tie rate. A good format raises accuracy without raising ties. If ties jump and accuracy falls, the judge is playing safe (over-correction, which `warned` usually shows).
 - **Is the bias there at all?** Look at the bias profile and at cue pull and net flip under the plain judge. If the profile says "within noise", the model isn't measurably biased on that cue and those items, and no format can show an improvement. Use harder items or a smaller model.
@@ -185,6 +192,19 @@ The Gemini API doesn't return token probabilities for Gemma, and OpenAI's cheape
 - **MT-Bench filtering is strict.** It keeps only groups with 2 or more votes that all agree, as the proposal says. Check `data/processed/stats.json` for how many pairs survive. `llmbar200` is the LLMBar authors' 200-pair sample (majority vote, ties removed); it's available offline as a fallback.
 - **Cost.** The full grid on all 419 LLMBar items plus MT-Bench is roughly 36K calls and 27M input tokens per judge model. Pilot on 15 items per subset first (`configs/pilot_*.json`). All calls are cached by prompt, so resuming a crashed run or re-running with an extra format only pays for the new calls.
 
+## Having Claude write up a run
+
+The **Claude's analysis** tab hands a run to Claude and stores the answer with the run. Claude gets one self-contained brief (research questions, hypotheses H1-H5, the definition of every number, the run's settings, bias profile and metrics table) and returns a verdict on each hypothesis, the main findings, caveats and next steps.
+
+| Way in | What it uses |
+|---|---|
+| **Claude Code** button, or `python -m judgebias.cli analyze RUN_ID` | The `claude` CLI on this machine, run headless (`claude -p`). Your Claude login, no API key |
+| **Anthropic API** button, or `analyze RUN_ID --via api [--model ...]` | `ANTHROPIC_API_KEY` (platform.claude.com credits), default `claude-sonnet-5-5` |
+| **Copy the brief**, paste the reply back | Any Claude chat. From a terminal: `analyze RUN_ID --print` and `analyze RUN_ID --save reply.json` |
+| `/analyze-run RUN_ID` inside Claude Code in this folder | A slash command. Install it once: `mkdir -p .claude/commands && cp scripts/analyze-run.md .claude/commands/` |
+
+The analysis is written by a model from the tables. Check any number you plan to cite against the All numbers tab.
+
 ## Layout
 
 ```
@@ -195,7 +215,8 @@ judgebias/
   providers/      openai, anthropic, gemini, openai_compat, mock (planted biases for demos/tests)
   engine.py       probes -> profile -> interventions -> baselines
   metrics.py      Table 2 metrics, bootstrap CIs, AUROC, ECE
-  store.py        SQLite: runs, per-run evaluations, global call cache (runs/judgebias.db)
+  store.py        SQLite: runs, per-run evaluations, analyses, global call cache (runs/judgebias.db)
+  analysis.py     the brief for Claude, and the Claude Code / API / paste paths
   web/            FastAPI app + static UI
 scripts/prepare_data.py   builds data/processed/*.jsonl from data/raw
 configs/                  example run configs

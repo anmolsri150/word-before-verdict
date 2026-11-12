@@ -4,20 +4,41 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Judge Bias Lab</title>
+<script>
+  // apply the saved theme before first paint
+  try { const t = localStorage.getItem("jb-theme"); if (t) document.documentElement.dataset.theme = t; } catch (e) {}
+</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..800&family=Instrument+Sans:wght@400..700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/static/style.css">
 </head>
 <body>
-<header class="top">
-  <div class="brand"><span class="mark">⚖</span> Judge Bias Lab <span class="sub">A Word Before the Verdict · CS 546</span></div>
+<aside class="rail">
+  <a class="brand" href="#/runs" aria-label="Judge Bias Lab, all runs">
+    <svg class="brand-mark" viewBox="0 0 40 40" aria-hidden="true">
+      <line class="bm-post" x1="20" y1="9" x2="20" y2="33"/><line class="bm-base" x1="12" y1="33" x2="28" y2="33"/>
+      <g class="bm-beam"><line x1="6" y1="12" x2="34" y2="12"/>
+        <path class="bm-pan" d="M2 21 a4.5 4.5 0 0 0 9 0 z"/><line x1="6.5" y1="12" x2="6.5" y2="21"/>
+        <path class="bm-pan" d="M29 21 a4.5 4.5 0 0 0 9 0 z"/><line x1="33.5" y1="12" x2="33.5" y2="21"/></g>
+    </svg>
+    <span><b>Judge Bias Lab</b><small>A word before the verdict</small></span>
+  </a>
   <nav>
     <a href="#/runs" data-nav="runs">Runs</a>
     <a href="#/new" data-nav="new">New run</a>
     <a href="#/data" data-nav="data">Data</a>
     <a href="#/settings" data-nav="settings">API keys</a>
   </nav>
-</header>
-<main id="view"></main>
-<div id="modal" class="modal hidden"><div class="modal-card"><button class="close" onclick="closeModal()">✕</button><div id="modal-body"></div></div></div>
+  <section class="rail-live" aria-live="polite">
+    <h2>Running now</h2>
+    <div id="rail-live"><p class="rail-idle">Nothing is running.</p></div>
+  </section>
+  <button class="theme" id="theme" type="button" title="Switch between light and dark">Dark mode</button>
+</aside>
+<main id="view" tabindex="-1"></main>
+<div id="modal" class="modal hidden" role="dialog" aria-modal="true"><div class="modal-card"><button class="close" onclick="closeModal()" aria-label="Close">✕</button><div id="modal-body"></div></div></div>
+<div id="toast" class="toast" role="status"></div>
 <script src="/static/app.js"></script>
 </body>
 </html>

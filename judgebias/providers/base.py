@@ -21,13 +21,18 @@ class ModelSettings:
     api_key_env: str | None = None    # override which env var holds the key
     rpm: int | None = None            # client-side limit: requests per minute (None = no limit)
     tpm: int | None = None            # client-side limit: tokens per minute (None = no limit)
+    extra_body: dict | None = None    # openai / openai_compat: extra JSON merged into every request
+                                      # (e.g. OpenRouter provider routing)
 
     def cache_signature(self) -> dict:
-        return {
+        sig = {
             "provider": self.provider, "model": self.model, "temperature": self.temperature,
             "max_tokens": self.max_tokens, "reasoning_effort": self.reasoning_effort,
             "structured": self.structured, "logprobs": self.logprobs, "base_url": self.base_url,
         }
+        if self.extra_body:   # only when set, so every existing cache key stays valid
+            sig["extra_body"] = self.extra_body
+        return sig
 
 
 @dataclass

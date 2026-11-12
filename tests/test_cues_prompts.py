@@ -77,7 +77,7 @@ def test_judge_is_addressed_as_you_meta_about_the_first_judge():
     assert "you picked it" in j["data"] and "the first judge picked it" in m["data"] and "changed its verdict" in m["data"]
     assert "misled you" in j["example"] and "misled the first judge" in m["example"]
     assert "You chose A" in j["example"] and "The first judge chose A" in m["example"]
-    assert m["evidence"].startswith("The first judge's verdicts on other runs")
+    assert m["evidence"].startswith("The first judge's verdicts from other runs")
     for text in m.values():
         assert "You tend" not in text and "you picked" not in text and "misled you" not in text
 
@@ -95,3 +95,19 @@ def test_meta_sees_reason_only_when_asked():
     pres = Presentation(True)
     assert "Reason:" not in meta_user(ITEM, pres, "A", 90, None)
     assert "Reason: because" in meta_user(ITEM, pres, "A", 90, "because")
+
+
+def test_meta_sees_only_the_verdict_by_default():
+    """Proposal Step 3: the question, the judge's verdict, the bias information. Nothing else."""
+    pres = Presentation(True)
+    m = meta_user(ITEM, pres, "A", None, None)
+    assert "Verdict: A" in m and "Confidence" not in m and "Reason" not in m
+    assert "Confidence: 90" in meta_user(ITEM, pres, "A", 90, None)
+    assert "Confidence: n/a" in meta_user(ITEM, pres, "A", "n/a", None)
+
+
+def test_profile_wording_does_not_say_labeled():
+    """'labeled comparisons' read as 'comparisons with metadata labels'; say what is meant."""
+    for fmt, prof in (("data", PROFILE), ("plain", UNDETECTED)):
+        t = info_for(fmt, "position", prof, [])
+        assert "known correct answers" in t and "labeled comparisons" not in t

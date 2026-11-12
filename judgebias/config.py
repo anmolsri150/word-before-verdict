@@ -30,6 +30,7 @@ class RunConfig:
     profile_subsets: dict | None = None    # "dedicated": subsets to draw the profile from (default: eval subsets)
     profile_alpha: float = 0.05            # sign-test level for calling a bias direction "detected"
     meta_sees_reason: bool = False         # proposal: meta-agent sees the verdict, not the judge's reasoning
+    meta_sees_confidence: bool = False     # ... and not the judge's confidence (it anchors the meta-agent's own)
     seed: int = 0
     judge: ModelSettings = field(default_factory=lambda: ModelSettings("mock", "biased-judge-v1"))
     meta: ModelSettings | None = None      # None = same model as the judge (proposal default)
@@ -142,17 +143,42 @@ _RERUN_DESIGN = dict(
     baselines=["swap_tie", "majority", "swap_synthesize", "blind"],
     n_examples=3,
     meta_sees_reason=False,
+    meta_sees_confidence=False,
 )
 
 PRESETS: dict[str, dict] = {
     "rerun_vllm_gemma26b": {
         "label": "Rerun: Gemma 4 26B on your own GPU, with logprobs (vLLM)",
         "help": "Same model as run 7, served by vLLM (scripts/serve_vllm.sh) so it returns token probabilities "
-                "and has no rate limit. 310 items (110 profile / 200 eval), at most about 25K calls. "
+                "and has no rate limit. 310 items (110 profile / 200 eval), about 20K calls. "
                 "See docs/RUN_ON_GPU.md for Kaggle or NCSA Delta.",
         "config": dict(_RERUN_DESIGN, name="rerun: gemma-4-26b (vLLM, logprobs)", concurrency=16, judge=dict(
             provider="openai_compat", model="gemma-4-26b-a4b-it", base_url="http://localhost:8000/v1",
             temperature=0.0, max_tokens=256, structured=True, logprobs=True)),
+    },
+    "rerun_openrouter_gemma26b": {
+        "label": "Rerun: Gemma 4 26B on OpenRouter, with logprobs (about $2-3)",
+        "help": "The same model as run 7 at full precision, with token probabilities and no daily limit, for a "
+                "few dollars. Needs OPENROUTER_API_KEY (API keys page). Requests go only to full-precision (bf16) "
+                "hosts that support logprobs and JSON output. About an hour at 16 parallel requests.",
+        "config": dict(_RERUN_DESIGN, name="rerun: gemma-4-26b (OpenRouter, logprobs)", concurrency=16,
+                       price_in_per_m=0.10, price_out_per_m=0.30, judge=dict(
+            provider="openai_compat", model="google/gemma-4-26b-a4b-it", base_url="https://openrouter.ai/api/v1",
+            api_key_env="OPENROUTER_API_KEY", temperature=0.0, max_tokens=256, structured=True, logprobs=True,
+            # require_parameters: only hosts that honor logprobs + json_schema; bf16 = unquantized weights
+            extra_body={"provider": {"require_parameters": True, "quantizations": ["bf16"], "sort": "price"}})),
+    },
+    "rerun_haiku_api": {
+        "label": "Rerun: Claude Haiku 5.5 (Anthropic API, about $3)",
+        "help": "The full rerun design on Claude Haiku 5.5 with your ANTHROPIC_API_KEY (platform.claude.com credits). "
+                "About 20K calls and 20 minutes at 32 parallel requests. Claude takes no temperature and returns "
+                "no token probabilities, so RQ2 rests on stated confidence. A second model family next to Gemma.",
+        "config": dict(_RERUN_DESIGN, name="rerun: claude-haiku-5-5 (Anthropic API)", concurrency=32,
+                       price_in_per_m=0.10, price_out_per_m=0.50, judge=dict(
+            provider="anthropic", model="claude-haiku-5-5", temperature=None, max_tokens=256,
+            reasoning_effort=None, structured=True, logprobs=False,
+            # Start tier: 4,000 requests and 2M input tokens a minute; stay under both
+            rpm=3000, tpm=1_800_000)),
     },
     "rerun_local_mac": {
         "label": "Rerun: Gemma 4 26B on your Mac (llama.cpp, with logprobs)",
@@ -163,9 +189,17 @@ PRESETS: dict[str, dict] = {
             provider="openai_compat", model="gemma-4-26b-a4b-it-qat-q4_0", base_url="http://localhost:8080/v1",
             temperature=0.0, max_tokens=256, structured=True, logprobs=True)),
     },
+    "rerun_local_mac_qwen9b": {
+        "label": "Rerun: Qwen3.5 9B on your Mac (llama.cpp, with logprobs)",
+        "help": "A second open model family that fits any 16 GB+ Mac (5.7 GB, 4-bit). Serve it with "
+                "scripts/serve_llamacpp_mac.sh qwen9b. Token probabilities, free. A different model from run 7.",
+        "config": dict(_RERUN_DESIGN, name="rerun: qwen3.5-9b Q4_K_M (Mac, llama.cpp)", concurrency=4, judge=dict(
+            provider="openai_compat", model="qwen3.5-9b-q4_k_m", base_url="http://localhost:8080/v1",
+            temperature=0.0, max_tokens=256, structured=True, logprobs=True)),
+    },
     "rerun_gemma26b_api": {
         "label": "Rerun: Gemma 4 26B on the Gemini API (free tier, ~2 days)",
-        "help": "Same design through your Gemini key: at most about 25K calls against a 14.4K-per-day limit, so it stops "
+        "help": "Same design through your Gemini key: about 20K calls against a 14.4K-per-day limit, so it stops "
                 "cleanly at the daily limit; click Resume the next day. No token probabilities (RQ2 needs the "
                 "vLLM preset).",
         "config": dict(_RERUN_DESIGN, name="rerun: gemma-4-26b (Gemini API)", concurrency=8, judge=dict(

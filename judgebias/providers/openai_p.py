@@ -39,6 +39,8 @@ class OpenAIProvider(Provider):
         if s.structured and "response_format" not in dropped:
             kw["response_format"] = {"type": "json_schema", "json_schema": {
                 "name": "verdict", "schema": JUDGE_SCHEMA, "strict": True}}
+        if s.extra_body:
+            kw["extra_body"] = s.extra_body
         return kw
 
     async def _call(self, system: str, user: str, dropped: set[str]) -> LLMResponse:
@@ -46,7 +48,7 @@ class OpenAIProvider(Provider):
         try:
             r = await self.client.chat.completions.create(**kw)
         except Exception as e:  # noqa: BLE001
-            raise classify(e, set(kw)) from e
+            raise classify(e, set(kw) - {"extra_body"}) from e
         ch = r.choices[0]
         tokens = None
         if ch.logprobs is not None and getattr(ch.logprobs, "content", None):

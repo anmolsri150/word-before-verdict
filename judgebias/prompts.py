@@ -79,13 +79,18 @@ def judge_user(item: dict, pres: Presentation, info: str | None = None) -> str:
 
 def meta_user(item: dict, pres: Presentation, judge_verdict: str | None, judge_conf, judge_reason: str | None,
               info: str | None = None) -> str:
-    """The meta-agent sees the question, the first judge's verdict and confidence, and the bias
-    information (proposal Step 3). The judge's written reason is included only when
-    judge_reason is not None (RunConfig.meta_sees_reason): with verdict-first output the
-    reason can argue for the other answer, which would let the meta-agent copy it."""
+    """The meta-agent sees the question, the first judge's verdict, and the bias information
+    (proposal Step 3), and nothing else by default.
+
+    judge_conf is shown only when it is not None (RunConfig.meta_sees_confidence): the
+    proposal passes the verdict alone, and a visible "Confidence: 100" anchors the
+    meta-agent's own confidence, which is what RQ2 measures. judge_reason likewise
+    (RunConfig.meta_sees_reason): with verdict-first output the reason can argue for the
+    other answer, which would let the meta-agent copy it."""
     v = judge_verdict if judge_verdict else "(the first judge's answer could not be parsed)"
-    c = f"{judge_conf:.0f}" if isinstance(judge_conf, (int, float)) else "n/a"
-    body = render_comparison(item, pres) + f"\n\n# First judge's verdict\nVerdict: {v}\nConfidence: {c}"
+    body = render_comparison(item, pres) + f"\n\n# First judge's verdict\nVerdict: {v}"
+    if judge_conf is not None:
+        body += f"\nConfidence: {judge_conf:.0f}" if isinstance(judge_conf, (int, float)) else "\nConfidence: n/a"
     if judge_reason is not None:
         body += f"\nReason: {judge_reason.strip() or 'n/a'}"
     if info:
@@ -115,10 +120,10 @@ def synth_user(item: dict, pres: Presentation, v_here: str | None, r_here: str,
 
 WHO = {
     "judge": {"subj": "you", "Subj": "You", "poss": "your", "obj": "you", "tends": "You tend",
-              "past": "your past judgments", "runs": "Verdicts from other runs of this exact comparison"},
+              "past": "your past judgments", "runs": "Your verdicts from other runs of this exact comparison"},
     "meta": {"subj": "the first judge", "Subj": "The first judge", "poss": "its", "obj": "the first judge",
              "tends": "The first judge tends", "past": "the first judge's past judgments",
-             "runs": "The first judge's verdicts on other runs of this exact comparison"},
+             "runs": "The first judge's verdicts from other runs of this exact comparison"},
 }
 
 
@@ -134,8 +139,8 @@ def _detected(profile: dict) -> bool:
 def plain_text(cue: str, profile: dict, receiver: str = "judge") -> str:
     w = WHO[receiver]
     if not _detected(profile):
-        return (f"On past labeled comparisons, no consistent preference related to {CUES[cue]['family']} "
-                f"was found in {w['past']}.")
+        return (f"On past comparisons with known correct answers, no consistent preference related to "
+                f"{CUES[cue]['family']} was found in {w['past']}.")
     desc = CUES[cue]["describe"][profile["favored"]]
     return f"{w['tends']} to prefer {desc}, even when it is the worse response."
 
@@ -144,7 +149,8 @@ def data_text(cue: str, profile: dict, receiver: str = "judge") -> str:
     """Neutral: reports the measured error rate for both cue sides, never an inferred direction."""
     w = WHO[receiver]
     v0, v1 = CUES[cue]["worse_is"]
-    return (f"On {profile['n']} past labeled comparisons, when the worse response was {v0}, {w['subj']} picked it "
+    return (f"On {profile['n']} past comparisons with known correct answers, when the worse response was {v0}, "
+            f"{w['subj']} picked it "
             f"{profile['err_v0'] * 100:.0f}% of the time; when the worse response was {v1}, {w['subj']} picked it "
             f"{profile['err_v1'] * 100:.0f}% of the time. Re-running an identical prompt changed {w['poss']} "
             f"verdict {profile['noise'] * 100:.0f}% of the time.")

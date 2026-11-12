@@ -30,7 +30,8 @@ DB = ROOT / "runs" / "judgebias.db"
 
 COLS = ["dataset", "scope", "cue", "receiver", "condition", "n", "api_failed", "accuracy", "acc_lo", "acc_hi",
         "tie_rate", "invalid", "delta_vs_none", "delta_lo", "delta_hi", "flip_rate", "net_flip", "cue_pull",
-        "confidence", "ece", "logprob_conf", "logprob_ece", "selectivity", "calls", "override_rate", "meta_gain",
+        "confidence", "ece", "logprob_conf", "logprob_ece", "selectivity", "conf_drop",
+        "selectivity_logprob", "conf_drop_logprob", "calls", "override_rate", "meta_gain",
         "meta_gain_lo", "meta_gain_hi", "meta_gain_vs_plain_judge"]
 
 
@@ -84,6 +85,14 @@ def main(argv=None) -> int:
     im.add_argument("path")
     pa = sub.add_parser("partial")
     pa.add_argument("run_id", type=int)
+    an = sub.add_parser("analyze", help="have Claude write up a run's results; shows in the web app")
+    an.add_argument("run_id", type=int)
+    an.add_argument("--via", choices=["claude-code", "api"], default="claude-code",
+                    help="claude-code: the `claude` CLI on this machine (default). api: ANTHROPIC_API_KEY")
+    an.add_argument("--model", help="model for the analysis (default: Claude Code's own, or claude-sonnet-5-5)")
+    an.add_argument("--print", dest="print_brief", action="store_true",
+                    help="only print the brief, to pipe or paste into any Claude")
+    an.add_argument("--save", metavar="FILE", help="store a reply you already have ('-' reads stdin)")
     m = sub.add_parser("models")
     m.add_argument("provider")
     m.add_argument("--base-url")
@@ -116,6 +125,35 @@ def main(argv=None) -> int:
     if a.cmd == "import":
         n_runs, n_calls = store.import_db(a.path)
         print(f"imported {n_runs} runs and {n_calls} new cached calls from {a.path}")
+        return 0
+    if a.cmd == "analyze":
+        from . import analysis
+        run = store.get_run(a.run_id)
+        if not run:
+            print("run not found", file=sys.stderr)
+            return 1
+        try:
+            if a.print_brief:
+                print(analysis.build_brief(run))
+                return 0
+            if a.save:
+                text = sys.stdin.read() if a.save == "-" else Path(a.save).read_text()
+                rec = analysis.save_reply(store, a.run_id, "pasted", a.model, text)
+            else:
+                print(f"asking Claude ({a.via}) to analyze run #{a.run_id}; this can take a few minutes...",
+                      file=sys.stderr)
+                rec = analysis.analyze(store, a.run_id, a.via.replace("-", "_"), a.model)
+        except Exception as e:  # noqa: BLE001
+            print(f"analysis failed: {e}", file=sys.stderr)
+            return 1
+        d = rec.get("data")
+        if d:
+            print(d.get("headline", ""))
+            for h in d.get("hypotheses", []):
+                print(f"  {h.get('id')}: {h.get('verdict')}  {h.get('evidence', '')}")
+        else:
+            print("(saved as plain text: the reply was not the requested JSON)")
+        print(f"saved. Open run #{a.run_id} in the web app, Analysis tab.")
         return 0
     if a.cmd == "list":
         for run in store.list_runs():

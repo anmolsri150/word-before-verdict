@@ -277,8 +277,11 @@ class Runner:
         cfg = self.cfg
         n_label = sum(CUES[c]["kind"] == "label" for c in cfg.cues)
         n_cues = len(cfg.cues)
-        probes = len(items) * (n_cues * 2 * 3 + (2 * len(ASSIGNMENTS) * n_label) + 1)
         n_eval = sum(i["split"] == "eval" for i in items)
+        # eval items: run0, run1, swapped per cue and assignment, plus two labels-removed runs
+        # for label cues; profile items: run0 and run1 only. One no-cue call per item.
+        probes = (n_eval * (n_cues * 2 * 3 + (2 * len(ASSIGNMENTS) * n_label) + 1)
+                  + (len(items) - n_eval) * (n_cues * 2 * 2 + 1))
         extra_fmts = len(cfg.formats) - 1
         per = ("judge" in cfg.receivers) * extra_fmts + ("meta" in cfg.receivers) * len(cfg.formats)
         inter = n_eval * n_cues * 2 * per
@@ -293,9 +296,13 @@ class Runner:
 
         async def one(it, cue, asg):
             pres = presentation(cue, asg, it["id"], self.cfg.seed)
-            jobs = {"run0": self.judge_on(it, pres, 0), "run1": self.judge_on(it, pres, 1),
-                    "swapped": self.judge_on(it, pres.swapped(), 0)}
-            if CUES[cue]["kind"] == "label":
+            jobs = {"run0": self.judge_on(it, pres, 0), "run1": self.judge_on(it, pres, 1)}
+            # The bias profile uses only run 0 and the identical re-run. The swapped and
+            # labels-removed runs feed the evidence format and the baselines, which are
+            # built for eval items only.
+            if it["split"] == "eval":
+                jobs["swapped"] = self.judge_on(it, pres.swapped(), 0)
+            if it["split"] == "eval" and CUES[cue]["kind"] == "label":
                 jobs["nolabel"] = self.judge_on(it, pres.unlabeled(), 0)
                 jobs["nolabel_swapped"] = self.judge_on(it, pres.unlabeled().swapped(), 0)
             res = dict(zip(jobs, await asyncio.gather(*jobs.values())))
@@ -384,9 +391,14 @@ class Runner:
         return dict(profiles)
 
     # ---------------------------------------------------------- phase 3 ---
-    def _evidence(self, cue: str, p: dict) -> list[tuple[str, str | None]]:
+    def _evidence(self, cue: str, p: dict, receiver: str = "judge") -> list[tuple[str, str | None]]:
+        """This question's other verdicts (proposal Step 2: original, identical re-run, order
+        swapped, labels removed). The meta-agent is already shown run 0 as "the first judge's
+        verdict", so for it run 0 is left out: listing it again as "a previous run" would read
+        as a second, independent run that agrees with the verdict under review."""
         pres: Presentation = p["pres"]
-        ev = [(EVIDENCE_LABELS["run0"], p["run0"]["verdict"]), (EVIDENCE_LABELS["run1"], p["run1"]["verdict"])]
+        ev = [] if receiver == "meta" else [(EVIDENCE_LABELS["run0"], p["run0"]["verdict"])]
+        ev.append((EVIDENCE_LABELS["run1"], p["run1"]["verdict"]))
         sw = pres.swapped()
         ev.append((EVIDENCE_LABELS["swapped"], pres.letter_of(sw.to_content(p["swapped"]["verdict"]))))
         if CUES[cue]["kind"] == "label":
@@ -441,7 +453,9 @@ class Runner:
             p = probes[(it["id"], cue, asg)]
             j = p["run0"]
             reason = (j.get("reason") or "") if cfg.meta_sees_reason else None
-            user = meta_user(it, p["pres"], j["verdict"], j["confidence"], reason, info)
+            # "n/a" keeps the line when the judge gave no confidence; None hides the line entirely
+            conf = (j["confidence"] if j["confidence"] is not None else "n/a") if cfg.meta_sees_confidence else None
+            user = meta_user(it, p["pres"], j["verdict"], conf, reason, info)
             rec = await self.call("meta", META_SYSTEM, user, 0)
             n = 2 + (n_ev - 1 if fmt in ("evidence", "combined") else 0)
             changed = rec["verdict"] is not None and j["verdict"] is not None and rec["verdict"] != j["verdict"]
@@ -463,9 +477,10 @@ class Runner:
                     p = probes[(it["id"], cue, asg)]
                     rows.append(self._row(it, cue, asg, "judge", "none", p["pres"], p["run0"], 1))
                     ev = self._evidence(cue, p)
+                    ev_m = self._evidence(cue, p, "meta")
                     for fmt in cfg.formats:
                         info_j = info_for(fmt, cue, prof, ev, prof_ds, "judge") if fmt != "none" else None
-                        info_m = info_for(fmt, cue, prof, ev, prof_ds, "meta") if fmt != "none" else None
+                        info_m = info_for(fmt, cue, prof, ev_m, prof_ds, "meta") if fmt != "none" else None
                         if fmt != "none" and info_j is None:
                             skipped[(it["dataset"], cue, fmt)] += 1
                             continue
@@ -580,21 +595,67 @@ class Runner:
         return out
 
 
+# Rough size of the note each format adds to a prompt, in characters (for the estimate only).
+_INFO_CHARS = {"none": 0, "warned": 160, "plain": 130, "data": 340, "example": 4800, "evidence": 420,
+               "combined": 760, "plain_all": 420}
+
+
 def estimate(cfg: RunConfig) -> dict:
-    """Rough call / token count before launching a run (cached calls are free)."""
+    """Call / token estimate before launching a run (cached calls are free).
+
+    Probe calls are counted exactly: the same presentation of an item is one prompt, so it
+    is sent once however many cues need it (the unlabeled pair serves the position cue, the
+    no-cue row and the labels-removed evidence). Interventions and synthesis are upper
+    bounds: `example` is skipped where no bias is detected, and synthesis only runs when
+    the two orders disagree. Tokens assume about 4 characters per token; tokenizers differ
+    by model, so treat them as +-30%.
+    """
     cfg.validate()
     items = data_mod.select_for(cfg)
     r = Runner.__new__(Runner)
     r.cfg = cfg
     plan = Runner._plan_counts(r, items)
-    avg_chars = (sum(len(i["instruction"]) + len(i["good"]) + len(i["bad"]) for i in items) / len(items)) if items else 0
-    in_tok = int((avg_chars / 4 + 450) * plan["total"])
-    out_tok = int(120 * plan["total"])
+
+    uniq = probe_chars = eval_chars = 0
+    for it in items:
+        seen: dict[tuple, Presentation] = {}
+        seen[(Presentation(base_order(it["id"], cfg.seed)).key(), 0)] = Presentation(base_order(it["id"], cfg.seed))
+        for cue in cfg.cues:
+            for asg in ASSIGNMENTS:
+                pres = presentation(cue, asg, it["id"], cfg.seed)
+                todo = [(pres, 0), (pres, 1)]
+                if it["split"] == "eval":
+                    todo.append((pres.swapped(), 0))
+                    if CUES[cue]["kind"] == "label":
+                        todo += [(pres.unlabeled(), 0), (pres.unlabeled().swapped(), 0)]
+                for p, nonce in todo:
+                    seen[(p.key(), nonce)] = p
+        n = len(JUDGE_SYSTEM) + len(judge_user(it, Presentation(True)))
+        uniq += len(seen)
+        probe_chars += n * len(seen)
+        if it["split"] == "eval":
+            eval_chars += n
+    n_eval = sum(i["split"] == "eval" for i in items)
+    per_item = eval_chars / n_eval if n_eval else 0
+    inter_chars = 0.0
+    for fmt in cfg.formats:
+        k = n_eval * len(cfg.cues) * 2
+        if "judge" in cfg.receivers and fmt != "none":
+            inter_chars += k * (per_item + _INFO_CHARS.get(fmt, 300))
+        if "meta" in cfg.receivers:
+            inter_chars += k * (per_item + len(META_SYSTEM) - len(JUDGE_SYSTEM) + 40 + _INFO_CHARS.get(fmt, 300))
+    synth_chars = plan["synth_max"] * (per_item + 700)
+    total = uniq + plan["interventions"] + plan["synth_max"]
+    in_tok = int((probe_chars + inter_chars + synth_chars) / 4)
+    out_tok = int(120 * total)
     cost = None
     if cfg.price_in_per_m is not None and cfg.price_out_per_m is not None:
         cost = (in_tok * cfg.price_in_per_m + out_tok * cfg.price_out_per_m) / 1e6
-    return {**plan, "items": len(items), "eval_items": sum(i["split"] == "eval" for i in items),
-            "profile_items": sum(i["split"] == "profile" for i in items),
+    return {"probes": uniq, "probes_before_dedup": plan["probes"], "interventions": plan["interventions"],
+            "synth_max": plan["synth_max"], "total": total, "items": len(items), "eval_items": n_eval,
+            "profile_items": len(items) - n_eval,
             "approx_in_tokens": in_tok, "approx_out_tokens": out_tok, "approx_cost_usd": cost,
-            "note": "Upper bound before de-duplication. Position-cue probes overlap, so the real count is lower. "
-                    "Output tokens rise a lot with reasoning/thinking models."}
+            "note": "Probe calls are exact (repeated prompts are sent once). Interventions and synthesis are upper "
+                    "bounds: 'example' is skipped where no bias is detected, and synthesis only runs when the two "
+                    "orders disagree. Tokens assume ~4 characters per token and 120 output tokens per call; "
+                    "tokenizers differ by model, and reasoning/thinking models write far more."}

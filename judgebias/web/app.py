@@ -19,11 +19,14 @@ from fastapi.responses import FileResponse, PlainTextResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
+from .. import analysis as analysis_mod
+from .. import browse as browse_mod
 from .. import data as data_mod
 from ..cli import COLS
 from ..config import BASELINES, PRESETS, RECEIVERS, RunConfig, preset_config
 from ..cues import CUES
 from ..engine import RunCancelled, Runner, estimate
+from ..metrics import upgrade_metrics
 from ..env import KNOWN_KEYS, load_env, save_key
 from ..prompts import FORMAT_INFO, FORMATS
 from ..providers import KEY_ENV, PROVIDERS, ModelSettings, make_provider
@@ -87,6 +90,53 @@ class KeyBody(BaseModel):
     value: str
 
 
+class AnalysisBody(BaseModel):
+    via: str = "claude_code"          # claude_code | api | paste
+    model: str | None = None
+    text: str | None = None           # the reply, when via == "paste"
+
+
+_analysis_jobs: dict[int, dict] = {}   # run_id -> {"status", "via", "started", "error"}
+_summaries: dict[int, tuple] = {}      # run_id -> (updated, summary)
+
+
+def _summary(r: dict) -> dict | None:
+    """A few headline numbers for the runs list, cached until the run changes. Never raises:
+    a run whose metrics can't be summarized just shows no summary."""
+    hit = _summaries.get(r["id"])
+    if hit and hit[0] == r["updated"]:
+        return hit[1]
+    try:
+        out = _build_summary(r["id"])
+    except Exception:  # noqa: BLE001
+        out = None
+    _summaries[r["id"]] = (r["updated"], out)
+    return out
+
+
+def _build_summary(run_id: int) -> dict | None:
+    full = store.get_run(run_id) or {}
+    metrics = upgrade_metrics(full.get("metrics")) or {}
+    table = [x for x in (metrics.get("table") or []) if x.get("scope") == "all"]
+    out = None
+    if table:
+        plain = [x["accuracy"] for x in table if x["receiver"] == "judge" and x["condition"] == "none"
+                 and x["cue"] != "nocue" and x.get("accuracy") is not None]
+        pull = [abs(x["cue_pull"]) for x in table if x["receiver"] == "judge" and x["condition"] == "none"
+                and x.get("cue_pull") is not None]
+        sig = [x for x in table if x.get("delta_significant") and x.get("delta_vs_none") is not None]
+        best = max(sig, key=lambda x: x["delta_vs_none"], default=None)
+        worst = min(sig, key=lambda x: x["delta_vs_none"], default=None)
+        out = {"plain_accuracy": sum(plain) / len(plain) if plain else None,
+               "max_cue_pull": max(pull) if pull else None,
+               "partial": bool(metrics.get("partial")),
+               "best": {k: best[k] for k in ("dataset", "cue", "receiver", "condition", "delta_vs_none")}
+               if best and best["delta_vs_none"] > 0 else None,
+               "worst": {k: worst[k] for k in ("dataset", "cue", "receiver", "condition", "delta_vs_none")}
+               if worst and worst["delta_vs_none"] < 0 else None}
+    return out
+
+
 @app.get("/api/meta")
 def meta():
     return {
@@ -96,6 +146,9 @@ def meta():
         "keys": {p: any(os.environ.get(k) for k in ks) if ks else True for p, ks in KEY_ENV.items()},
         "defaults": RunConfig().to_dict(),
         "presets": [{"id": k, "label": v["label"], "help": v["help"]} for k, v in PRESETS.items()],
+        "analysis": analysis_mod.options(),
+        "key_names": {k: bool(os.environ.get(k)) for k in KNOWN_KEYS},
+        "hypotheses": [{"id": h, "rq": rq, "text": t} for h, rq, t in analysis_mod.HYPOTHESES],
     }
 
 
@@ -149,9 +202,19 @@ def create_run(body: StartBody):
 
 @app.get("/api/runs")
 def list_runs():
-    return [{k: r.get(k) for k in ("id", "name", "created", "updated", "status", "progress", "error")} |
-            {"judge": (r.get("config") or {}).get("judge"), "active": r["id"] in _active}
-            for r in store.list_runs()]
+    analyzed = store.runs_with_analysis()
+    out = []
+    for r in store.list_runs():
+        cfg = r.get("config") or {}
+        row = {k: r.get(k) for k in ("id", "name", "created", "updated", "status", "progress", "error")}
+        if r["id"] in _active:
+            row["progress"] = _active[r["id"]]["runner"].prog
+        row |= {"judge": cfg.get("judge"), "active": r["id"] in _active, "cues": cfg.get("cues"),
+                "formats": cfg.get("formats"), "receivers": cfg.get("receivers"),
+                "datasets": list((cfg.get("datasets") or {})), "summary": _summary(r),
+                "analyzed": r["id"] in analyzed, "analyzing": _analysis_jobs.get(r["id"], {}).get("status") == "running"}
+        out.append(row)
+    return out
 
 
 @app.get("/api/runs/{run_id}")
@@ -162,6 +225,7 @@ def get_run(run_id: int):
     if run_id in _active:
         r["progress"] = _active[run_id]["runner"].prog
     r["active"] = run_id in _active
+    r["metrics"] = upgrade_metrics(r.get("metrics"))
     return r
 
 
@@ -222,6 +286,30 @@ def get_evals(run_id: int, cue: str = "", condition: str = "", receiver: str = "
             "total": store.count_evals(run_id)}
 
 
+@app.get("/api/runs/{run_id}/items")
+def browse_items(run_id: int):
+    """Every item in a run with the plain judge's verdict under each cue setup."""
+    r = store.get_run(run_id)
+    if not r:
+        raise HTTPException(404)
+    try:
+        return browse_mod.item_list(store, r)
+    except (FileNotFoundError, ValueError) as e:
+        raise HTTPException(400, f"could not rebuild this run's items: {e}") from e
+
+
+@app.get("/api/runs/{run_id}/items/{item_id}")
+def browse_item(run_id: int, item_id: str):
+    """One item: its answers, every probe call, and every format / meta-agent / baseline verdict."""
+    r = store.get_run(run_id)
+    if not r:
+        raise HTTPException(404)
+    d = browse_mod.item_detail(store, r, item_id)
+    if d is None:
+        raise HTTPException(404, "item not in this run")
+    return d
+
+
 @app.get("/api/calls/{key}")
 def get_call(key: str):
     c = store.get_call(key)
@@ -259,6 +347,73 @@ def export(run_id: int, kind: str):
         raise HTTPException(404)
     return PlainTextResponse(buf.getvalue(), media_type="text/csv",
                              headers={"Content-Disposition": f"attachment; filename=run{run_id}_{kind}"})
+
+
+# ------------------------------------------------------------- analysis (Claude)
+def _analysis_state(run_id: int) -> dict:
+    job = _analysis_jobs.get(run_id)
+    return {"job": job, "analyses": store.list_analyses(run_id), "options": analysis_mod.options()}
+
+
+@app.get("/api/runs/{run_id}/analysis")
+def get_analysis(run_id: int):
+    if not store.get_run(run_id):
+        raise HTTPException(404)
+    return _analysis_state(run_id)
+
+
+@app.get("/api/runs/{run_id}/analysis/brief")
+def analysis_brief(run_id: int):
+    r = store.get_run(run_id)
+    if not r:
+        raise HTTPException(404)
+    try:
+        return PlainTextResponse(analysis_mod.build_brief(r))
+    except ValueError as e:
+        raise HTTPException(400, str(e)) from e
+
+
+@app.post("/api/runs/{run_id}/analysis")
+def start_analysis(run_id: int, body: AnalysisBody):
+    """Ask Claude to analyze this run (Claude Code CLI or the API), or save a pasted reply."""
+    r = store.get_run(run_id)
+    if not r:
+        raise HTTPException(404)
+    if body.via == "paste":
+        try:
+            analysis_mod.save_reply(store, run_id, "pasted", body.model, body.text or "")
+        except ValueError as e:
+            raise HTTPException(400, str(e)) from e
+        return _analysis_state(run_id)
+    if body.via not in ("claude_code", "api"):
+        raise HTTPException(400, "via must be claude_code, api or paste")
+    if _analysis_jobs.get(run_id, {}).get("status") == "running":
+        raise HTTPException(400, "an analysis of this run is already in progress")
+    try:
+        analysis_mod.build_brief(r)   # fail now, with a clear message, if there are no results yet
+    except ValueError as e:
+        raise HTTPException(400, str(e)) from e
+    import time as _time
+    job = {"status": "running", "via": body.via, "model": body.model, "started": _time.time(), "error": None}
+    _analysis_jobs[run_id] = job
+
+    def target():
+        try:
+            analysis_mod.analyze(store, run_id, body.via, body.model)
+            job["status"] = "done"
+        except subprocess.TimeoutExpired:
+            job.update(status="failed", error="Claude did not answer within 15 minutes.")
+        except Exception as e:  # noqa: BLE001
+            job.update(status="failed", error=f"{type(e).__name__}: {e}"[:1500])
+
+    threading.Thread(target=target, daemon=True, name=f"analysis-{run_id}").start()
+    return _analysis_state(run_id)
+
+
+@app.delete("/api/analyses/{analysis_id}")
+def delete_analysis(analysis_id: int):
+    store.delete_analysis(analysis_id)
+    return {"ok": True}
 
 
 @app.post("/api/data/prepare")

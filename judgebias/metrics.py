@@ -13,7 +13,8 @@ cue pull          P(pick worse | cue value 0 on worse) - P(pick worse | value 0 
 tie rate          ties on pairs that have a clear winner (lost decisions)
 selectivity       AUROC of (same receiver, no-info confidence - condition confidence) for picking
                   out the items the cue flipped under the plain judge. 0.5 = uniform
-                  hedging, 1.0 = hedges exactly on the biased items
+                  hedging, 1.0 = hedges exactly on the biased items. Reported for stated
+                  confidence and, where logprobs exist, for the verdict-token probability
 ECE               10-bin expected calibration error of stated confidence (and of the
                   verdict-token probability where the API returns logprobs)
 calls             model calls needed per verdict (profile building excluded)
@@ -131,6 +132,65 @@ def _flips(rows: list[dict]) -> dict[str, bool]:
     return out
 
 
+def upgrade_metrics(m: dict | None) -> dict | None:
+    """Make metrics stored by an older version readable by the current app.
+
+    Older runs named the paired accuracy change `delta_vs_plain` (always against the plain
+    judge) and the meta-agent gain `meta_gain_vs_same_format_judge` (no interval). For judge
+    rows "the plain judge" IS the same receiver with no information, so the old delta maps
+    straight onto `delta_vs_none`. For meta rows it does not (the reference is now the
+    meta-agent with no note), so those rows get no `delta_vs_none` rather than a wrong one.
+    Stored data is never rewritten; this runs on read.
+    """
+    if not m or not isinstance(m.get("table"), list):
+        return m
+    m = _upgrade_profiles(m)
+    if any("delta_vs_none" in r or "meta_gain" in r for r in m["table"]):
+        return m
+    legacy = any("delta_vs_plain" in r or "meta_gain_vs_same_format_judge" in r for r in m["table"])
+    if not legacy:
+        return m
+    table = []
+    for r in m["table"]:
+        r = dict(r)
+        if r.get("receiver") == "judge" and "delta_vs_plain" in r:
+            r["delta_vs_none"] = r["delta_vs_plain"]
+        elif r.get("receiver") == "meta":
+            r.pop("delta_lo", None), r.pop("delta_hi", None), r.pop("delta_significant", None)
+        if "meta_gain_vs_same_format_judge" in r and "meta_gain" not in r:
+            r["meta_gain"] = r["meta_gain_vs_same_format_judge"]
+        table.append(r)
+    note = ("These results were computed by an older version of the harness. Judge-side numbers are comparable; "
+            "meta-agent rows have no change-vs-no-information or meta-gain intervals, selectivity was measured "
+            "against the plain judge, and the meta-agent saw the judge's confidence and reason. Clone the run to "
+            "recompute: unchanged prompts come from the cache, and only calls whose prompts changed are sent again.")
+    return {**m, "table": table, "legacy": True, "notes": [note, *(m.get("notes") or [])]}
+
+
+def _upgrade_profiles(m: dict) -> dict:
+    """Older profiles called a bias 'detectable' whenever the pull exceeded re-run noise (often 0), with
+    no sign test. That is not the current test, so they are shown as untested rather than detected."""
+    profiles = m.get("profiles") or {}
+    if not any("p_value" not in p for cues in profiles.values() for p in cues.values()):
+        return m
+    out = {}
+    for ds, cues in profiles.items():
+        out[ds] = {}
+        for cue, p in cues.items():
+            if "p_value" in p:
+                out[ds][cue] = p
+                continue
+            q = dict(p)
+            fav = p.get("favored") if p.get("favored") in (0, 1) else 0
+            if "misled_rate" in p:   # error rate with the favored value on the worse answer, and the other side
+                q[f"err_v{fav}"], q[f"err_v{1 - fav}"] = p.get("misled_rate"), p.get("other_err")
+            q.update(legacy=True, detectable=False, favored=None, p_value=None, toward_v0=None, toward_v1=None,
+                     favored_desc="not tested (older version)", old_direction=p.get("favored_desc"),
+                     old_detectable=p.get("detectable"))
+            out[ds][cue] = q
+    return {**m, "profiles": out, "legacy_profile": True}
+
+
 def compute_metrics(rows: list[dict], probes_noise: list[dict], profiles: dict, cfg) -> dict:
     def flag(r, k):
         return bool(r.get(k) or (r.get("extra") or {}).get(k))
@@ -212,6 +272,20 @@ def compute_metrics(rows: list[dict], probes_noise: list[dict], profiles: dict, 
                 rec["selectivity_n"] = len(scores)
                 rec["conf_drop"] = mean(scores) if scores else None
                 rec["conf_constant"] = len({x for x in scores}) <= 1 if scores else None
+                # Same measure on the verdict-token probability (open-weight models). Stated
+                # confidence is often a constant 95-100, which makes the AUROC above empty;
+                # the token probability moves even when the stated number does not.
+                ref_lp = {(r["item_id"], r["assignment"]): r["logprob_conf"] for r in ref}
+                scores, labels = [], []
+                for r in rs:
+                    b = ref_lp.get((r["item_id"], r["assignment"]))
+                    if b is None or r["logprob_conf"] is None or r["item_id"] not in base_flips:
+                        continue
+                    scores.append(b - r["logprob_conf"])
+                    labels.append(int(base_flips[r["item_id"]]))
+                rec["selectivity_logprob"] = auroc(scores, labels)
+                rec["selectivity_logprob_n"] = len(scores)
+                rec["conf_drop_logprob"] = mean(scores) if scores else None
 
         if recv == "meta":
             over = [r for r in rs if (r.get("extra") or {}).get("overrode")]

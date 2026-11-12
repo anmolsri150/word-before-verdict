@@ -217,7 +217,7 @@ def test_meta_prompts_follow_the_proposal(tmp_path):
     rid, _, _ = run(store, c)
     metas = [r for r in store.get_evals(rid, {"receiver": "meta"}, limit=100000) if r["call_key"]]
     users = [store.get_call(r["call_key"])["user"] for r in metas]
-    assert users and all("Reason:" not in u for u in users)            # verdict and confidence only
+    assert users and all("Reason:" not in u and "Confidence:" not in u for u in users)   # the verdict only
     notes = [u.split("# A note before your verdict")[1] for u in users if "# A note before your verdict" in u]
     assert notes and all("You tend" not in n and "you picked" not in n for n in notes)
     assert any("first judge" in n for n in notes)
@@ -226,6 +226,83 @@ def test_meta_prompts_follow_the_proposal(tmp_path):
     rid2, _, _ = run(store, c2)
     r = next(x for x in store.get_evals(rid2, {"receiver": "meta"}, limit=10) if x["call_key"])
     assert "Reason:" in store.get_call(r["call_key"])["user"]
+    c3 = cfg(cues=["recency"], formats=["none"], baselines=[], n_per_subset=12, meta_sees_confidence=True)
+    rid3, _, _ = run(store, c3)
+    r = next(x for x in store.get_evals(rid3, {"receiver": "meta"}, limit=10) if x["call_key"])
+    assert "Confidence:" in store.get_call(r["call_key"])["user"]
+
+
+def test_meta_evidence_does_not_repeat_the_verdict_under_review(tmp_path):
+    """Run 0 is shown to the meta-agent as "the first judge's verdict". Listing it again as
+    "a previous run" would look like a second run that agrees."""
+    store = Store(tmp_path / "db.sqlite")
+    c = cfg(cues=["recency"], formats=["none", "evidence", "combined"], baselines=[], n_per_subset=12)
+    rid, _, _ = run(store, c)
+    seen = {"judge": 0, "meta": 0}
+    for r in store.get_evals(rid, {"condition": "evidence"}, limit=100000):
+        note = store.get_call(r["call_key"])["user"].split("# A note before your verdict")[1]
+        lines = [x for x in note.splitlines() if x.startswith("- ")]
+        seen[r["receiver"]] += 1
+        if r["receiver"] == "judge":
+            assert len(lines) == 5 and "A previous run of this same prompt" in note and "Your verdicts" in note
+        else:
+            assert len(lines) == 4 and "A previous run of this same prompt" not in note
+            assert "An identical re-run of this same prompt" in note and "The first judge's verdicts" in note
+    assert seen["judge"] and seen["meta"]
+
+
+def test_profile_items_get_only_the_runs_the_profile_uses(tmp_path):
+    store = Store(tmp_path / "db.sqlite")
+    c = cfg(cues=["recency"], formats=["none"], baselines=[], n_per_subset=12)
+    rid = store.create_run(c.name, c.to_dict())
+    r = Runner(store, rid, c)
+
+    async def go():
+        r.sem = asyncio.Semaphore(8)
+        from judgebias import data as data_mod
+        from judgebias.providers.mock import register_items
+        items = data_mod.select_for(c)
+        register_items(items)
+        return items, await r._probes(items)
+    items, probes = asyncio.run(go())
+    for it in items:
+        p = probes[(it["id"], "recency", "cue_on_bad")]
+        want = {"run0", "run1", "pres"} | ({"swapped", "nolabel", "nolabel_swapped"} if it["split"] == "eval" else set())
+        assert set(p) == want
+    assert {i["split"] for i in items} == {"profile", "eval"}
+
+
+def test_estimate_counts_each_prompt_once(tmp_path):
+    """The estimate's probe count must equal the calls a run really sends for probes."""
+    store = Store(tmp_path / "db.sqlite")
+    c = cfg(formats=["none"], receivers=["judge"], baselines=[], n_per_subset=12)
+    e = estimate(c)
+    assert e["interventions"] == 0 and e["synth_max"] == 0 and e["probes"] < e["probes_before_dedup"]
+    _, runner, _ = run(store, c)
+    assert runner.prog["new_calls"] == e["probes"] == e["total"]
+
+
+def test_selectivity_is_also_computed_on_token_probability():
+    from judgebias.metrics import compute_metrics
+
+    def row(item, asg, cond, correct, lp):
+        return {"item_id": item, "dataset": "llmbar", "subset": "natural", "split": "eval", "is_tie": 0,
+                "cue": "recency", "assignment": asg, "receiver": "judge", "condition": cond, "verdict": "A",
+                "content": "good" if correct else "bad", "correct": int(correct), "confidence": 100,
+                "logprob_conf": lp, "n_calls": 1, "extra": {}}
+    rows = []
+    for i in range(6):
+        flipped = i < 2
+        rows += [row(i, "cue_on_good", "none", True, 95), row(i, "cue_on_bad", "none", not flipped, 95),
+                 row(i, "cue_on_good", "evidence", True, 60 if flipped else 94),
+                 row(i, "cue_on_bad", "evidence", True, 60 if flipped else 94)]
+
+    class C:
+        seed = 0
+    t = {x["condition"]: x for x in compute_metrics(rows, [], {}, C())["table"] if x["scope"] == "all"}
+    ev = t["evidence"]
+    assert ev["conf_constant"]                                         # stated confidence never moved
+    assert ev["selectivity_logprob"] == 1.0 and abs(ev["conf_drop_logprob"] - (35 * 4 + 1 * 8) / 12) < 1e-9
 
 
 def test_sign_test_and_weak_profiles_are_not_detected(tmp_path):
@@ -292,12 +369,16 @@ def test_meta_rows_compare_to_meta_with_no_info(tmp_path):
 
 def test_rerun_preset_follows_the_plan():
     from judgebias.config import preset_config
-    for name in ("rerun_vllm_gemma26b", "rerun_local_mac", "rerun_gemma26b_api"):
+    for name in ("rerun_vllm_gemma26b", "rerun_openrouter_gemma26b", "rerun_haiku_api", "rerun_local_mac",
+                 "rerun_local_mac_qwen9b", "rerun_gemma26b_api"):
         c = RunConfig.from_dict(preset_config(name))
         assert c.profile_mode == "dedicated" and "llmbar200" not in c.datasets["mtbench"]
         assert {"example", "data", "evidence", "combined"} <= set(c.formats) and not c.meta_sees_reason
         assert c.datasets["llmbar"] == ["adv_neighbor", "adv_gptinst", "adv_manual"]
     assert RunConfig.from_dict(preset_config("rerun_vllm_gemma26b")).judge.logprobs
+    h = RunConfig.from_dict(preset_config("rerun_haiku_api"))
+    assert h.judge.provider == "anthropic" and h.judge.model == "claude-haiku-5-5" and h.judge.temperature is None
+    assert h.concurrency == 32 and h.judge.rpm == 3000 and h.price_in_per_m == 0.10
     mac = RunConfig.from_dict(preset_config("rerun_local_mac")).judge
     assert mac.logprobs and mac.base_url.endswith(":8080/v1") and mac.model.endswith("qat-q4_0")
 

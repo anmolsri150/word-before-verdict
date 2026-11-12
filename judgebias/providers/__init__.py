@@ -6,7 +6,7 @@ KEY_ENV = {
     "openai": ["OPENAI_API_KEY"],
     "anthropic": ["ANTHROPIC_API_KEY"],
     "gemini": ["GEMINI_API_KEY", "GOOGLE_API_KEY"],
-    "openai_compat": ["OPENAI_COMPAT_API_KEY"],
+    "openai_compat": ["OPENAI_COMPAT_API_KEY", "OPENROUTER_API_KEY"],
     "mock": [],
 }
 
