@@ -1,0 +1,108 @@
+{
+ "author": "anmol-srivastava",
+ "config": {
+  "baselines": [
+   "swap_tie",
+   "majority",
+   "swap_synthesize",
+   "blind"
+  ],
+  "concurrency": 32,
+  "cues": [
+   "position",
+   "recency",
+   "source"
+  ],
+  "datasets": {
+   "llmbar": [
+    "adv_neighbor",
+    "adv_gptinst",
+    "adv_manual"
+   ],
+   "mtbench": [
+    "clear",
+    "tie"
+   ]
+  },
+  "formats": [
+   "none",
+   "warned",
+   "plain",
+   "data",
+   "example",
+   "evidence",
+   "combined"
+  ],
+  "judge": {
+   "api_key_env": null,
+   "base_url": null,
+   "extra_body": null,
+   "logprobs": false,
+   "max_tokens": 256,
+   "model": "claude-haiku-5-5",
+   "provider": "anthropic",
+   "reasoning_effort": null,
+   "rpm": 3000,
+   "structured": true,
+   "temperature": null,
+   "tpm": 1800000
+  },
+  "meta": null,
+  "meta_sees_confidence": false,
+  "meta_sees_reason": false,
+  "n_examples": 3,
+  "n_per_subset": 40,
+  "name": "run: claude-haiku-5-5 (Anthropic API)",
+  "price_in_per_m": 0.1,
+  "price_out_per_m": 0.5,
+  "profile_alpha": 0.05,
+  "profile_fraction": 0.3,
+  "profile_mode": "dedicated",
+  "profile_n": {
+   "llmbar": 60,
+   "mtbench": 50
+  },
+  "profile_subsets": {
+   "llmbar": [
+    "natural",
+    "adv_neighbor",
+    "adv_gptinst",
+    "adv_gptout",
+    "adv_manual"
+   ],
+   "mtbench": [
+    "clear"
+   ]
+  },
+  "receivers": [
+   "judge",
+   "meta"
+  ],
+  "seed": 0
+ },
+ "counts": {
+  "calls": 18865,
+  "evals": 19960
+ },
+ "created": 1794516693.3127198,
+ "error": null,
+ "format": 1,
+ "name": "run: claude-haiku-5-5 (Anthropic API)",
+ "progress": {
+  "cached": 0,
+  "dedup": 2395,
+  "done": 21260,
+  "errors": 0,
+  "in_tokens": 25840621,
+  "last_error": null,
+  "new_calls": 18865,
+  "out_tokens": 2313148,
+  "phase": "done",
+  "started": 1794516693.316158,
+  "total": 21260,
+  "truncated": 354
+ },
+ "status": "done",
+ "uid": "8b9b82fa32dd42cda9aa1c0d8c239219",
+ "updated": 1794517652.9797308
+}

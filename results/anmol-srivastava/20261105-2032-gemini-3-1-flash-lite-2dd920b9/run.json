@@ -1,0 +1,69 @@
+{
+ "author": "anmol-srivastava",
+ "config": {
+  "baselines": [
+   "swap_tie",
+   "majority",
+   "swap_synthesize"
+  ],
+  "concurrency": 8,
+  "cues": [
+   "position"
+  ],
+  "datasets": {
+   "llmbar": [
+    "natural"
+   ]
+  },
+  "formats": [
+   "none",
+   "warned"
+  ],
+  "judge": {
+   "api_key_env": null,
+   "base_url": null,
+   "logprobs": false,
+   "max_tokens": 1024,
+   "model": "gemini-3.1-flash-lite",
+   "provider": "gemini",
+   "reasoning_effort": null,
+   "structured": true,
+   "temperature": 0
+  },
+  "meta": null,
+  "n_examples": 3,
+  "n_per_subset": 20,
+  "name": "untitled",
+  "price_in_per_m": null,
+  "price_out_per_m": null,
+  "profile_fraction": 0.3,
+  "receivers": [
+   "judge",
+   "meta"
+  ],
+  "seed": 0
+ },
+ "counts": {
+  "calls": 168,
+  "evals": 210
+ },
+ "created": 1793910724.8689458,
+ "error": null,
+ "format": 1,
+ "name": "untitled",
+ "progress": {
+  "cached": 60,
+  "done": 228,
+  "errors": 7,
+  "in_tokens": 55204,
+  "last_error": "gave up after retries: 429 RESOURCE_EXHAUSTED. {'error': {'code': 429, 'message': 'You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://ai.google.dev/gemini-api/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. ",
+  "new_calls": 168,
+  "out_tokens": 7335,
+  "phase": "done",
+  "started": 1793910724.891656,
+  "total": 228
+ },
+ "status": "done",
+ "uid": "2dd920b9966646e894b1a786fcabe05d",
+ "updated": 1793911231.092264
+}

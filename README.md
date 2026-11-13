@@ -192,6 +192,25 @@ The Gemini API doesn't return token probabilities for Gemma, and OpenAI's cheape
 - **MT-Bench filtering is strict.** It keeps only groups with 2 or more votes that all agree, as the proposal says. Check `data/processed/stats.json` for how many pairs survive. `llmbar200` is the LLMBar authors' 200-pair sample (majority vote, ties removed); it's available offline as a fallback.
 - **Cost.** The full grid on all 419 LLMBar items plus MT-Bench is roughly 36K calls and 27M input tokens per judge model. Pilot on 15 items per subset first (`configs/pilot_*.json`). All calls are cached by prompt, so resuming a crashed run or re-running with an extra format only pays for the new calls.
 
+## Sharing runs through git
+
+The database (`runs/judgebias.db`) is each person's local index and call cache, and git ignores it. Every scored run is also written as plain files, which you commit:
+
+```
+results/<your-name>/<date>-<model>-<id>/
+    run.json            who ran it, when, status, full config
+    metrics.json        scored tables, bias profile, notes
+    evals.jsonl.gz      one row per verdict
+    calls-000.jsonl.gz  every model call: exact prompt and reply
+    analyses/<id>.json  one file per written analysis
+```
+
+- **Saving is automatic.** A run is written when it finishes or is paused, and an analysis when it is saved. Starting the app also writes any run not saved yet.
+- **Loading is automatic too.** After a `git pull`, restart the app or click **Load shared runs** (or `python -m judgebias.cli sync`). Teammates' runs appear in your list with their name, complete with results, every prompt and reply, and analyses. Their calls also land in your cache, so re-running their design costs nothing.
+- **No clashes.** Each run has a random id and lives under its author's folder (`git config user.name`, or `JUDGEBIAS_AUTHOR`), and there is no shared index file. You only ever rewrite your own folders: if you resume or re-score someone else's run, your version is saved as a new run under your name. Analyses are one file each, so two people can analyze the same run.
+- **Deleting.** Deleting your own run removes its folder (commit that to remove it for everyone). Deleting someone else's only hides it on your machine.
+- Files are written deterministically, so re-saving an unchanged run produces no git diff.
+
 ## Having Claude write up a run
 
 The **Claude's analysis** tab hands a run to Claude and stores the answer with the run. Claude gets one self-contained brief (research questions, hypotheses H1-H5, the definition of every number, the run's settings, bias profile and metrics table) and returns a verdict on each hypothesis, the main findings, caveats and next steps.
@@ -217,6 +236,7 @@ judgebias/
   metrics.py      Table 2 metrics, bootstrap CIs, AUROC, ECE
   store.py        SQLite: runs, per-run evaluations, analyses, global call cache (runs/judgebias.db)
   analysis.py     the brief for Claude, and the Claude Code / API / paste paths
+  archive.py      runs as files under results/, for sharing through git
   web/            FastAPI app + static UI
 scripts/prepare_data.py   builds data/processed/*.jsonl from data/raw
 configs/                  example run configs

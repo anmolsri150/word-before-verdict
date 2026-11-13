@@ -20,6 +20,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from .. import analysis as analysis_mod
+from .. import archive as archive_mod
 from .. import browse as browse_mod
 from .. import data as data_mod
 from ..cli import COLS
@@ -37,14 +38,34 @@ STATIC = Path(__file__).resolve().parent / "static"
 DB = ROOT / "runs" / "judgebias.db"
 
 load_env()
+RESULTS = ROOT / "results"
 store = Store(DB)
+NO_SYNC = os.environ.get("JUDGEBIAS_NO_SYNC") == "1"      # tests: never touch results/
+store.archive_dir = None if NO_SYNC else RESULTS           # every scored run is mirrored to files under results/
 app = FastAPI(title="judgebias")
+_sync_state: dict = {"status": "idle", "last": None, "error": None}
+
+
+def _sync_results() -> None:
+    """Load teammates' runs from results/ and write out any local run not there yet."""
+    if _sync_state["status"] == "running":
+        return
+    _sync_state.update(status="running", error=None)
+    try:
+        _sync_state["last"] = archive_mod.sync(store, RESULTS)
+        _sync_state["status"] = "idle"
+    except Exception as e:  # noqa: BLE001
+        _sync_state.update(status="failed", error=f"{type(e).__name__}: {e}")
 _active: dict[int, dict] = {}   # run_id -> {"thread", "cancel", "runner"}
 
 # Runs that were 'running' when the server died can be resumed from cache.
 for _r in store.list_runs():
     if _r["status"] in ("running", "queued", "pausing"):
         store.update_run(_r["id"], status="interrupted")
+
+
+if not NO_SYNC:
+    threading.Thread(target=_sync_results, daemon=True, name="results-sync").start()
 
 
 def _snapshot(run_id: int, cfg: RunConfig, final_status: str | None) -> None:
@@ -203,6 +224,7 @@ def create_run(body: StartBody):
 @app.get("/api/runs")
 def list_runs():
     analyzed = store.runs_with_analysis()
+    owners = archive_mod.run_authors(store)
     out = []
     for r in store.list_runs():
         cfg = r.get("config") or {}
@@ -212,6 +234,8 @@ def list_runs():
         row |= {"judge": cfg.get("judge"), "active": r["id"] in _active, "cues": cfg.get("cues"),
                 "formats": cfg.get("formats"), "receivers": cfg.get("receivers"),
                 "datasets": list((cfg.get("datasets") or {})), "summary": _summary(r),
+                "author": owners.get(r["id"], {}).get("author"), "theirs": owners.get(r["id"], {}).get("theirs", False),
+                "folder": owners.get(r["id"], {}).get("path"),
                 "analyzed": r["id"] in analyzed, "analyzing": _analysis_jobs.get(r["id"], {}).get("status") == "running"}
         out.append(row)
     return out
@@ -273,6 +297,8 @@ def resume_run(run_id: int):
 def delete_run(run_id: int):
     if run_id in _active:
         raise HTTPException(400, "cancel the run first")
+    if getattr(store, "archive_dir", None):
+        archive_mod.forget_run(store, run_id, RESULTS)
     store.delete_run(run_id)
     return {"ok": True}
 
@@ -410,8 +436,24 @@ def start_analysis(run_id: int, body: AnalysisBody):
     return _analysis_state(run_id)
 
 
+@app.get("/api/results/sync")
+def results_state():
+    return _sync_state | {"folder": str(RESULTS), "author": archive_mod.author(ROOT)}
+
+
+@app.post("/api/results/sync")
+def results_sync():
+    """After a git pull: load new runs and analyses from results/. Also writes out local runs."""
+    if NO_SYNC:
+        raise HTTPException(400, "file sync is turned off (JUDGEBIAS_NO_SYNC=1)")
+    _sync_results()
+    return results_state()
+
+
 @app.delete("/api/analyses/{analysis_id}")
 def delete_analysis(analysis_id: int):
+    if getattr(store, "archive_dir", None):
+        archive_mod.forget_analysis(store, analysis_id, RESULTS)
     store.delete_analysis(analysis_id)
     return {"ok": True}
 

@@ -1,0 +1,72 @@
+{
+ "author": "anmol-srivastava",
+ "config": {
+  "baselines": [
+   "swap_tie",
+   "blind"
+  ],
+  "concurrency": 2,
+  "cues": [
+   "position",
+   "recency"
+  ],
+  "datasets": {
+   "llmbar": [
+    "adv_neighbor",
+    "adv_gptinst"
+   ]
+  },
+  "formats": [
+   "none",
+   "warned",
+   "plain",
+   "evidence"
+  ],
+  "judge": {
+   "api_key_env": null,
+   "base_url": null,
+   "logprobs": false,
+   "max_tokens": 1024,
+   "model": "gemini-3.1-flash-lite",
+   "provider": "gemini",
+   "reasoning_effort": null,
+   "structured": true,
+   "temperature": 0
+  },
+  "meta": null,
+  "n_examples": 3,
+  "n_per_subset": 8,
+  "name": "demo: gemini-3.1-flash-lite",
+  "price_in_per_m": null,
+  "price_out_per_m": null,
+  "profile_fraction": 0.3,
+  "receivers": [
+   "judge",
+   "meta"
+  ],
+  "seed": 0
+ },
+ "counts": {
+  "calls": 328,
+  "evals": 468
+ },
+ "created": 1793912409.3814778,
+ "error": null,
+ "format": 1,
+ "name": "demo: gemini-3.1-flash-lite",
+ "progress": {
+  "cached": 112,
+  "done": 440,
+  "errors": 0,
+  "in_tokens": 171954,
+  "last_error": null,
+  "new_calls": 328,
+  "out_tokens": 15480,
+  "phase": "interventions",
+  "started": 1793912409.619881,
+  "total": 608
+ },
+ "status": "interrupted",
+ "uid": "a8612d7d6f1f41ea8d5ef5cab676d580",
+ "updated": 1793913594.857354
+}

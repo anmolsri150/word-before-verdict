@@ -1,0 +1,57 @@
+{
+ "author": "anmol-srivastava",
+ "config": {
+  "baselines": [
+   "swap_tie",
+   "majority",
+   "swap_synthesize"
+  ],
+  "concurrency": 8,
+  "cues": [
+   "position"
+  ],
+  "datasets": {
+   "llmbar": [
+    "natural"
+   ]
+  },
+  "formats": [
+   "none"
+  ],
+  "judge": {
+   "api_key_env": null,
+   "base_url": null,
+   "logprobs": false,
+   "max_tokens": 1024,
+   "model": "gemini-flash-latest",
+   "provider": "gemini",
+   "reasoning_effort": null,
+   "structured": true,
+   "temperature": 0
+  },
+  "meta": null,
+  "n_examples": 3,
+  "n_per_subset": 20,
+  "name": "untitled",
+  "price_in_per_m": null,
+  "price_out_per_m": null,
+  "profile_fraction": 0.3,
+  "receivers": [
+   "judge",
+   "meta"
+  ],
+  "seed": 0
+ },
+ "counts": {
+  "calls": 0,
+  "evals": 0
+ },
+ "created": 1793910511.560815,
+ "error": null,
+ "format": 1,
+ "name": "untitled",
+ "progress": {},
+ "status": "interrupted",
+ "uid": "92182ad503f84b97b5fae8550e1aa36b",
+ "updated": 1793910657.371308
+}

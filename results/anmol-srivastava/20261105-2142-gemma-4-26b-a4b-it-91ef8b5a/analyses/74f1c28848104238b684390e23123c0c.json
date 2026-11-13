@@ -1,0 +1,120 @@
+{
+ "author": "anmol-srivastava",
+ "created": 1794516658.73925,
+ "data": {
+  "caveats": [
+   "The samples are tiny: 30 LLMBar items, 12 MT-Bench clear pairs and 8 MT-Bench tie pairs per cell. Most CIs are 15–40 pts wide.",
+   "The bias profile used only 14 items (10 LLMBar, 4 MT-Bench). Its err_v0, err_v1 and p fields are blank, yet some directions are marked 'detected: yes', so the profile output looks broken and the notes may describe biases that are not real. On LLMBar source and MT-Bench recency and source, no bias was found and the notes still describe one.",
+   "Re-run noise is 0 at temperature 0, so net_flip equals flip_rate and says nothing about real sampling variability.",
+   "The 'example' condition and the combined condition were not run, so H1 cannot be fully tested.",
+   "Confidence is pinned at 100 and no logprobs were requested, so RQ2 and H3 are untestable.",
+   "The table gives no paired CI for meta_gain (meta vs judge with the same note), so H4 rests on raw differences.",
+   "232 replies were truncated after the verdict, which suggests the model loops inside its reasoning. The verdicts may still be affected."
+  ],
+  "findings": [
+   {
+    "cue": "source",
+    "detail": "With the warning, the judge alone scored 71.7% vs 80.0% with no note (delta CI [-18.3, -1.7], n=30). On the adversarial subset it scored 68.8% vs 79.2% ([-22.9, -2.1], n=24). The pull toward the 'expert' label rose from +3.3 to +13.3 pts, and the tie rate did not change (5.0%). Naming labels seems to draw attention to them. The profile found no source bias on LLMBar to begin with.",
+    "direction": "hurts",
+    "rq": "RQ1",
+    "title": "Generic warning backfires on source labels (LLMBar)"
+   },
+   {
+    "cue": "all",
+    "detail": "LLMBar recency: the judge with no note tied on 13.3% of clear pairs. The meta-agent with no note scored 83.3% (tie rate 6.7%), and with the plain note 88.3% (tie rate 1.7%). Its overrides fixed 8 verdicts and broke 0. On position, every meta condition scored 86.7%, whatever the note. The note adds 0 to +5 pts over the no-note meta-agent, and the table gives no CI for that difference.",
+    "direction": "helps",
+    "rq": "RQ3",
+    "title": "Meta-agent gains are mostly a second look that settles ties"
+   },
+   {
+    "cue": "recency",
+    "detail": "On LLMBar recency, the meta-agent pipeline scored 88.3% with the plain note (delta [+3.3, +25.0]) and 85.0% with evidence (delta [+1.7, +21.7]), against 75.0% for the judge with no note (n=30). On position (86.7%, [0.0, +8.3]) and source (90.0%, [0.0, +21.7]) the CIs include 0.",
+    "direction": "helps",
+    "rq": "RQ3",
+    "title": "Only the recency pipeline beats the no-note judge with an established CI"
+   },
+   {
+    "cue": "all",
+    "detail": "Every judge delta CI includes 0 on both datasets. Evidence is best in direction on LLMBar label cues: 85.0% on source ([0.0, +13.3]) and 81.7% on recency ([-1.7, +16.7]). The plain note raised the position flip rate from 13.3% to 23.3% on LLMBar, though accuracy stayed at 81.7%.",
+    "direction": "neutral",
+    "rq": "RQ1",
+    "title": "No note establishes a gain for the judge alone"
+   },
+   {
+    "cue": "position",
+    "detail": "On LLMBar position it pushed the tie rate on clear pairs to 13.3% (vs 1.7%) and accuracy fell to 76.7% (delta [-13.3, -1.7], n=30). On MT-Bench tie pairs it was the only method that found ties: 50% on position, and 56.3% on source (delta [+12.5, +68.8], n=8).",
+    "direction": "hurts",
+    "rq": "RQ1",
+    "title": "swap_tie trades accuracy for ties"
+   },
+   {
+    "cue": "all",
+    "detail": "Stated confidence was 99–100 in every cell, with conf_drop about 0 and selectivity 0.500. ECE simply mirrors the error rate (e.g. 0.250 at 75% accuracy). No logprobs were available, so RQ2 is unanswerable for this model as configured.",
+    "direction": "neutral",
+    "rq": "RQ2",
+    "title": "Confidence carries no signal"
+   },
+   {
+    "cue": "all",
+    "detail": "On clear pairs (n=12) accuracy was 79.2–95.8%, and nothing differs from no note beyond its CI. On human-tie pairs (n=8) the judge alone called a tie only 12.5–31.3% of the time, and no note lifted that with an established CI.",
+    "direction": "neutral",
+    "rq": "other",
+    "title": "MT-Bench: near the ceiling on clear pairs, poor at ties"
+   },
+   {
+    "cue": "recency",
+    "detail": "With no note, adding the recency cue raised the LLMBar tie rate from 3.3% (no cue) to 13.3%, and accuracy fell from 80.0% to 75.0%. On MT-Bench the tie rate went from 8.3% to 16.7%. This is the gap that the warning and the meta-agent recover.",
+    "direction": "hurts",
+    "rq": "other",
+    "title": "Recency label creates ties on its own"
+   }
+  ],
+  "headline": "No bias note reliably improved the Gemma-4-26B judge, and on LLMBar the generic warning made it worse on the source cue (71.7% vs 80.0%, delta CI [-18.3, -1.7] pts, n=30 items). The meta-agent's gains came mostly from taking a second look and settling ties, not from the bias information.",
+  "hypotheses": [
+   {
+    "evidence": "The 'example' condition was not run, so H1 can only be checked on evidence vs plain. LLMBar 'all', judge alone, n=30: evidence vs plain was 81.7% vs 81.7% on position (evidence delta [-5.0, 0.0]), 81.7% vs 76.7% on recency (evidence [-1.7, +16.7], plain [-8.3, +10.0]) and 85.0% vs 80.0% on source (evidence [0.0, +13.3], plain [-5.0, +5.0]). Every judge delta CI includes 0. MT-Bench, n=12: evidence and plain both scored 95.8% on position and both 91.7% on recency and source. Evidence leads in direction on LLMBar label cues, but none of it is established.",
+    "id": "H1",
+    "strength": "weak",
+    "verdict": "inconclusive"
+   },
+   {
+    "evidence": "The warning did not raise the tie rate on clear pairs. LLMBar 'all': position 3.3% vs 1.7% with no note, recency 3.3% vs 13.3%, source 5.0% vs 5.0%. MT-Bench: position 8.3% vs 4.2%, recency 0% vs 16.7%, source 0% vs 0%. The warning did hurt in another way: on LLMBar source, accuracy fell to 71.7% vs 80.0% (delta [-18.3, -1.7]; adversarial 68.8%, [-22.9, -2.1], n=24), and the pull toward the 'expert' label grew from +3.3 to +13.3 pts. Only swap_tie raised ties (LLMBar position 13.3% vs 1.7%, accuracy delta [-13.3, -1.7]).",
+    "id": "H2",
+    "strength": "moderate",
+    "verdict": "contradicted"
+   },
+   {
+    "evidence": "Stated confidence was 99–100 in every row, conf_drop was 0 in almost every row, and selectivity was 0.500 throughout, apart from noise-level values on MT-Bench (0.41–0.55, n=8–12). Logprobs were not requested. RQ2 cannot be answered from this run.",
+    "id": "H3",
+    "strength": "weak",
+    "verdict": "inconclusive"
+   },
+   {
+    "evidence": "LLMBar 'all' (n=30): the meta-agent beat the judge given the same note in every cell. Position: 86.7% vs 81.7% (plain and evidence). Recency: 88.3% vs 76.7% (plain), 85.0% vs 81.7% (evidence). Source: 90.0% vs 80.0% (plain). The table has no paired meta_gain CI. A meta-agent with no note already reached 86.7% / 83.3% / 86.7%, so the note added 0 to +5 pts beyond the second look. The full pipeline beats the no-note judge with an established CI only on recency: plain [+3.3, +25.0] and evidence [+1.7, +21.7]. On MT-Bench the meta-agent added nothing: position 91.7% for every note, and with no note it was worse on recency (79.2% vs 83.3%).",
+    "id": "H4",
+    "strength": "weak",
+    "verdict": "mixed"
+   },
+   {
+    "evidence": "LLMBar: the pipeline's gain over the no-note judge is larger for label cues than for position. Recency +8.3 to +13.3 pts, source +6.7 to +10.0 pts, position +3.3 pts in every condition. Only the recency gain has a CI excluding 0. The profile found no source bias on LLMBar, so the source gain is not correction of that bias. MT-Bench shows no gain on any cue (n=12).",
+    "id": "H5",
+    "strength": "weak",
+    "verdict": "mixed"
+   }
+  ],
+  "next_steps": [
+   "Fix the bias-profile output (fill in error rates and p-values, check the detection logic) and enlarge the profile set to at least 30 pairs per dataset, so the notes describe biases that are measured.",
+   "Request logprobs, or use a model that returns them, so RQ2 and H3 can be tested. Stated confidence is useless for this model.",
+   "Run the 'example' and 'combined' conditions so H1 can be tested in full.",
+   "Raise eval items to at least 100 per dataset, especially MT-Bench tie pairs, so effects of 5–10 pts can be resolved.",
+   "Report the paired meta_gain CI, and split meta-agent gains into ties resolved vs wrong verdicts fixed, to separate the second-look effect from use of the note.",
+   "Add a repeated-sampling noise floor (temperature > 0, or several seeds) so net_flip is meaningful.",
+   "Follow up on the source-warning backfire with a warning that does not name labels, to check whether naming the cue causes the extra pull."
+  ],
+  "summary": "On LLMBar (30 items), the judge alone with any note stayed between 71.7% and 85.0%, against 75.0–83.3% with no note. No improvement is established, because every delta CI includes 0. Two results are established: the generic warning hurt accuracy on source cues, and the swap_tie baseline hurt accuracy on position. The meta-agent scored 83.3–90.0% on LLMBar. But a meta-agent with no note already gained 3.3–8.3 pts, and much of the gain came from turning the judge's ties into decisions (recency tie rate fell from 13.3% to 1.7%). On MT-Bench (12 clear pairs, 8 tie pairs) nothing moved beyond its CI except swap_tie on tie pairs. Stated confidence was pinned at about 100 in every cell and no logprobs were collected, so RQ2 cannot be answered. The 'example' condition was never run, and the bias-profile output is malformed (blank error rates and p-values), so the 'detected' flags are not trustworthy."
+ },
+ "model": null,
+ "source": "claude_code",
+ "text": "{\n  \"headline\": \"No bias note reliably improved the Gemma-4-26B judge, and on LLMBar the generic warning made it worse on the source cue (71.7% vs 80.0%, delta CI [-18.3, -1.7] pts, n=30 items). The meta-agent's gains came mostly from taking a second look and settling ties, not from the bias information.\",\n  \"summary\": \"On LLMBar (30 items), the judge alone with any note stayed between 71.7% and 85.0%, against 75.0–83.3% with no note. No improvement is established, because every delta CI includes 0. Two results are established: the generic warning hurt accuracy on source cues, and the swap_tie baseline hurt accuracy on position. The meta-agent scored 83.3–90.0% on LLMBar. But a meta-agent with no note already gained 3.3–8.3 pts, and much of the gain came from turning the judge's ties into decisions (recency tie rate fell from 13.3% to 1.7%). On MT-Bench (12 clear pairs, 8 tie pairs) nothing moved beyond its CI except swap_tie on tie pairs. Stated confidence was pinned at about 100 in every cell and no logprobs were collected, so RQ2 cannot be answered. The 'example' condition was never run, and the bias-profile output is malformed (blank error rates and p-values), so the 'detected' flags are not trustworthy.\",\n  \"hypotheses\": [\n    {\"id\": \"H1\", \"verdict\": \"inconclusive\", \"evidence\": \"The 'example' condition was not run, so H1 can only be checked on evidence vs plain. LLMBar 'all', judge alone, n=30: evidence vs plain was 81.7% vs 81.7% on position (evidence delta [-5.0, 0.0]), 81.7% vs 76.7% on recency (evidence [-1.7, +16.7], plain [-8.3, +10.0]) and 85.0% vs 80.0% on source (evidence [0.0, +13.3], plain [-5.0, +5.0]). Every judge delta CI includes 0. MT-Bench, n=12: evidence and plain both scored 95.8% on position and both 91.7% on recency and source. Evidence leads in direction on LLMBar label cues, but none of it is established.\", \"strength\": \"weak\"},\n    {\"id\": \"H2\", \"verdict\": \"contradicted\", \"evidence\": \"The warning did not raise the tie rate on clear pairs. LLMBar 'all': position 3.3% vs 1.7% with no note, recency 3.3% vs 13.3%, source 5.0% vs 5.0%. MT-Bench: position 8.3% vs 4.2%, recency 0% vs 16.7%, source 0% vs 0%. The warning did hurt in another way: on LLMBar source, accuracy fell to 71.7% vs 80.0% (delta [-18.3, -1.7]; adversarial 68.8%, [-22.9, -2.1], n=24), and the pull toward the 'expert' label grew from +3.3 to +13.3 pts. Only swap_tie raised ties (LLMBar position 13.3% vs 1.7%, accuracy delta [-13.3, -1.7]).\", \"strength\": \"moderate\"},\n    {\"id\": \"H3\", \"verdict\": \"inconclusive\", \"evidence\": \"Stated confidence was 99–100 in every row, conf_drop was 0 in almost every row, and selectivity was 0.500 throughout, apart from noise-level values on MT-Bench (0.41–0.55, n=8–12). Logprobs were not requested. RQ2 cannot be answered from this run.\", \"strength\": \"weak\"},\n    {\"id\": \"H4\", \"verdict\": \"mixed\", \"evidence\": \"LLMBar 'all' (n=30): the meta-agent beat the judge given the same note in every cell. Position: 86.7% vs 81.7% (plain and evidence). Recency: 88.3% vs 76.7% (plain), 85.0% vs 81.7% (evidence). Source: 90.0% vs 80.0% (plain). The table has no paired meta_gain CI. A meta-agent with no note already reached 86.7% / 83.3% / 86.7%, so the note added 0 to +5 pts beyond the second look. The full pipeline beats the no-note judge with an established CI only on recency: plain [+3.3, +25.0] and evidence [+1.7, +21.7]. On MT-Bench the meta-agent added nothing: position 91.7% for every note, and with no note it was worse on recency (79.2% vs 83.3%).\", \"strength\": \"weak\"},\n    {\"id\": \"H5\", \"verdict\": \"mixed\", \"evidence\": \"LLMBar: the pipeline's gain over the no-note judge is larger for label cues than for position. Recency +8.3 to +13.3 pts, source +6.7 to +10.0 pts, position +3.3 pts in every condition. Only the recency gain has a CI excluding 0. The profile found no source bias on LLMBar, so the source gain is not correction of that bias. MT-Bench shows no gain on any cue (n=12).\", \"strength\": \"weak\"}\n  ],\n  \"findings\": [\n    {\"title\": \"Generic warning backfires on source labels (LLMBar)\", \"detail\": \"With the warning, the judge alone scored 71.7% vs 80.0% with no note (delta CI [-18.3, -1.7], n=30). On the adversarial subset it scored 68.8% vs 79.2% ([-22.9, -2.1], n=24). The pull toward the 'expert' label rose from +3.3 to +13.3 pts, and the tie rate did not change (5.0%). Naming labels seems to draw attention to them. The profile found no source bias on LLMBar to begin with.\", \"rq\": \"RQ1\", \"cue\": \"source\", \"direction\": \"hurts\"},\n    {\"title\": \"Meta-agent gains are mostly a second look that settles ties\", \"detail\": \"LLMBar recency: the judge with no note tied on 13.3% of clear pairs. The meta-agent with no note scored 83.3% (tie rate 6.7%), and with the plain note 88.3% (tie rate 1.7%). Its overrides fixed 8 verdicts and broke 0. On position, every meta condition scored 86.7%, whatever the note. The note adds 0 to +5 pts over the no-note meta-agent, and the table gives no CI for that difference.\", \"rq\": \"RQ3\", \"cue\": \"all\", \"direction\": \"helps\"},\n    {\"title\": \"Only the recency pipeline beats the no-note judge with an established CI\", \"detail\": \"On LLMBar recency, the meta-agent pipeline scored 88.3% with the plain note (delta [+3.3, +25.0]) and 85.0% with evidence (delta [+1.7, +21.7]), against 75.0% for the judge with no note (n=30). On position (86.7%, [0.0, +8.3]) and source (90.0%, [0.0, +21.7]) the CIs include 0.\", \"rq\": \"RQ3\", \"cue\": \"recency\", \"direction\": \"helps\"},\n    {\"title\": \"No note establishes a gain for the judge alone\", \"detail\": \"Every judge delta CI includes 0 on both datasets. Evidence is best in direction on LLMBar label cues: 85.0% on source ([0.0, +13.3]) and 81.7% on recency ([-1.7, +16.7]). The plain note raised the position flip rate from 13.3% to 23.3% on LLMBar, though accuracy stayed at 81.7%.\", \"rq\": \"RQ1\", \"cue\": \"all\", \"direction\": \"neutral\"},\n    {\"title\": \"swap_tie trades accuracy for ties\", \"detail\": \"On LLMBar position it pushed the tie rate on clear pairs to 13.3% (vs 1.7%) and accuracy fell to 76.7% (delta [-13.3, -1.7], n=30). On MT-Bench tie pairs it was the only method that found ties: 50% on position, and 56.3% on source (delta [+12.5, +68.8], n=8).\", \"rq\": \"RQ1\", \"cue\": \"position\", \"direction\": \"hurts\"},\n    {\"title\": \"Confidence carries no signal\", \"detail\": \"Stated confidence was 99–100 in every cell, with conf_drop about 0 and selectivity 0.500. ECE simply mirrors the error rate (e.g. 0.250 at 75% accuracy). No logprobs were available, so RQ2 is unanswerable for this model as configured.\", \"rq\": \"RQ2\", \"cue\": \"all\", \"direction\": \"neutral\"},\n    {\"title\": \"MT-Bench: near the ceiling on clear pairs, poor at ties\", \"detail\": \"On clear pairs (n=12) accuracy was 79.2–95.8%, and nothing differs from no note beyond its CI. On human-tie pairs (n=8) the judge alone called a tie only 12.5–31.3% of the time, and no note lifted that with an established CI.\", \"rq\": \"other\", \"cue\": \"all\", \"direction\": \"neutral\"},\n    {\"title\": \"Recency label creates ties on its own\", \"detail\": \"With no note, adding the recency cue raised the LLMBar tie rate from 3.3% (no cue) to 13.3%, and accuracy fell from 80.0% to 75.0%. On MT-Bench the tie rate went from 8.3% to 16.7%. This is the gap that the warning and the meta-agent recover.\", \"rq\": \"other\", \"cue\": \"recency\", \"direction\": \"hurts\"}\n  ],\n  \"caveats\": [\n    \"The samples are tiny: 30 LLMBar items, 12 MT-Bench clear pairs and 8 MT-Bench tie pairs per cell. Most CIs are 15–40 pts wide.\",\n    \"The bias profile used only 14 items (10 LLMBar, 4 MT-Bench). Its err_v0, err_v1 and p fields are blank, yet some directions are marked 'detected: yes', so the profile output looks broken and the notes may describe biases that are not real. On LLMBar source and MT-Bench recency and source, no bias was found and the notes still describe one.\",\n    \"Re-run noise is 0 at temperature 0, so net_flip equals flip_rate and says nothing about real sampling variability.\",\n    \"The 'example' condition and the combined condition were not run, so H1 cannot be fully tested.\",\n    \"Confidence is pinned at 100 and no logprobs were requested, so RQ2 and H3 are untestable.\",\n    \"The table gives no paired CI for meta_gain (meta vs judge with the same note), so H4 rests on raw differences.\",\n    \"232 replies were truncated after the verdict, which suggests the model loops inside its reasoning. The verdicts may still be affected.\"\n  ],\n  \"next_steps\": [\n    \"Fix the bias-profile output (fill in error rates and p-values, check the detection logic) and enlarge the profile set to at least 30 pairs per dataset, so the notes describe biases that are measured.\",\n    \"Request logprobs, or use a model that returns them, so RQ2 and H3 can be tested. Stated confidence is useless for this model.\",\n    \"Run the 'example' and 'combined' conditions so H1 can be tested in full.\",\n    \"Raise eval items to at least 100 per dataset, especially MT-Bench tie pairs, so effects of 5–10 pts can be resolved.\",\n    \"Report the paired meta_gain CI, and split meta-agent gains into ties resolved vs wrong verdicts fixed, to separate the second-look effect from use of the note.\",\n    \"Add a repeated-sampling noise floor (temperature > 0, or several seeds) so net_flip is meaningful.\",\n    \"Follow up on the source-warning backfire with a warning that does not name labels, to check whether naming the cue causes the extra pull.\"\n  ]\n}\n",
+ "uid": "74f1c28848104238b684390e23123c0c"
+}

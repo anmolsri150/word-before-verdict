@@ -1,0 +1,76 @@
+{
+ "author": "anmol-srivastava",
+ "config": {
+  "baselines": [
+   "swap_tie",
+   "majority",
+   "swap_synthesize"
+  ],
+  "concurrency": 8,
+  "cues": [
+   "position",
+   "recency",
+   "source"
+  ],
+  "datasets": {
+   "llmbar": [
+    "natural"
+   ]
+  },
+  "formats": [
+   "none",
+   "warned",
+   "plain",
+   "data",
+   "example",
+   "evidence",
+   "combined"
+  ],
+  "judge": {
+   "api_key_env": null,
+   "base_url": null,
+   "logprobs": true,
+   "max_tokens": 1024,
+   "model": "biased-judge-v1",
+   "provider": "mock",
+   "reasoning_effort": null,
+   "structured": true,
+   "temperature": 0
+  },
+  "meta": null,
+  "n_examples": 3,
+  "n_per_subset": 20,
+  "name": "untitled",
+  "price_in_per_m": null,
+  "price_out_per_m": null,
+  "profile_fraction": 0.3,
+  "receivers": [
+   "judge",
+   "meta"
+  ],
+  "seed": 0
+ },
+ "counts": {
+  "calls": 1385,
+  "evals": 1386
+ },
+ "created": 1793912265.187393,
+ "error": null,
+ "format": 1,
+ "name": "untitled",
+ "progress": {
+  "cached": 220,
+  "done": 1605,
+  "errors": 0,
+  "in_tokens": 616641,
+  "last_error": null,
+  "new_calls": 1385,
+  "out_tokens": 30358,
+  "phase": "done",
+  "started": 1793912265.190641,
+  "total": 1605
+ },
+ "status": "done",
+ "uid": "270758af4131405ebf46edb4fd0bf143",
+ "updated": 1793912266.4869509
+}

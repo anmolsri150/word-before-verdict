@@ -136,14 +136,14 @@ async function runsView() {
   const draw = (runs) => {
     const n = (f) => runs.filter(f).length;
     $("#view").innerHTML = `
-      <div class="page-head"><h1>Runs</h1><span class="spacer"></span><a class="btn primary" href="#/new">New run</a></div>
-      <p class="lede">Each run sends one judge model through the cue-injection design. Model calls are cached by prompt, so resuming or re-running never pays twice.</p>
+      <div class="page-head"><h1>Runs</h1><span class="spacer"></span><button onclick="syncResults()" title="Run this after a git pull. Loads teammates' runs and analyses from the results/ folder and writes yours there.">Load shared runs</button><a class="btn primary" href="#/new">New run</a></div>
+      <p class="lede">Each run sends one judge model through the cue-injection design. Model calls are cached by prompt, so resuming or re-running never pays twice. Every scored run is also saved as files under <code>results/</code>, in a folder of your own, so the team can commit and share runs without clashing.</p>
       ${runs.length ? `<div class="tally"><div><b>${runs.length}</b>runs</div><div><b>${n((r) => r.active)}</b>running</div><div><b>${n((r) => r.status === "done")}</b>finished</div>
         <div><b>${n((r) => !r.active && !["done"].includes(r.status))}</b>waiting on you</div><div><b>${n((r) => r.analyzed)}</b>analyzed by Claude</div></div>
       <div class="runs">${runs.map((r) => `<a class="run" href="#/run/${r.id}">${ring(r)}
         <div><div class="name">${esc(r.name)} <small>#${r.id}</small></div>
           <div class="meta-line"><span class="chip">${esc(modelName(r.judge))}</span>${(r.cues || []).map((c) => `<span class="chip">${esc(c)}</span>`).join("")}
-            <span class="chip">${(r.formats || []).length} formats</span>${(r.receivers || []).includes("meta") ? `<span class="chip meta">meta-agent</span>` : ""}</div></div>
+            <span class="chip">${(r.formats || []).length} formats</span>${r.author ? `<span class="chip ${r.theirs ? "judge" : ""}" title="${esc(r.folder ? "results/" + r.folder : "")}">${r.theirs ? "by " : "saved · "}${esc(r.author)}</span>` : ""}${(r.receivers || []).includes("meta") ? `<span class="chip meta">meta-agent</span>` : ""}</div></div>
         <div class="result">${runResult(r)}</div>
         <div class="when"><span class="pill ${r.status}"><span class="dot"></span>${esc(r.status)}</span><span>${ago(r.created)}</span>${r.analyzed ? `<span class="chip judge">analysis ready</span>` : ""}</div></a>`).join("")}</div>`
       : `<div class="card empty"><h2>No runs yet</h2><p>Start with the mock judge. It needs no API key and shows the whole pipeline in seconds.</p><a class="btn primary" href="#/new/preset-demo_mock">Try the mock demo</a></div>`}`;
@@ -938,3 +938,14 @@ async function openCall(key, ctx = {}) {
 function showCall(key) { return openCall(key, {}); }
 function toggleRaw() { $("#call-pretty").classList.toggle("hidden"); $("#call-raw").classList.toggle("hidden"); }
 async function copyText(t) { try { await navigator.clipboard.writeText(t); toast("Copied"); } catch { toast("Copy failed; use Show the exact text"); } }
+
+async function syncResults() {
+  toast("Reading results/ …");
+  try {
+    await api("/api/results/sync", { method: "POST" });
+    let s; for (let i = 0; i < 120; i++) { s = await api("/api/results/sync"); if (s.status !== "running") break; await new Promise((r) => setTimeout(r, 1000)); }
+    if (s.status === "failed") toast("Could not read results/: " + s.error);
+    else toast(`Loaded ${s.last.runs} new runs and ${s.last.analyses} analyses; saved ${s.last.exported} of yours`);
+    RUNS = await api("/api/runs"); if (onRuns) onRuns(RUNS);
+  } catch (e) { toast(e.message); }
+}

@@ -23,6 +23,7 @@ import threading
 import time
 from collections import Counter, defaultdict
 
+from . import archive
 from . import data as data_mod
 from .config import RunConfig
 from .cues import ASSIGNMENTS, CUES, Presentation, base_order, favored_assignment, presentation
@@ -246,10 +247,12 @@ class Runner:
                 if self.final_status:
                     fields["status"] = self.final_status if self.pending else "done"
                 self.store.update_run(self.run_id, **fields)
+                archive.autosave(self.store, self.run_id)
                 return metrics
             self.prog["phase"] = "done"
             metrics["partial"] = False
             self.store.update_run(self.run_id, status="done", metrics=metrics, progress=self.prog)
+            archive.autosave(self.store, self.run_id)
             return metrics
         except RunCancelled:
             self.prog["phase"] = "paused"

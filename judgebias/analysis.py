@@ -271,7 +271,15 @@ def save_reply(store, run_id: int, source: str, model: str | None, text: str) ->
     if not (text or "").strip():
         raise ValueError("the reply is empty")
     aid = store.add_analysis(run_id, source, model, text, parse_analysis(text))
-    return next(a for a in store.list_analyses(run_id) if a["id"] == aid)
+    rec = next(a for a in store.list_analyses(run_id) if a["id"] == aid)
+    root = getattr(store, "archive_dir", None)
+    if root:
+        try:
+            from . import archive
+            archive.write_analysis(store, run_id, rec, root)
+        except Exception as e:  # noqa: BLE001
+            print(f"[archive] could not write the analysis to {root}: {e}")
+    return rec
 
 
 def analyze(store, run_id: int, via: str = "claude_code", model: str | None = None) -> dict:

@@ -18,6 +18,7 @@ import argparse
 import asyncio
 import csv
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -93,6 +94,7 @@ def main(argv=None) -> int:
     an.add_argument("--print", dest="print_brief", action="store_true",
                     help="only print the brief, to pipe or paste into any Claude")
     an.add_argument("--save", metavar="FILE", help="store a reply you already have ('-' reads stdin)")
+    sub.add_parser("sync", help="after a git pull: load teammates' runs from results/, and write yours there")
     m = sub.add_parser("models")
     m.add_argument("provider")
     m.add_argument("--base-url")
@@ -122,6 +124,15 @@ def main(argv=None) -> int:
         return 0
 
     store = Store(DB)
+    results = DB.parent.parent / "results"
+    if os.environ.get("JUDGEBIAS_NO_SYNC") != "1":
+        store.archive_dir = results      # runs and analyses made from the CLI are mirrored to files too
+    if a.cmd == "sync":
+        from . import archive
+        out = archive.sync(store, results)
+        print(f"results/: loaded {out['runs']} new runs, refreshed {out['updated']}, {out['analyses']} new analyses; "
+              f"wrote {out['exported']} local runs. Commit results/ to share them.")
+        return 0
     if a.cmd == "import":
         n_runs, n_calls = store.import_db(a.path)
         print(f"imported {n_runs} runs and {n_calls} new cached calls from {a.path}")

@@ -1,0 +1,114 @@
+{
+ "author": "anmol-srivastava",
+ "created": 1794517733.3914292,
+ "data": {
+  "caveats": [
+   "A bias was detected in only 2 of 6 profile cells (LLMBar position and recency). On LLMBar source and all of MT-Bench, no format can fix a bias, and example was skipped there.",
+   "The profile rests on few cue-following items (17 for position, 9 for recency, at most 5 elsewhere). The plain/data/example notes are built from these small counts, which may have overstated the bias and contributed to the over-correction.",
+   "The LLMBar 'all' rows are identical to the 'adversarial' rows: only adversarial subsets were run, so there is no result on ordinary LLMBar pairs.",
+   "Small samples: 120 items on LLMBar and only 40 on MT-Bench clear and tie, so most MT-Bench deltas have CIs of about ±10 pts.",
+   "Selectivity, tie rate and ECE have no CIs, so the H2 and H3 judgments rest on point estimates. Selectivity on MT-Bench rests on roughly 2 to 8 flipped items.",
+   "No logprobs, so confidence is stated confidence only. It did vary (conf_constant false), but it is coarse.",
+   "354 replies hit max tokens after the verdict was written. They were counted but may mark degenerate reasoning.",
+   "The meta-agent saw neither the judge's reason nor its confidence, which may handicap it relative to a realistic setup."
+  ],
+  "findings": [
+   {
+    "cue": "position",
+    "detail": "LLMBar position: cue_pull goes from +10.0 pts (none) to −26.7 (plain) and −6.7 (example), and flip rate rises from 19.2% to 29.2% (plain). LLMBar recency: cue_pull goes from +15.0 to −18.3 (plain) and flip rate from 20.0% to 31.7%. The meta-agent with examples swings further (position cue_pull −29.2, flip rate 43.3%). Accuracy follows: plain −7.5 [−12.9, −2.1] and example −20.4 [−26.7, −14.6] on position. The note swaps a pro-first bias for an anti-first bias.",
+    "direction": "hurts",
+    "rq": "RQ1",
+    "title": "Plain and example notes make the judge over-correct, reversing the bias"
+   },
+   {
+    "cue": "all",
+    "detail": "On LLMBar, judge with swap_synthesize vs none: position +5.0 pts [+2.5, +7.9], recency +8.7 [+5.0, +13.3], source +10.0 [+5.0, +15.4], at about 2.2 calls per verdict. Majority voting does nothing (+0.4 to +2.1), and swap_tie loses 9.2 to 10.8 pts by turning disagreements into ties (tie rate 20.0% to 26.7%). On MT-Bench, swap_synthesize is +2.5 to +3.7, all inconclusive (40 items).",
+    "direction": "helps",
+    "rq": "other",
+    "title": "Swap-and-reconcile is the only reliable accuracy gain"
+   },
+   {
+    "cue": "all",
+    "detail": "LLMBar meta_gain is inconclusive or negative everywhere, with position/evidence at −5.4 [−10.0, −1.3]. A second look with no note is −5.4 (position), −2.1 (recency) and +0.4 (source), all inconclusive. Broken verdicts outnumber fixed ones in most LLMBar cells (position/combined 44 vs 14; recency/example 107 vs 63). The meta-agent also overrides heavily: 71.7% of verdicts in recency/example.",
+    "direction": "hurts",
+    "rq": "RQ3",
+    "title": "The meta-agent adds no accuracy and breaks more than it fixes"
+   },
+   {
+    "cue": "source",
+    "detail": "On LLMBar source, the profile found no consistent direction (p = 1.00), yet the cue flips 12.5% of verdicts against a 2.1% noise floor (net 10.4%). Putting the labels on the answers costs accuracy (57.5% with the label vs 63.3% with no cue), and blind recovers +5.8 pts [+0.8, +11.3]. Blind on recency is +3.3 [−2.9, +9.6], inconclusive. This label sensitivity shows up as noise, not as a preference for one side, so a directional bias note has nothing to target.",
+    "direction": "helps",
+    "rq": "RQ1",
+    "title": "Removing labels helps on source even though no directional bias was detected"
+   },
+   {
+    "cue": "all",
+    "detail": "On LLMBar, data, evidence and combined lower the judge's stated confidence by 6.5 to 9.9 pts, warned by only 0.3 to 1.6. On the cues with a detected bias, selectivity sits at 0.60 to 0.66 for data, evidence, plain and combined, and below 0.5 for example on position (0.447). Calibration improves with evidence on position (ECE 10.3% vs 15.9% for none) and worsens with example (32.3%). There are no CIs on selectivity or ECE.",
+    "direction": "neutral",
+    "rq": "RQ2",
+    "title": "Notes lower confidence, but only weakly on the flipped items"
+   },
+   {
+    "cue": "all",
+    "detail": "None of the three MT-Bench cues showed a bias (p ≥ 0.25). Judge accuracy on clear pairs is 81.2% to 85.0% with no note, and every judge-side delta is inconclusive on 40 items. One meta-side result: meta with data on recency reached 90.0%, +8.7 [+1.3, +17.5] over meta with no note. Its gain over the judge with the same note is +5.0 [−1.3, +12.5], inconclusive.",
+    "direction": "neutral",
+    "rq": "RQ1",
+    "title": "MT-Bench: no bias to fix, so nothing moves"
+   },
+   {
+    "cue": "all",
+    "detail": "On the 40 MT-Bench pairs humans called a tie, the judge matches 30.0% of them with no cue. Plain on recency adds +6.3 pts [+1.3, +11.3]. The meta-agent erases ties: meta_gain on recency is −5.0 [−10.0, −1.3] with no note and −10.0 [−18.8, −2.5] with plain, and −13.8 [−23.7, −5.0] on position with data. swap_tie's +22.5 to +25.0 comes from outputting ties mechanically and costs 5.0 to 8.7 pts on clear pairs.",
+    "direction": "hurts",
+    "rq": "RQ3",
+    "title": "Human-tie pairs: the judge rarely calls ties, and the meta-agent calls fewer"
+   }
+  ],
+  "headline": "On LLMBar, where Haiku 5.5 shows a real first-position bias and a 'Written in 2025' bias, telling the judge about its bias never beat saying nothing: the past-case examples cut accuracy by 20.4 points on position, and only the no-prompt baselines (swap_synthesize, blind) improved accuracy.",
+  "hypotheses": [
+   {
+    "evidence": "LLMBar, n = 120 items per cell, judge vs none. Position (bias detected): example −20.4 pts [−26.7, −14.6], plain −7.5 [−12.9, −2.1], evidence −2.1 [−7.5, +3.7] (inconclusive), combined −8.7 [−15.0, −2.5]. Recency (bias detected): example −10.4 [−18.3, −1.7], plain −2.5 [−8.3, +3.7], evidence −2.5 [−9.2, +4.2]. The meta-agent shows the same pattern (example: position −14.2 [−21.2, −7.1], recency −16.3 [−25.8, −5.4]). Examples do worse than plain, and evidence is only 'less harmful' than plain, not better than none. On MT-Bench (40 items) no bias was detected and example was skipped, so H1 cannot be tested there.",
+    "id": "H1",
+    "strength": "moderate",
+    "verdict": "contradicted"
+   },
+   {
+    "evidence": "The warned tie rate on clear pairs matches none. LLMBar: position 1.7% vs 1.7%, recency 2.9% vs 2.5%, source 2.5% vs 3.7%. MT-Bench: 1.3% vs 1.3%, 2.5% vs 2.5%, 2.5% vs 2.5%. Warned accuracy deltas are all inconclusive and centered near 0 (e.g. LLMBar position 0 [−4.6, +5.0]). No CI is reported for tie rate. The formats that did raise ties were plain (LLMBar recency 5.8%, position 4.2%) and swap_tie (20.0% to 26.7%).",
+    "id": "H2",
+    "strength": "moderate",
+    "verdict": "contradicted"
+   },
+   {
+    "evidence": "Warned barely lowered confidence at all, so it is not hedging uniformly: on LLMBar the drop was 1.6, 0.7 and 0.3 pts, with selectivity 0.540, 0.639 and 0.484 (position / recency / source). Evidence lowered confidence more (6.5 and 8.5 pts on position and recency) but only somewhat selectively: 0.621 on position and 0.650 on recency, which is not 'well above 0.5' and barely differs from warned on recency (0.639). On source, where no bias was detected, evidence scored 0.453. MT-Bench evidence reached 0.810 on position, but no bias was detected there and only about 7 of 40 items flipped. Selectivity has no CI, and logprobs are not available.",
+    "id": "H3",
+    "strength": "weak",
+    "verdict": "mixed"
+   },
+   {
+    "evidence": "No meta_gain CI excludes 0 in the positive direction. LLMBar ranges: position −5.4 to +1.3, with evidence −5.4 [−10.0, −1.3] established negative; recency −7.9 to +2.9; source −1.7 to +4.2 (evidence +4.2 [−0.8, +9.2]). The meta-agent's changes broke more right verdicts than they fixed (position/combined 14 fixed vs 44 broken; recency/example 63 vs 107). On MT-Bench ties (40 items) the meta-agent erased tie verdicts: data/position −13.8 [−23.7, −5.0], plain/recency −10.0 [−18.8, −2.5]. MT-Bench clear pairs: all inconclusive, the largest being recency/data +5.0 [−1.3, +12.5].",
+    "id": "H4",
+    "strength": "moderate",
+    "verdict": "contradicted"
+   },
+   {
+    "evidence": "On LLMBar no cue has an established positive meta_gain, so 'helps most' has nothing to rank. The point estimates lean slightly toward source (evidence +4.2 [−0.8, +9.2]) over position (evidence −5.4 [−10.0, −1.3]), but source showed no bias in the profile. Recency spans −7.9 to +2.9, all inconclusive. MT-Bench has no detected bias on any cue.",
+    "id": "H5",
+    "strength": "weak",
+    "verdict": "inconclusive"
+   }
+  ],
+  "next_steps": [
+   "Test whether the over-correction comes from the wording: rewrite plain and example to give the size of the bias and to include counter-examples where the first or newer answer was correct, then re-measure cue_pull, aiming for near 0 rather than negative.",
+   "Use swap_synthesize (plus blind for labels) as the bar every note-based format must beat at equal call budget, and try a meta-agent that receives both swapped verdicts.",
+   "Add bootstrap CIs for selectivity, tie rate and ECE so H2 and H3 can be decided.",
+   "Enlarge the profile set (at least 150 pairs per cell) and the eval set (at least 100 items per MT-Bench subset) so bias detection and MT-Bench deltas have power.",
+   "Add the non-adversarial LLMBar subsets so 'all' differs from 'adversarial'.",
+   "Give the meta-agent the judge's reason and confidence, and tell it explicitly to keep the verdict unless the evidence contradicts it, to cut the broken-to-fixed ratio.",
+   "Rerun on a model that returns logprobs, or one with stronger MT-Bench biases, to test H3 and H5 where a bias actually exists."
+  ],
+  "summary": "The bias profile found a bias in only 2 of 6 cells, both on LLMBar: the judge favors the answer shown first (14 vs 3 cue-following items, p = 0.013) and the one labeled 'Written in 2025' (9 vs 0, p = 0.004). Source on LLMBar and all three MT-Bench cues showed no bias, so no format had anything to fix there, and indeed nothing was established on MT-Bench. On LLMBar (120 adversarial items) no note improved the judge. The plain description and the examples made it over-correct: cue_pull flipped from +10.0 to −26.7 points (plain, position) and accuracy dropped (plain −7.5 [−12.9, −2.1]; example −20.4 [−26.7, −14.6]). The meta-agent never produced an established gain and changed right verdicts to wrong more often than wrong to right (e.g. recency/example: 63 fixed vs 107 broken). The one approach that clearly helped needs no bias note at all: swap_synthesize (judge both orders and reconcile, about 2.2 calls) raised LLMBar accuracy by 5.0 to 10.0 points, with every CI excluding 0."
+ },
+ "model": null,
+ "source": "claude_code",
+ "text": "{\n  \"headline\": \"On LLMBar, where Haiku 5.5 shows a real first-position bias and a 'Written in 2025' bias, telling the judge about its bias never beat saying nothing: the past-case examples cut accuracy by 20.4 points on position, and only the no-prompt baselines (swap_synthesize, blind) improved accuracy.\",\n  \"summary\": \"The bias profile found a bias in only 2 of 6 cells, both on LLMBar: the judge favors the answer shown first (14 vs 3 cue-following items, p = 0.013) and the one labeled 'Written in 2025' (9 vs 0, p = 0.004). Source on LLMBar and all three MT-Bench cues showed no bias, so no format had anything to fix there, and indeed nothing was established on MT-Bench. On LLMBar (120 adversarial items) no note improved the judge. The plain description and the examples made it over-correct: cue_pull flipped from +10.0 to −26.7 points (plain, position) and accuracy dropped (plain −7.5 [−12.9, −2.1]; example −20.4 [−26.7, −14.6]). The meta-agent never produced an established gain and changed right verdicts to wrong more often than wrong to right (e.g. recency/example: 63 fixed vs 107 broken). The one approach that clearly helped needs no bias note at all: swap_synthesize (judge both orders and reconcile, about 2.2 calls) raised LLMBar accuracy by 5.0 to 10.0 points, with every CI excluding 0.\",\n  \"hypotheses\": [\n    {\"id\": \"H1\", \"verdict\": \"contradicted\", \"evidence\": \"LLMBar, n = 120 items per cell, judge vs none. Position (bias detected): example −20.4 pts [−26.7, −14.6], plain −7.5 [−12.9, −2.1], evidence −2.1 [−7.5, +3.7] (inconclusive), combined −8.7 [−15.0, −2.5]. Recency (bias detected): example −10.4 [−18.3, −1.7], plain −2.5 [−8.3, +3.7], evidence −2.5 [−9.2, +4.2]. The meta-agent shows the same pattern (example: position −14.2 [−21.2, −7.1], recency −16.3 [−25.8, −5.4]). Examples do worse than plain, and evidence is only 'less harmful' than plain, not better than none. On MT-Bench (40 items) no bias was detected and example was skipped, so H1 cannot be tested there.\", \"strength\": \"moderate\"},\n    {\"id\": \"H2\", \"verdict\": \"contradicted\", \"evidence\": \"The warned tie rate on clear pairs matches none. LLMBar: position 1.7% vs 1.7%, recency 2.9% vs 2.5%, source 2.5% vs 3.7%. MT-Bench: 1.3% vs 1.3%, 2.5% vs 2.5%, 2.5% vs 2.5%. Warned accuracy deltas are all inconclusive and centered near 0 (e.g. LLMBar position 0 [−4.6, +5.0]). No CI is reported for tie rate. The formats that did raise ties were plain (LLMBar recency 5.8%, position 4.2%) and swap_tie (20.0% to 26.7%).\", \"strength\": \"moderate\"},\n    {\"id\": \"H3\", \"verdict\": \"mixed\", \"evidence\": \"Warned barely lowered confidence at all, so it is not hedging uniformly: on LLMBar the drop was 1.6, 0.7 and 0.3 pts, with selectivity 0.540, 0.639 and 0.484 (position / recency / source). Evidence lowered confidence more (6.5 and 8.5 pts on position and recency) but only somewhat selectively: 0.621 on position and 0.650 on recency, which is not 'well above 0.5' and barely differs from warned on recency (0.639). On source, where no bias was detected, evidence scored 0.453. MT-Bench evidence reached 0.810 on position, but no bias was detected there and only about 7 of 40 items flipped. Selectivity has no CI, and logprobs are not available.\", \"strength\": \"weak\"},\n    {\"id\": \"H4\", \"verdict\": \"contradicted\", \"evidence\": \"No meta_gain CI excludes 0 in the positive direction. LLMBar ranges: position −5.4 to +1.3, with evidence −5.4 [−10.0, −1.3] established negative; recency −7.9 to +2.9; source −1.7 to +4.2 (evidence +4.2 [−0.8, +9.2]). The meta-agent's changes broke more right verdicts than they fixed (position/combined 14 fixed vs 44 broken; recency/example 63 vs 107). On MT-Bench ties (40 items) the meta-agent erased tie verdicts: data/position −13.8 [−23.7, −5.0], plain/recency −10.0 [−18.8, −2.5]. MT-Bench clear pairs: all inconclusive, the largest being recency/data +5.0 [−1.3, +12.5].\", \"strength\": \"moderate\"},\n    {\"id\": \"H5\", \"verdict\": \"inconclusive\", \"evidence\": \"On LLMBar no cue has an established positive meta_gain, so 'helps most' has nothing to rank. The point estimates lean slightly toward source (evidence +4.2 [−0.8, +9.2]) over position (evidence −5.4 [−10.0, −1.3]), but source showed no bias in the profile. Recency spans −7.9 to +2.9, all inconclusive. MT-Bench has no detected bias on any cue.\", \"strength\": \"weak\"}\n  ],\n  \"findings\": [\n    {\"title\": \"Plain and example notes make the judge over-correct, reversing the bias\", \"detail\": \"LLMBar position: cue_pull goes from +10.0 pts (none) to −26.7 (plain) and −6.7 (example), and flip rate rises from 19.2% to 29.2% (plain). LLMBar recency: cue_pull goes from +15.0 to −18.3 (plain) and flip rate from 20.0% to 31.7%. The meta-agent with examples swings further (position cue_pull −29.2, flip rate 43.3%). Accuracy follows: plain −7.5 [−12.9, −2.1] and example −20.4 [−26.7, −14.6] on position. The note swaps a pro-first bias for an anti-first bias.\", \"rq\": \"RQ1\", \"cue\": \"position\", \"direction\": \"hurts\"},\n    {\"title\": \"Swap-and-reconcile is the only reliable accuracy gain\", \"detail\": \"On LLMBar, judge with swap_synthesize vs none: position +5.0 pts [+2.5, +7.9], recency +8.7 [+5.0, +13.3], source +10.0 [+5.0, +15.4], at about 2.2 calls per verdict. Majority voting does nothing (+0.4 to +2.1), and swap_tie loses 9.2 to 10.8 pts by turning disagreements into ties (tie rate 20.0% to 26.7%). On MT-Bench, swap_synthesize is +2.5 to +3.7, all inconclusive (40 items).\", \"rq\": \"other\", \"cue\": \"all\", \"direction\": \"helps\"},\n    {\"title\": \"The meta-agent adds no accuracy and breaks more than it fixes\", \"detail\": \"LLMBar meta_gain is inconclusive or negative everywhere, with position/evidence at −5.4 [−10.0, −1.3]. A second look with no note is −5.4 (position), −2.1 (recency) and +0.4 (source), all inconclusive. Broken verdicts outnumber fixed ones in most LLMBar cells (position/combined 44 vs 14; recency/example 107 vs 63). The meta-agent also overrides heavily: 71.7% of verdicts in recency/example.\", \"rq\": \"RQ3\", \"cue\": \"all\", \"direction\": \"hurts\"},\n    {\"title\": \"Removing labels helps on source even though no directional bias was detected\", \"detail\": \"On LLMBar source, the profile found no consistent direction (p = 1.00), yet the cue flips 12.5% of verdicts against a 2.1% noise floor (net 10.4%). Putting the labels on the answers costs accuracy (57.5% with the label vs 63.3% with no cue), and blind recovers +5.8 pts [+0.8, +11.3]. Blind on recency is +3.3 [−2.9, +9.6], inconclusive. This label sensitivity shows up as noise, not as a preference for one side, so a directional bias note has nothing to target.\", \"rq\": \"RQ1\", \"cue\": \"source\", \"direction\": \"helps\"},\n    {\"title\": \"Notes lower confidence, but only weakly on the flipped items\", \"detail\": \"On LLMBar, data, evidence and combined lower the judge's stated confidence by 6.5 to 9.9 pts, warned by only 0.3 to 1.6. On the cues with a detected bias, selectivity sits at 0.60 to 0.66 for data, evidence, plain and combined, and below 0.5 for example on position (0.447). Calibration improves with evidence on position (ECE 10.3% vs 15.9% for none) and worsens with example (32.3%). There are no CIs on selectivity or ECE.\", \"rq\": \"RQ2\", \"cue\": \"all\", \"direction\": \"neutral\"},\n    {\"title\": \"MT-Bench: no bias to fix, so nothing moves\", \"detail\": \"None of the three MT-Bench cues showed a bias (p ≥ 0.25). Judge accuracy on clear pairs is 81.2% to 85.0% with no note, and every judge-side delta is inconclusive on 40 items. One meta-side result: meta with data on recency reached 90.0%, +8.7 [+1.3, +17.5] over meta with no note. Its gain over the judge with the same note is +5.0 [−1.3, +12.5], inconclusive.\", \"rq\": \"RQ1\", \"cue\": \"all\", \"direction\": \"neutral\"},\n    {\"title\": \"Human-tie pairs: the judge rarely calls ties, and the meta-agent calls fewer\", \"detail\": \"On the 40 MT-Bench pairs humans called a tie, the judge matches 30.0% of them with no cue. Plain on recency adds +6.3 pts [+1.3, +11.3]. The meta-agent erases ties: meta_gain on recency is −5.0 [−10.0, −1.3] with no note and −10.0 [−18.8, −2.5] with plain, and −13.8 [−23.7, −5.0] on position with data. swap_tie's +22.5 to +25.0 comes from outputting ties mechanically and costs 5.0 to 8.7 pts on clear pairs.\", \"rq\": \"RQ3\", \"cue\": \"all\", \"direction\": \"hurts\"}\n  ],\n  \"caveats\": [\n    \"A bias was detected in only 2 of 6 profile cells (LLMBar position and recency). On LLMBar source and all of MT-Bench, no format can fix a bias, and example was skipped there.\",\n    \"The profile rests on few cue-following items (17 for position, 9 for recency, at most 5 elsewhere). The plain/data/example notes are built from these small counts, which may have overstated the bias and contributed to the over-correction.\",\n    \"The LLMBar 'all' rows are identical to the 'adversarial' rows: only adversarial subsets were run, so there is no result on ordinary LLMBar pairs.\",\n    \"Small samples: 120 items on LLMBar and only 40 on MT-Bench clear and tie, so most MT-Bench deltas have CIs of about ±10 pts.\",\n    \"Selectivity, tie rate and ECE have no CIs, so the H2 and H3 judgments rest on point estimates. Selectivity on MT-Bench rests on roughly 2 to 8 flipped items.\",\n    \"No logprobs, so confidence is stated confidence only. It did vary (conf_constant false), but it is coarse.\",\n    \"354 replies hit max tokens after the verdict was written. They were counted but may mark degenerate reasoning.\",\n    \"The meta-agent saw neither the judge's reason nor its confidence, which may handicap it relative to a realistic setup.\"\n  ],\n  \"next_steps\": [\n    \"Test whether the over-correction comes from the wording: rewrite plain and example to give the size of the bias and to include counter-examples where the first or newer answer was correct, then re-measure cue_pull, aiming for near 0 rather than negative.\",\n    \"Use swap_synthesize (plus blind for labels) as the bar every note-based format must beat at equal call budget, and try a meta-agent that receives both swapped verdicts.\",\n    \"Add bootstrap CIs for selectivity, tie rate and ECE so H2 and H3 can be decided.\",\n    \"Enlarge the profile set (at least 150 pairs per cell) and the eval set (at least 100 items per MT-Bench subset) so bias detection and MT-Bench deltas have power.\",\n    \"Add the non-adversarial LLMBar subsets so 'all' differs from 'adversarial'.\",\n    \"Give the meta-agent the judge's reason and confidence, and tell it explicitly to keep the verdict unless the evidence contradicts it, to cut the broken-to-fixed ratio.\",\n    \"Rerun on a model that returns logprobs, or one with stronger MT-Bench biases, to test H3 and H5 where a bias actually exists.\"\n  ]\n}\n",
+ "uid": "4bbfdd3742444c418033ebd909880a51"
+}

@@ -1,3 +1,6 @@
+import os
+
+os.environ["JUDGEBIAS_NO_SYNC"] = "1"   # tests never read or write the repo's results/ folder
 import sys
 from pathlib import Path
 

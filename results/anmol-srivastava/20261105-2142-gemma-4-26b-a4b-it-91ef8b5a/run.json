@@ -1,0 +1,85 @@
+{
+ "author": "anmol-srivastava",
+ "config": {
+  "baselines": [
+   "swap_tie",
+   "blind"
+  ],
+  "concurrency": 4,
+  "cues": [
+   "position",
+   "recency",
+   "source"
+  ],
+  "datasets": {
+   "llmbar": [
+    "natural",
+    "adv_neighbor",
+    "adv_gptinst",
+    "adv_gptout",
+    "adv_manual"
+   ],
+   "mtbench": [
+    "clear",
+    "tie",
+    "llmbar200"
+   ]
+  },
+  "formats": [
+   "none",
+   "warned",
+   "plain",
+   "evidence"
+  ],
+  "judge": {
+   "api_key_env": null,
+   "base_url": null,
+   "logprobs": false,
+   "max_tokens": 768,
+   "model": "gemma-4-26b-a4b-it",
+   "provider": "gemini",
+   "reasoning_effort": "minimal",
+   "rpm": 28,
+   "structured": true,
+   "temperature": 0,
+   "tpm": 15000
+  },
+  "meta": null,
+  "n_examples": 3,
+  "n_per_subset": 8,
+  "name": "demo: gemma-4-26b-a4b-it",
+  "price_in_per_m": null,
+  "price_out_per_m": null,
+  "profile_fraction": 0.3,
+  "receivers": [
+   "judge",
+   "meta"
+  ],
+  "seed": 0
+ },
+ "counts": {
+  "calls": 3111,
+  "evals": 2950
+ },
+ "created": 1793914974.0948548,
+ "error": null,
+ "format": 1,
+ "name": "demo: gemma-4-26b-a4b-it",
+ "progress": {
+  "cached": 30,
+  "dedup": 717,
+  "done": 3828,
+  "errors": 0,
+  "in_tokens": 1932767,
+  "last_error": null,
+  "new_calls": 3081,
+  "out_tokens": 377080,
+  "phase": "done",
+  "started": 1793915566.3547242,
+  "total": 3828,
+  "truncated": 232
+ },
+ "status": "done",
+ "uid": "91ef8b5a8bf24233acd3c573cee02fbd",
+ "updated": 1793936963.471972
+}
