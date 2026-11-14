@@ -18,7 +18,12 @@ def load_dataset(name: str) -> list[dict]:
 
 def available() -> dict[str, dict[str, int]]:
     out: dict[str, dict[str, int]] = {}
-    for name in ("llmbar", "mtbench"):
+    names = ["llmbar", "mtbench"]
+    if PROCESSED.exists():
+        for p in sorted(PROCESSED.glob("*.jsonl")):
+            if p.stem not in names:
+                names.append(p.stem)
+    for name in names:
         try:
             items = load_dataset(name)
         except FileNotFoundError:
