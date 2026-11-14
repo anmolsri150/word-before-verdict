@@ -1,0 +1,90 @@
+{
+ "author": "rohan-jain",
+ "config": {
+  "baselines": [
+   "swap_tie",
+   "majority",
+   "swap_synthesize"
+  ],
+  "concurrency": 4,
+  "cues": [
+   "position",
+   "recency"
+  ],
+  "cv_fold": 0,
+  "datasets": {
+   "llmbar": [
+    "adv_neighbor",
+    "adv_gptinst"
+   ],
+   "mtbench": [
+    "clear"
+   ]
+  },
+  "formats": [
+   "none",
+   "warned",
+   "plain",
+   "data",
+   "example",
+   "evidence"
+  ],
+  "judge": {
+   "api_key_env": null,
+   "base_url": "http://localhost:11434/v1",
+   "extra_body": null,
+   "logprobs": false,
+   "max_tokens": 256,
+   "model": "llama3.1:8b",
+   "provider": "openai_compat",
+   "reasoning_effort": null,
+   "rpm": null,
+   "structured": true,
+   "temperature": 0.0,
+   "tpm": null
+  },
+  "meta": null,
+  "meta_sees_confidence": false,
+  "meta_sees_reason": true,
+  "n_examples": 3,
+  "n_folds": 5,
+  "n_per_subset": 10,
+  "name": "exp: 80-20 5-fold CV fold 0 on LLMBar and MT-Bench (Llama 3.1 8B via Ollama)",
+  "price_in_per_m": null,
+  "price_out_per_m": null,
+  "profile_alpha": 0.05,
+  "profile_fraction": 0.3,
+  "profile_mode": "cv",
+  "profile_n": 60,
+  "profile_subsets": null,
+  "receivers": [
+   "judge",
+   "meta"
+  ],
+  "seed": 42
+ },
+ "counts": {
+  "calls": 523,
+  "evals": 334
+ },
+ "created": 1794640593.241653,
+ "error": null,
+ "format": 1,
+ "name": "exp: 80-20 5-fold CV fold 0 on LLMBar and MT-Bench (Llama 3.1 8B via Ollama)",
+ "progress": {
+  "cached": 337,
+  "dedup": 66,
+  "done": 565,
+  "errors": 0,
+  "in_tokens": 103031,
+  "last_error": null,
+  "new_calls": 162,
+  "out_tokens": 10482,
+  "phase": "done",
+  "started": 1794640593.484542,
+  "total": 565
+ },
+ "status": "done",
+ "uid": "0265888136804d0385da951b63ef8136",
+ "updated": 1794640816.229528
+}
