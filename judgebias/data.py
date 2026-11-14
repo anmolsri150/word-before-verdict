@@ -12,7 +12,8 @@ PROCESSED = ROOT / "data" / "processed"
 def load_dataset(name: str) -> list[dict]:
     path = PROCESSED / f"{name}.jsonl"
     if not path.exists():
-        raise FileNotFoundError(f"{path} missing. Run: python scripts/prepare_data.py")
+        script = "prepare_data.py" if name in ("llmbar", "mtbench") else "download_extra_benchmarks.py --all"
+        raise FileNotFoundError(f"{path} missing. Run: python scripts/{script}")
     return [json.loads(line) for line in path.read_text().splitlines() if line.strip()]
 
 

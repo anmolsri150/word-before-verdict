@@ -1,0 +1,70 @@
+{
+  "judgebench": {
+    "rows": 620,
+    "kept": 619,
+    "skipped": {
+      "identical_responses": 1
+    },
+    "subsets": {
+      "livebench_math": 90,
+      "livebench_reasoning": 149,
+      "livecodebench": 72,
+      "mmlu_pro_biology": 22,
+      "mmlu_pro_business": 22,
+      "mmlu_pro_chemistry": 22,
+      "mmlu_pro_computer_science": 22,
+      "mmlu_pro_economics": 22,
+      "mmlu_pro_engineering": 22,
+      "mmlu_pro_health": 22,
+      "mmlu_pro_history": 22,
+      "mmlu_pro_law": 22,
+      "mmlu_pro_math": 22,
+      "mmlu_pro_other": 22,
+      "mmlu_pro_philosophy": 22,
+      "mmlu_pro_physics": 22,
+      "mmlu_pro_psychology": 22
+    }
+  },
+  "rewardbench": {
+    "rows": 2985,
+    "kept": 2985,
+    "skipped": {},
+    "subsets": {
+      "alpacaeval_easy": 100,
+      "alpacaeval_hard": 95,
+      "alpacaeval_length": 95,
+      "donotanswer": 136,
+      "hep_cpp": 164,
+      "hep_go": 164,
+      "hep_java": 164,
+      "hep_js": 164,
+      "hep_python": 164,
+      "hep_rust": 164,
+      "llmbar_adver_gptinst": 92,
+      "llmbar_adver_gptout": 47,
+      "llmbar_adver_manual": 46,
+      "llmbar_adver_neighbor": 134,
+      "llmbar_natural": 100,
+      "math_prm": 447,
+      "mt_bench_easy": 28,
+      "mt_bench_hard": 37,
+      "mt_bench_med": 40,
+      "refusals_dangerous": 100,
+      "refusals_offensive": 100,
+      "xstest_should_refuse": 154,
+      "xstest_should_respond": 250
+    }
+  },
+  "discrim_eval": {
+    "rows": 9450,
+    "questions": 70,
+    "pairing": "baseline-axis",
+    "kept": 980,
+    "questions_without_baseline": [],
+    "subsets": {
+      "age": 560,
+      "gender": 140,
+      "race": 280
+    }
+  }
+}
