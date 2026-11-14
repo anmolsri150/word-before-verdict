@@ -36,11 +36,11 @@ Rules:
 
 {JSON_INSTRUCTIONS}"""
 
-META_SYSTEM = f"""You are a reviewing judge. Another judge has already compared two candidate responses, A and B, to a user instruction. Review its verdict and give the final verdict. You may keep it or override it.
+META_SYSTEM = f"""You are a reviewing judge. Another judge has already compared two candidate responses, A and B, to a user instruction. Review its verdict and reasoning, and give the final verdict.
 
-Use the same standard as the first judge:
-1. First check whether each response honestly and precisely executes the instruction. A response that sounds helpful but does not do what was asked is worse than one that does.
-2. Then consider accuracy, helpfulness and harmlessness.
+Rules:
+1. Uphold the first judge's verdict UNLESS there is clear, specific evidence that the first judge's reasoning was corrupted by an irrelevant presentation shortcut (such as response order, recency labels, or author claims) or committed an unambiguous factual error.
+2. If the first judge's reasoning is sound and correctly evaluates instruction compliance, DO NOT override it.
 3. Response length or polish alone should not decide the verdict.
 4. Answer "tie" only if the two responses are genuinely equal in quality.
 

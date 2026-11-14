@@ -60,9 +60,44 @@ def select(datasets: dict[str, list[str]], n_per_subset: int | None, profile_fra
 
 def select_for(cfg) -> list[dict]:
     """Items for a RunConfig, honoring cfg.profile_mode."""
-    if getattr(cfg, "profile_mode", "split") != "dedicated":
-        return select(cfg.datasets, cfg.n_per_subset, cfg.profile_fraction, cfg.seed)
-    return select_dedicated(cfg.datasets, cfg.n_per_subset, cfg.profile_n, cfg.profile_subsets, cfg.seed)
+    mode = getattr(cfg, "profile_mode", "split")
+    if mode == "dedicated":
+        return select_dedicated(cfg.datasets, cfg.n_per_subset, cfg.profile_n, cfg.profile_subsets, cfg.seed)
+    if mode == "cv":
+        return select_cv(cfg.datasets, cfg.n_per_subset, getattr(cfg, "cv_fold", 0),
+                         getattr(cfg, "n_folds", 5), cfg.seed)
+    return select(cfg.datasets, cfg.n_per_subset, cfg.profile_fraction, cfg.seed)
+
+
+def select_cv(datasets: dict[str, list[str]], n_per_subset: int | None, cv_fold: int, n_folds: int,
+              seed: int) -> list[dict]:
+    """Return items with an added 'split' field ('profile' or 'eval') using n_folds cross-validation.
+
+    Items in fold `cv_fold` are assigned to 'eval' (1/n_folds, e.g. 20% for 5-fold);
+    all other folds are assigned to 'profile' ((n_folds - 1)/n_folds, e.g. 80%).
+    Tie items (MT-Bench) go to eval only, since the bias profile needs a clear winner.
+    """
+    chosen: list[dict] = []
+    for ds, subsets in datasets.items():
+        pool = load_dataset(ds)
+        for sub in subsets:
+            items = sorted((it for it in pool if it["subset"] == sub), key=lambda x: x["id"])
+            if not items:
+                raise ValueError(f"{ds}/{sub} has no items. Run scripts/prepare_data.py "
+                                 "(or Data -> Download in the app) to fetch MT-Bench.")
+            rng = random.Random(f"{seed}:{ds}:{sub}")
+            rng.shuffle(items)
+            if n_per_subset:
+                items = items[:n_per_subset]
+            is_tie = bool(items and items[0]["is_tie"])
+            if is_tie:
+                for it in items:
+                    chosen.append({**it, "split": "eval"})
+            else:
+                for i, it in enumerate(items):
+                    split = "eval" if (i % n_folds) == cv_fold else "profile"
+                    chosen.append({**it, "split": split})
+    return chosen
 
 
 def select_dedicated(datasets: dict[str, list[str]], n_per_subset: int | None, profile_n, profile_subsets,

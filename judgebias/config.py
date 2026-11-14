@@ -29,6 +29,8 @@ class RunConfig:
     profile_n: int | dict | None = 60      # profile_mode "dedicated": pairs per dataset (int or {dataset: n})
     profile_subsets: dict | None = None    # "dedicated": subsets to draw the profile from (default: eval subsets)
     profile_alpha: float = 0.05            # sign-test level for calling a bias direction "detected"
+    cv_fold: int = 0                       # profile_mode "cv": fold index evaluated (0 to n_folds - 1)
+    n_folds: int = 5                       # profile_mode "cv": total folds (default 5 for 80% profile, 20% eval)
     meta_sees_reason: bool = False         # proposal: meta-agent sees the verdict, not the judge's reasoning
     meta_sees_confidence: bool = False     # ... and not the judge's confidence (it anchors the meta-agent's own)
     seed: int = 0
@@ -60,10 +62,15 @@ class RunConfig:
             self.formats = ["none", *self.formats]   # the plain judge is always needed
         if not 0 < self.profile_fraction < 1:
             raise ValueError("profile_fraction must be between 0 and 1")
-        if self.profile_mode not in ("split", "dedicated"):
-            raise ValueError("profile_mode must be 'split' or 'dedicated'")
+        if self.profile_mode not in ("split", "dedicated", "cv"):
+            raise ValueError("profile_mode must be 'split', 'dedicated', or 'cv'")
         if self.profile_mode == "dedicated" and not self.profile_n:
             raise ValueError("profile_mode 'dedicated' needs profile_n (pairs per dataset)")
+        if self.profile_mode == "cv":
+            if self.n_folds < 2:
+                raise ValueError("n_folds must be at least 2")
+            if not (0 <= self.cv_fold < self.n_folds):
+                raise ValueError(f"cv_fold must be between 0 and {self.n_folds - 1}")
         if not 0 < self.profile_alpha < 1:
             raise ValueError("profile_alpha must be between 0 and 1")
         if not self.datasets:
