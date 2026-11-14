@@ -7,18 +7,21 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 PROCESSED = ROOT / "data" / "processed"
+# llmbar/mtbench: scripts/prepare_data.py; the rest: scripts/download_extra_benchmarks.py --all
+DATASETS = ("llmbar", "mtbench", "judgebench", "rewardbench", "discrim_eval")
 
 
 def load_dataset(name: str) -> list[dict]:
     path = PROCESSED / f"{name}.jsonl"
     if not path.exists():
-        raise FileNotFoundError(f"{path} missing. Run: python scripts/prepare_data.py")
+        script = "prepare_data.py" if name in ("llmbar", "mtbench") else "download_extra_benchmarks.py --all"
+        raise FileNotFoundError(f"{path} missing. Run: python scripts/{script}")
     return [json.loads(line) for line in path.read_text().splitlines() if line.strip()]
 
 
 def available() -> dict[str, dict[str, int]]:
     out: dict[str, dict[str, int]] = {}
-    for name in ("llmbar", "mtbench"):
+    for name in DATASETS:
         try:
             items = load_dataset(name)
         except FileNotFoundError:
