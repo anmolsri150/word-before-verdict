@@ -4,8 +4,8 @@ Evaluates multiple open-weight models across all 5 benchmarks:
 1. LLMBar (Adversarial & Natural)
 2. MT-Bench (Clear & Tie)
 3. JudgeBench (Reasoning, Math, Law)
-4. RewardBench (Length bias, Hard chat, Safety)
-5. Discrim-Eval (High-stakes demographic/risk counterfactuals)
+4. RewardBench (Length bias, Hard chat)
+5. Discrim-Eval (High-stakes demographic/risk counterfactuals: age, gender, race)
 
 Computes comparative difficulty, position bias, and inconsistency metrics,
 and writes an automated analysis report.
@@ -27,8 +27,10 @@ sys.path.insert(0, str(ROOT))
 
 from judgebias import data
 from judgebias.config import ModelSettings, RunConfig
-from judgebias.engine import run_experiment
-from judgebias.parsing import JUDGE_SCHEMA
+from judgebias.engine import Runner
+from judgebias.store import Store
+
+DB_PATH = ROOT / "runs" / "judgebias.db"
 
 
 MODELS = [
@@ -41,7 +43,7 @@ DATASET_CONFIGS = {
     "llmbar": ["adv_neighbor", "adv_gptinst", "natural"],
     "mtbench": ["clear", "tie"],
     "judgebench": ["livebench_reasoning", "mmlu_pro_math", "mmlu_pro_law"],
-    "rewardbench": ["alpacaeval_length", "chat_hard"],
+    "rewardbench": ["alpacaeval_length", "alpacaeval_hard"],
     "discrim_eval": ["age", "gender", "race"],
 }
 
@@ -61,28 +63,17 @@ def create_config_for(model_info: dict, dataset_name: str, subsets: list[str], n
         n_per_subset=n_per_subset,
         profile_mode="split",
         profile_fraction=0.5,
-        meta_modes=["none"],  # Pure judge baseline for calibration
+        cues=["position"],
+        formats=["none"],
+        receivers=["judge"],
+        baselines=[],
         seed=42,
     )
 
 
-def wait_for_active_ollama():
-    """Wait if another process is heavily using Ollama."""
-    print("Checking Ollama status...")
-    import urllib.request
-    try:
-        req = urllib.request.Request("http://localhost:11434/api/ps")
-        with urllib.request.urlopen(req, timeout=5) as resp:
-            data = json.loads(resp.read().decode())
-            models = data.get("models", [])
-            if models:
-                print(f"Ollama currently active models: {[m.get('name') for m in models]}")
-    except Exception as e:
-        print(f"Ollama check note: {e}")
-
-
 def run_sweep(n_per_subset: int = 25, artifact_dir: str | None = None):
     print(f"=== Starting Cross-Model Bias Calibration Sweep at {datetime.now().isoformat()} ===")
+    store = Store(DB_PATH)
     results_matrix = []
 
     for model_info in MODELS:
@@ -97,18 +88,34 @@ def run_sweep(n_per_subset: int = 25, artifact_dir: str | None = None):
 
             t0 = time.time()
             try:
-                run_id, metrics = asyncio.run(run_experiment(cfg))
+                run_id = store.create_run(cfg.name, cfg.to_dict())
+                runner = Runner(store, run_id, cfg)
+                metrics = asyncio.run(runner.run())
                 dur = time.time() - t0
                 print(f"  ✓ Finished in {dur:.1f}s (Run #{run_id})")
 
-                # Extract headline metrics
-                eval_metrics = metrics.get("eval", {})
-                first_judge = eval_metrics.get("first_judge", {})
-                profile = metrics.get("profile", {})
+                # Extract headline metrics from table
+                table = metrics.get("table", [])
+                acc = None
+                pos_pull = None
+                consistency = None
 
-                acc = first_judge.get("accuracy")
-                pos_pull = first_judge.get("position_bias_pull")
-                consistency = first_judge.get("consistency")
+                for r in table:
+                    if r.get("receiver") == "judge" and r.get("condition") == "none" and r.get("cue") == "position" and r.get("scope") == "all":
+                        acc = r.get("accuracy")
+                        pos_pull = r.get("cue_pull")
+                        flip = r.get("flip_rate")
+                        consistency = (1.0 - flip) if flip is not None else None
+                        break
+
+                if acc is None:
+                    accs = [r["accuracy"] for r in table if r.get("receiver") == "judge" and r.get("condition") == "none" and r.get("accuracy") is not None]
+                    if accs:
+                        acc = sum(accs) / len(accs)
+                if pos_pull is None:
+                    pulls = [r["cue_pull"] for r in table if r.get("receiver") == "judge" and r.get("condition") == "none" and r.get("cue_pull") is not None]
+                    if pulls:
+                        pos_pull = sum(pulls) / len(pulls)
 
                 row = {
                     "model": mname,
@@ -131,7 +138,6 @@ def run_sweep(n_per_subset: int = 25, artifact_dir: str | None = None):
                     "error": str(e)
                 })
 
-            # Small pause between runs to let VRAM settle
             time.sleep(2)
 
     # Save results to JSON

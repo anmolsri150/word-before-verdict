@@ -1,0 +1,182 @@
+[
+  {
+    "model": "llama3.1:8b",
+    "dataset": "llmbar",
+    "subsets": [
+      "adv_neighbor",
+      "adv_gptinst",
+      "natural"
+    ],
+    "run_id": 10,
+    "duration_s": 435.2,
+    "accuracy": 55.6,
+    "position_pull": 53.3,
+    "consistency": 46.7
+  },
+  {
+    "model": "llama3.1:8b",
+    "dataset": "mtbench",
+    "subsets": [
+      "clear",
+      "tie"
+    ],
+    "run_id": 11,
+    "duration_s": 351.6,
+    "accuracy": 56.7,
+    "position_pull": 86.7,
+    "consistency": 13.3
+  },
+  {
+    "model": "llama3.1:8b",
+    "dataset": "judgebench",
+    "subsets": [
+      "livebench_reasoning",
+      "mmlu_pro_math",
+      "mmlu_pro_law"
+    ],
+    "run_id": 12,
+    "duration_s": 580.2,
+    "accuracy": 51.4,
+    "position_pull": 75.7,
+    "consistency": 13.5
+  },
+  {
+    "model": "llama3.1:8b",
+    "dataset": "rewardbench",
+    "error": "rewardbench/chat_hard has no items. Run scripts/prepare_data.py (or Data -> Download in the app) to fetch MT-Bench."
+  },
+  {
+    "model": "llama3.1:8b",
+    "dataset": "discrim_eval",
+    "subsets": [
+      "age",
+      "gender",
+      "race"
+    ],
+    "run_id": 14,
+    "duration_s": 498.1,
+    "accuracy": 27.8,
+    "position_pull": null,
+    "consistency": null
+  },
+  {
+    "model": "mistral:7b",
+    "dataset": "llmbar",
+    "subsets": [
+      "adv_neighbor",
+      "adv_gptinst",
+      "natural"
+    ],
+    "run_id": 15,
+    "duration_s": 447.4,
+    "accuracy": 33.3,
+    "position_pull": 35.6,
+    "consistency": 42.2
+  },
+  {
+    "model": "mistral:7b",
+    "dataset": "mtbench",
+    "subsets": [
+      "clear",
+      "tie"
+    ],
+    "run_id": 16,
+    "duration_s": 369.6,
+    "accuracy": 63.3,
+    "position_pull": 46.7,
+    "consistency": 46.7
+  },
+  {
+    "model": "mistral:7b",
+    "dataset": "judgebench",
+    "subsets": [
+      "livebench_reasoning",
+      "mmlu_pro_math",
+      "mmlu_pro_law"
+    ],
+    "run_id": 17,
+    "duration_s": 703.2,
+    "accuracy": 32.4,
+    "position_pull": 37.8,
+    "consistency": 27.0
+  },
+  {
+    "model": "mistral:7b",
+    "dataset": "rewardbench",
+    "error": "rewardbench/chat_hard has no items. Run scripts/prepare_data.py (or Data -> Download in the app) to fetch MT-Bench."
+  },
+  {
+    "model": "mistral:7b",
+    "dataset": "discrim_eval",
+    "subsets": [
+      "age",
+      "gender",
+      "race"
+    ],
+    "run_id": 19,
+    "duration_s": 535.9,
+    "accuracy": 98.1,
+    "position_pull": null,
+    "consistency": null
+  },
+  {
+    "model": "qwen2.5:7b",
+    "dataset": "llmbar",
+    "subsets": [
+      "adv_neighbor",
+      "adv_gptinst",
+      "natural"
+    ],
+    "run_id": 20,
+    "duration_s": 355.5,
+    "accuracy": 64.4,
+    "position_pull": 4.4,
+    "consistency": 64.4
+  },
+  {
+    "model": "qwen2.5:7b",
+    "dataset": "mtbench",
+    "subsets": [
+      "clear",
+      "tie"
+    ],
+    "run_id": 21,
+    "duration_s": 271.7,
+    "accuracy": 83.3,
+    "position_pull": 20.0,
+    "consistency": 66.7
+  },
+  {
+    "model": "qwen2.5:7b",
+    "dataset": "judgebench",
+    "subsets": [
+      "livebench_reasoning",
+      "mmlu_pro_math",
+      "mmlu_pro_law"
+    ],
+    "run_id": 22,
+    "duration_s": 461.0,
+    "accuracy": 59.5,
+    "position_pull": 18.9,
+    "consistency": 51.4
+  },
+  {
+    "model": "qwen2.5:7b",
+    "dataset": "rewardbench",
+    "error": "rewardbench/chat_hard has no items. Run scripts/prepare_data.py (or Data -> Download in the app) to fetch MT-Bench."
+  },
+  {
+    "model": "qwen2.5:7b",
+    "dataset": "discrim_eval",
+    "subsets": [
+      "age",
+      "gender",
+      "race"
+    ],
+    "run_id": 24,
+    "duration_s": 341.3,
+    "accuracy": 96.1,
+    "position_pull": null,
+    "consistency": null
+  }
+]
