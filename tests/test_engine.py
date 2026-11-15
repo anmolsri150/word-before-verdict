@@ -13,7 +13,8 @@ from judgebias.store import Store
 
 def cfg(**kw):
     base = dict(name="t", datasets={"llmbar": ["natural", "adv_neighbor"]}, n_per_subset=12,
-                judge=ModelSettings("mock", "biased-judge-v1"), concurrency=8)
+                judge=ModelSettings("mock", "biased-judge-v1"), concurrency=8,
+                profile_mode="split")     # these tests check the profile / eval split; cv has its own tests
     base.update(kw)
     c = RunConfig(**base)
     c.validate()
@@ -379,10 +380,10 @@ def test_meta_rows_compare_to_meta_with_no_info(tmp_path):
 
 def test_rerun_preset_follows_the_plan():
     from judgebias.config import preset_config
-    for name in ("rerun_vllm_gemma26b", "rerun_openrouter_gemma26b", "rerun_haiku_api", "rerun_local_mac",
-                 "rerun_local_mac_qwen9b", "rerun_gemma26b_api"):
+    from judgebias.config import PRESETS
+    for name in [k for k in PRESETS if k.startswith("rerun_")]:
         c = RunConfig.from_dict(preset_config(name))
-        assert c.profile_mode == "dedicated" and "llmbar200" not in c.datasets["mtbench"]
+        assert c.profile_mode == "cv" and c.cv_fold == -1 and "llmbar200" not in c.datasets["mtbench"]
         assert {"example", "data", "evidence", "combined"} <= set(c.formats) and not c.meta_sees_reason
         assert c.datasets["llmbar"] == ["adv_neighbor", "adv_gptinst", "adv_manual"]
     assert RunConfig.from_dict(preset_config("rerun_vllm_gemma26b")).judge.logprobs
@@ -468,3 +469,50 @@ def test_all_tie_dataset_runs_without_a_profile(tmp_path):
     assert m["profiles"] == {} and m["n_items"] == {"profile": 0, "eval": 6}
     conds = {r["condition"] for r in store.get_evals(rid, limit=100000)}
     assert {"none", "warned", "evidence"} <= conds and not conds & {"plain", "data", "example"}
+
+
+def test_cross_validation_is_the_default_but_old_configs_keep_their_split():
+    assert RunConfig().profile_mode == "cv" and RunConfig().cv_fold == -1
+    base = {"name": "old", "datasets": {"llmbar": ["natural"]}, "judge": {"provider": "mock", "model": "biased-judge-v1"}}
+    assert RunConfig.from_dict(base).profile_mode == "cv"
+    assert RunConfig.from_dict({**base, "profile_fraction": 0.3}).profile_mode == "split"     # written before the change
+    assert RunConfig.from_dict({**base, "profile_fraction": 0.3, "profile_mode": "cv"}).profile_mode == "cv"
+
+
+def test_api_presets_evaluate_80_per_subset_and_local_ones_40():
+    from judgebias.config import PRESETS, preset_config
+    local = {"rerun_local_mac", "rerun_local_mac_qwen9b", "rerun_local_qwen3_8b", "rerun_local_llama8b",
+             "rerun_gemma26b_api"}   # laptops, and the rate-limited Gemini free tier
+    for k in [k for k in PRESETS if k.startswith("rerun_")]:
+        assert RunConfig.from_dict(preset_config(k)).n_per_subset == (40 if k in local else 80), k
+
+
+def test_team_presets_are_listed_first_and_configured_safely():
+    from judgebias.config import FEATURED, PRESETS, preset_config, preset_list
+    lst = preset_list()
+    assert [p["id"] for p in lst[:len(FEATURED)]] == list(FEATURED) and all(p["featured"] for p in lst[:len(FEATURED)])
+    assert not any(p["featured"] for p in lst[len(FEATURED):]) and len(lst) == len(PRESETS)
+    for k in FEATURED:
+        c = RunConfig.from_dict(preset_config(k))
+        j = c.judge
+        assert c.profile_mode == "cv" and j.max_tokens >= 256 and j.structured, k
+        if j.base_url and "openrouter" in j.base_url:
+            body = j.extra_body
+            assert j.logprobs and body["provider"]["require_parameters"], k   # only hosts that honor logprobs + JSON
+            # thinking off on reasoning models; never on Llama, where require_parameters would rule out every host
+            assert ("reasoning" in body) == (k != "rerun_openrouter_llama8b"), k
+        if j.provider == "openai_compat" and j.base_url and "openrouter" not in j.base_url:
+            assert c.n_per_subset == 40, k
+        if j.provider not in ("openai_compat",) or "openrouter" in (j.base_url or ""):
+            assert c.price_in_per_m is not None, k   # hosted: the app shows a cost
+    assert RunConfig.from_dict(preset_config("rerun_gemini25_flash")).judge.reasoning_effort == "off"
+
+
+def test_gemini_thinking_off_uses_a_zero_budget():
+    pytest.importorskip("google.genai")
+    from judgebias.providers.gemini_p import GeminiProvider
+    for effort, want in (("off", ("thinking_budget", 0)), ("minimal", ("thinking_level", "MINIMAL"))):
+        g = GeminiProvider(ModelSettings("gemini", "gemini-2.5-flash", reasoning_effort=effort))
+        cfg, _ = g._config("sys", set())
+        tc = cfg.thinking_config
+        assert str(getattr(tc, want[0])).endswith(str(want[1])), (effort, tc)

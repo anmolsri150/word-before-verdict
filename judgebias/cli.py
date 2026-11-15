@@ -114,9 +114,9 @@ def main(argv=None) -> int:
             print(mid)
         return 0
     if a.cmd == "presets":
-        from .config import PRESETS
-        for k, v in PRESETS.items():
-            print(f"{k:24} {v['label']}")
+        from .config import preset_list
+        for p in preset_list():
+            print(f"{p['id']:32} {p['label']}{'' if p['featured'] else '  (more)'}")
         return 0
     if a.cmd == "estimate":
         from .engine import estimate

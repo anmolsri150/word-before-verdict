@@ -14,7 +14,7 @@
     ]
   },
   "n_per_subset": null,
-  "profile_fraction": 0.3,
+  "profile_mode": "cv",
   "seed": 0,
   "judge": {
     "provider": "anthropic",

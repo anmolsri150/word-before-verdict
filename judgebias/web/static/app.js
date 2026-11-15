@@ -214,9 +214,15 @@ async function newView(cloneId, presetCfg = null, presetEst = null, preset = nul
   const cond = Object.fromEntries(CONDITIONS);
   $("#view").innerHTML = `
     <h1>${cloneId ? `Clone of run #${cloneId}` : "New run"}</h1>
-    <p class="lede">Every item is judged with each cue on the better answer and on the worse one, so the right answer never depends on the cue. A separate profile set measures the judge's bias; the formats are tested on the rest.</p>
+    <p class="lede">Every item is judged with each cue on the better answer and on the worse one, so the right answer never depends on the cue. The judge's bias is measured on different items from the ones each note is tested on: by default, the other folds of a 5-fold split.</p>
     <div class="card"><h2>Start from a preset</h2><p class="sub">A preset fills the form below. Change anything before you start.</p>
-      <div class="presets">${(META.presets || []).map((p) => `<button class="preset ${preset?.id === p.id ? "on" : ""}" onclick="applyPreset('${p.id}')"><b>${esc(p.label)}</b><span>${esc(p.help.split(". ")[0])}.</span></button>`).join("")}</div>
+      ${(() => {
+        const btn = (p) => `<button class="preset ${preset?.id === p.id ? "on" : ""}" onclick="applyPreset('${p.id}')"><b>${esc(p.label)}</b><span>${esc(p.help.split(". ")[0])}.</span></button>`;
+        const all = META.presets || [], main = all.filter((p) => p.featured), rest = all.filter((p) => !p.featured);
+        const open = preset && !preset.featured ? "open" : "";
+        return `<div class="presets">${main.map(btn).join("")}</div>`
+          + (rest.length ? `<details class="more-presets" ${open}><summary>More presets: demos, local machines and other hosts (${rest.length})</summary><div class="presets">${rest.map(btn).join("")}</div></details>` : "");
+      })()}
       ${preset ? `<div class="note info" style="margin-top:12px">${esc(preset.help)}${presetEst?.error ? ` <span class="neg">${esc(presetEst.error)}</span>` : ""}</div>` : ""}</div>
     <div class="builder"><div id="form">
       <div class="card"><label class="f" style="margin-top:0">Run name</label><input type="text" id="name" value="${esc(cfg.name)}"></div>
@@ -229,7 +235,7 @@ async function newView(cloneId, presetCfg = null, presetEst = null, preset = nul
       <div class="card"><h2>Data</h2><div class="grid g2">${dsHtml || `<div class="note err">No processed data. Go to <a href="#/data">Data</a>.</div>`}</div>
         <div class="grid g3" style="margin-top:8px">
           <div><label class="f">Items per subset (blank = all)</label><input type="number" id="n_per_subset" value="${cfg.n_per_subset ?? ""}"></div>
-          <div><label class="f">Profile set</label><select id="profile_mode">${[["dedicated", "dedicated set"], ["cv", "cross-validation (k folds)"], ["split", "split each subset"]].map(([v, t]) => `<option value="${v}" ${(cfg.profile_mode || "split") === v ? "selected" : ""}>${t}</option>`).join("")}</select></div>
+          <div><label class="f">Profile set</label><select id="profile_mode">${[["cv", "cross-validation (default)"], ["dedicated", "dedicated set"], ["split", "split each subset"]].map(([v, t]) => `<option value="${v}" ${(cfg.profile_mode || "cv") === v ? "selected" : ""}>${t}</option>`).join("")}</select></div>
           <div><label class="f">Dedicated: pairs per dataset (100, or llmbar=150, mtbench=150)</label><input type="text" id="profile_n" value="${esc(cfg.profile_n && typeof cfg.profile_n === "object" ? Object.entries(cfg.profile_n).map(([k, v]) => `${k}=${v}`).join(", ") : (cfg.profile_n ?? 100))}"></div>
           <div><label class="f">Split: share of each subset</label><input type="number" step="0.05" id="profile_fraction" value="${cfg.profile_fraction}"></div>
           <div><label class="f">Cross-validation: folds</label><input type="number" min="2" id="n_folds" value="${cfg.n_folds ?? 5}"></div>
