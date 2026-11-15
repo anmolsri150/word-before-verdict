@@ -1,0 +1,96 @@
+{
+ "author": "nandish-chokshi",
+ "config": {
+  "baselines": [
+   "swap_tie",
+   "majority",
+   "swap_synthesize",
+   "blind"
+  ],
+  "concurrency": 4,
+  "cues": [
+   "position",
+   "recency",
+   "source"
+  ],
+  "cv_fold": -1,
+  "datasets": {
+   "llmbar": [
+    "adv_neighbor",
+    "adv_gptinst",
+    "adv_manual"
+   ],
+   "mtbench": [
+    "clear",
+    "tie"
+   ]
+  },
+  "formats": [
+   "none",
+   "warned",
+   "plain",
+   "data",
+   "example",
+   "evidence",
+   "combined"
+  ],
+  "judge": {
+   "api_key_env": null,
+   "base_url": "http://localhost:11434/v1",
+   "extra_body": null,
+   "logprobs": true,
+   "max_tokens": 256,
+   "model": "qwen3:8b",
+   "provider": "openai_compat",
+   "reasoning_effort": "none",
+   "rpm": null,
+   "structured": true,
+   "temperature": 0.0,
+   "tpm": null
+  },
+  "meta": null,
+  "meta_policy": "neutral",
+  "meta_sees_confidence": false,
+  "meta_sees_reason": false,
+  "n_examples": 3,
+  "n_folds": 5,
+  "n_per_subset": 40,
+  "name": "rerun: qwen3:8b (Ollama, logprobs, pooled CV)",
+  "price_in_per_m": null,
+  "price_out_per_m": null,
+  "profile_alpha": 0.05,
+  "profile_fraction": 0.3,
+  "profile_mode": "cv",
+  "profile_n": 100,
+  "profile_subsets": null,
+  "receivers": [
+   "judge",
+   "meta"
+  ],
+  "seed": 0
+ },
+ "counts": {
+  "calls": 17953,
+  "evals": 20152
+ },
+ "created": 1794720201.044727,
+ "error": null,
+ "format": 1,
+ "name": "rerun: qwen3:8b (Ollama, logprobs, pooled CV)",
+ "progress": {
+  "cached": 0,
+  "dedup": 2285,
+  "done": 20238,
+  "errors": 0,
+  "in_tokens": 12638440,
+  "last_error": null,
+  "new_calls": 17953,
+  "out_tokens": 1152305,
+  "phase": "done",
+  "started": 1794720201.246946,
+  "total": 20238
+ },
+ "status": "done",
+ "uid": "3cd9269190e14076a265aa4bbf301d9e",
+ "updated": 1794766821.5430589
+}
