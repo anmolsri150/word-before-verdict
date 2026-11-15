@@ -1,0 +1,82 @@
+{
+ "author": "sharma-pradyumn",
+ "config": {
+  "baselines": [
+   "swap_tie",
+   "blind"
+  ],
+  "concurrency": 4,
+  "cues": [
+   "position",
+   "recency"
+  ],
+  "datasets": {
+   "llmbar": [
+    "adv_neighbor",
+    "adv_gptinst"
+   ]
+  },
+  "formats": [
+   "none",
+   "warned",
+   "plain",
+   "evidence"
+  ],
+  "judge": {
+   "api_key_env": null,
+   "base_url": null,
+   "extra_body": null,
+   "logprobs": false,
+   "max_tokens": 256,
+   "model": "gemma-4-31b-it",
+   "provider": "gemini",
+   "reasoning_effort": "minimal",
+   "rpm": 28,
+   "structured": true,
+   "temperature": 0,
+   "tpm": 15000
+  },
+  "meta": null,
+  "meta_sees_confidence": false,
+  "meta_sees_reason": false,
+  "n_examples": 3,
+  "n_per_subset": 8,
+  "name": "prad-demo: gemma-4-31b-it",
+  "price_in_per_m": null,
+  "price_out_per_m": null,
+  "profile_alpha": 0.05,
+  "profile_fraction": 0.3,
+  "profile_mode": "split",
+  "profile_n": 60,
+  "profile_subsets": null,
+  "receivers": [
+   "judge",
+   "meta"
+  ],
+  "seed": 0
+ },
+ "counts": {
+  "calls": 488,
+  "evals": 468
+ },
+ "created": 1794695307.4754298,
+ "error": null,
+ "format": 1,
+ "name": "prad-demo: gemma-4-31b-it",
+ "progress": {
+  "cached": 0,
+  "dedup": 88,
+  "done": 576,
+  "errors": 0,
+  "in_tokens": 287442,
+  "last_error": null,
+  "new_calls": 488,
+  "out_tokens": 25445,
+  "phase": "done",
+  "started": 1794695307.6700978,
+  "total": 576
+ },
+ "status": "done",
+ "uid": "90ba55434e014e90aaa64325ee389f6a",
+ "updated": 1794700329.136302
+}
