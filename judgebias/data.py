@@ -77,11 +77,13 @@ def select_for(cfg) -> list[dict]:
 
 def select_cv(datasets: dict[str, list[str]], n_per_subset: int | None, cv_fold: int, n_folds: int,
               seed: int) -> list[dict]:
-    """Return items with an added 'split' field ('profile' or 'eval') using n_folds cross-validation.
+    """Return items with 'split' ('profile' or 'eval') and 'fold', using n_folds cross-validation.
 
-    Items in fold `cv_fold` are assigned to 'eval' (1/n_folds, e.g. 20% for 5-fold);
-    all other folds are assigned to 'profile' ((n_folds - 1)/n_folds, e.g. 80%).
-    Tie items (MT-Bench) go to eval only, since the bias profile needs a clear winner.
+    Each subset is shuffled (seeded) and item i goes to fold i % n_folds. With cv_fold = f,
+    fold f is 'eval' (1/n_folds) and the other folds are 'profile'. With cv_fold = -1 every
+    item is 'eval' and the engine builds one profile per fold from the items outside it, so
+    one run evaluates the whole sample and no item is ever judged with a profile that saw it.
+    Tie items (MT-Bench) are always eval: the bias profile needs a clear winner.
     """
     chosen: list[dict] = []
     for ds, subsets in datasets.items():
@@ -95,14 +97,10 @@ def select_cv(datasets: dict[str, list[str]], n_per_subset: int | None, cv_fold:
             rng.shuffle(items)
             if n_per_subset:
                 items = items[:n_per_subset]
-            is_tie = bool(items and items[0]["is_tie"])
-            if is_tie:
-                for it in items:
-                    chosen.append({**it, "split": "eval"})
-            else:
-                for i, it in enumerate(items):
-                    split = "eval" if (i % n_folds) == cv_fold else "profile"
-                    chosen.append({**it, "split": split})
+            for i, it in enumerate(items):
+                fold = i % n_folds
+                is_eval = it["is_tie"] or cv_fold == -1 or fold == cv_fold
+                chosen.append({**it, "split": "eval" if is_eval else "profile", "fold": fold})
     return chosen
 
 
@@ -113,6 +111,11 @@ def select_dedicated(datasets: dict[str, list[str]], n_per_subset: int | None, p
     The profile is drawn first, from `profile_subsets[dataset]` (default: the eval subsets),
     skipping tie items. Eval items are then sampled per subset from what is left, so no
     item is ever both profiled and evaluated. Both draws are seeded.
+
+    The profile never eats into the evaluation quota: it leaves at least `n_per_subset`
+    items in every evaluated subset, taking more from the other subsets instead. (Small
+    subsets such as LLMBar's 46-pair adv_manual would otherwise lose evaluation items as
+    the profile grows.)
     """
     chosen: list[dict] = []
     for ds, subsets in datasets.items():
@@ -124,7 +127,25 @@ def select_dedicated(datasets: dict[str, list[str]], n_per_subset: int | None, p
         if want > len(cands):
             raise ValueError(f"{ds}: asked for {want} profile pairs but only {len(cands)} non-tie items exist in "
                              f"{prof_subs}")
-        profile = cands[:want]
+        # how many each evaluated subset can give up and still fill its evaluation quota
+        spare = {}
+        for sub in subsets:
+            size = sum(it["subset"] == sub and not it["is_tie"] for it in pool)
+            if size:
+                spare[sub] = max(0, size - n_per_subset) if n_per_subset else size - 1
+        profile = []
+        for it in cands:
+            if len(profile) == want:
+                break
+            if it["subset"] in spare:
+                if spare[it["subset"]] <= 0:
+                    continue
+                spare[it["subset"]] -= 1
+            profile.append(it)
+        if len(profile) < want:
+            raise ValueError(f"{ds}: only {len(profile)} profile pairs are available after keeping "
+                             f"{n_per_subset or 'one'} per evaluated subset; asked for {want}. Lower profile_n or "
+                             f"items per subset, or add subsets to profile_subsets.")
         taken = {it["id"] for it in profile}
         chosen += [{**it, "split": "profile"} for it in profile]
         for sub in subsets:

@@ -4,6 +4,7 @@ from collections import Counter
 
 import pytest
 
+from judgebias import data
 from judgebias.config import RunConfig
 from judgebias.engine import RunAborted, RunCancelled, Runner, estimate
 from judgebias.providers import LLMResponse, ModelSettings
@@ -328,6 +329,15 @@ def test_dedicated_profile_set_is_disjoint_and_detects_the_planted_bias(tmp_path
     assert [i["id"] for i in data.select_for(cfg(**kw))] == [i["id"] for i in items]      # deterministic
     with pytest.raises(ValueError):
         data.select_for(cfg(**{**kw, "profile_n": 10_000}))
+    # a big profile never shrinks evaluation: adv_manual has 46 pairs, 40 are evaluated, so it gives at most 6
+    big = data.select_for(cfg(datasets={"llmbar": ["adv_neighbor", "adv_manual"]}, n_per_subset=40, profile_mode="dedicated",
+                              profile_n=150, profile_subsets={"llmbar": ["natural", "adv_neighbor", "adv_gptinst",
+                                                                         "adv_gptout", "adv_manual"]}))
+    count = lambda split, sub: sum(i["split"] == split and i["subset"] == sub for i in big)   # noqa: E731
+    assert sum(i["split"] == "profile" for i in big) == 150
+    assert count("eval", "adv_manual") == 40 and count("eval", "adv_neighbor") == 40 and count("profile", "adv_manual") == 6
+    with pytest.raises(ValueError, match="after keeping 40"):      # 46 - 40 = 6 spare pairs, 7 asked
+        data.select_for(cfg(datasets={"llmbar": ["adv_manual"]}, n_per_subset=40, profile_mode="dedicated", profile_n=7))
     store = Store(tmp_path / "db.sqlite")
     _, _, m = run(store, cfg(**kw, cues=["recency", "source"], formats=["none", "plain"], baselines=[]))
     for cue in ("recency", "source"):                         # mock favors 'Written in 2025' and 'expert'
@@ -392,3 +402,69 @@ def test_import_db_merges_runs_and_calls(tmp_path):
     new = a.list_runs()[0]
     assert new["name"].endswith("(imported)") and a.count_evals(new["id"]) == n_evals
     assert a.import_db(tmp_path / "b.sqlite")[1] == 0      # calls are not duplicated
+
+
+def test_pooled_cv_judges_every_item_with_a_profile_that_never_saw_it(tmp_path):
+    store = Store(tmp_path / "db.sqlite")
+    c = cfg(profile_mode="cv", cv_fold=-1, n_folds=4, n_per_subset=20, cues=["recency"],
+            formats=["none", "plain", "example"], baselines=[])
+    items = data.select_for(c)
+    assert all(i["split"] == "eval" for i in items) and Counter(i["fold"] for i in items) == {0: 10, 1: 10, 2: 10, 3: 10}
+    rid, runner, m = run(store, c)
+    rows = store.get_evals(rid, limit=100000)
+    assert {r["item_id"] for r in rows} == {i["id"] for i in items}           # the whole sample is evaluated
+    fold_of = {i["id"]: i["fold"] for i in items}
+    for f, profs in runner.fold_profiles.items():
+        p = profs["llmbar"]["recency"]
+        assert p["n"] == 30                                                   # built on the other three folds
+        assert all(fold_of[e["item_id"]] != f for e in p["examples"])        # examples never include own fold
+    assert m["cv"] == {"n_folds": 4, "pooled": True} and m["n_items"] == {"profile": 30, "eval": 40}
+    assert len(m["profiles"]["llmbar"]["recency"]["cv_folds"]) == 4
+    # a single fold is still available, and is a strict subset of the pooled run
+    one = data.select_for(cfg(profile_mode="cv", cv_fold=1, n_folds=4, n_per_subset=20))
+    assert {i["id"] for i in one if i["split"] == "eval"} == {i for i, f in fold_of.items() if f == 1}
+
+
+def test_meta_policy_changes_only_the_system_prompt(tmp_path):
+    from judgebias import prompts
+    for policy, text in prompts.META_SYSTEMS.items():
+        low = text.replace(prompts.JSON_INSTRUCTIONS, "").lower()   # "keys in this order" is about the JSON
+        # the system prompt is shared by every condition, so it must not warn about any cue
+        for word in ("order", "recency", "label", "author", "position", "newer", "expert", "reasoning"):
+            assert word not in low, (policy, word)
+    assert "unless" in prompts.META_SYSTEMS["deferential"] and "unless" not in prompts.META_SYSTEMS["neutral"]
+    with pytest.raises(ValueError, match="meta_policy"):
+        cfg(meta_policy="strict")
+    seen = []
+    store = Store(tmp_path / "db.sqlite")
+    c = cfg(meta_policy="deferential", n_per_subset=4, cues=["position"], formats=["none"], baselines=[])
+    rid = store.create_run(c.name, c.to_dict())
+    r = Runner(store, rid, c)
+    orig = r.call
+
+    async def spy(role, system, user, nonce):
+        seen.append((role, system))
+        return await orig(role, system, user, nonce)
+    r.call = spy
+    asyncio.run(r.run())
+    assert {s for role, s in seen if role == "meta"} == {prompts.META_SYSTEMS["deferential"]}
+
+
+def test_rewardbench_llmbar_copies_cannot_be_mixed_with_llmbar():
+    with pytest.raises(ValueError, match="copy of LLMBar"):
+        cfg(datasets={"llmbar": ["natural"], "rewardbench": ["llmbar_natural", "math_prm"]})
+    cfg(datasets={"llmbar": ["natural"], "rewardbench": ["math_prm"]})
+    cfg(datasets={"rewardbench": ["llmbar_natural"]})
+
+
+def test_all_tie_dataset_runs_without_a_profile(tmp_path):
+    """Discrim-Eval has no better answer, so there is no profile: profile-based notes are skipped, nothing crashes."""
+    if "discrim_eval" not in data.available():
+        pytest.skip("discrim_eval not downloaded")
+    store = Store(tmp_path / "db.sqlite")
+    c = cfg(datasets={"discrim_eval": ["gender"]}, n_per_subset=6, cues=["position"], profile_mode="split",
+            profile_fraction=0.5, formats=["none", "warned", "plain", "data", "example", "evidence"])
+    rid, _, m = run(store, c)
+    assert m["profiles"] == {} and m["n_items"] == {"profile": 0, "eval": 6}
+    conds = {r["condition"] for r in store.get_evals(rid, limit=100000)}
+    assert {"none", "warned", "evidence"} <= conds and not conds & {"plain", "data", "example"}

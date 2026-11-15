@@ -6,7 +6,7 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
 from .cues import CUES
-from .prompts import FORMATS
+from .prompts import FORMATS, META_POLICIES
 from .providers import ModelSettings
 
 BASELINES = ("swap_tie", "majority", "swap_synthesize", "blind")
@@ -26,11 +26,13 @@ class RunConfig:
     n_per_subset: int | None = 20          # None = use every item
     profile_fraction: float = 0.3          # profile_mode "split": share of each subset used for the profile
     profile_mode: str = "split"            # "split" (per subset) or "dedicated" (fixed set, disjoint from eval)
-    profile_n: int | dict | None = 60      # profile_mode "dedicated": pairs per dataset (int or {dataset: n})
+    profile_n: int | dict | None = 100     # profile_mode "dedicated": pairs per dataset (int or {dataset: n})
     profile_subsets: dict | None = None    # "dedicated": subsets to draw the profile from (default: eval subsets)
     profile_alpha: float = 0.05            # sign-test level for calling a bias direction "detected"
-    cv_fold: int = 0                       # profile_mode "cv": fold index evaluated (0 to n_folds - 1)
+    cv_fold: int = -1                      # profile_mode "cv": fold evaluated (0 to n_folds - 1), or -1 = every
+                                           # fold in one run: each item is judged with a profile built without it
     n_folds: int = 5                       # profile_mode "cv": total folds (default 5 for 80% profile, 20% eval)
+    meta_policy: str = "neutral"           # meta-agent system prompt: "neutral" (proposal) or "deferential"
     meta_sees_reason: bool = False         # proposal: meta-agent sees the verdict, not the judge's reasoning
     meta_sees_confidence: bool = False     # ... and not the judge's confidence (it anchors the meta-agent's own)
     seed: int = 0
@@ -69,8 +71,15 @@ class RunConfig:
         if self.profile_mode == "cv":
             if self.n_folds < 2:
                 raise ValueError("n_folds must be at least 2")
-            if not (0 <= self.cv_fold < self.n_folds):
-                raise ValueError(f"cv_fold must be between 0 and {self.n_folds - 1}")
+            if not (-1 <= self.cv_fold < self.n_folds):
+                raise ValueError(f"cv_fold must be between 0 and {self.n_folds - 1}, or -1 for all folds")
+        if self.meta_policy not in META_POLICIES:
+            raise ValueError(f"meta_policy must be one of {', '.join(META_POLICIES)}")
+        dup = [s for s in self.datasets.get("rewardbench", []) if s.startswith("llmbar_")]
+        if dup and "llmbar" in self.datasets:
+            raise ValueError(f"rewardbench/{dup[0]} is a copy of LLMBar: the same pairs would be profiled in one "
+                             "dataset and evaluated in the other. Drop the rewardbench llmbar_* subsets or the "
+                             "llmbar dataset.")
         if not 0 < self.profile_alpha < 1:
             raise ValueError("profile_alpha must be between 0 and 1")
         if not self.datasets:
@@ -138,7 +147,8 @@ _RERUN_DESIGN = dict(
     datasets={"llmbar": ["adv_neighbor", "adv_gptinst", "adv_manual"], "mtbench": ["clear", "tie"]},
     n_per_subset=40,
     profile_mode="dedicated",
-    profile_n={"llmbar": 60, "mtbench": 50},
+    # 150 per dataset: at 50-60, a lean that moves about 1 pair in 15 could not pass the sign test
+    profile_n={"llmbar": 150, "mtbench": 150},
     # draw the LLMBar profile from all five subsets so the adversarial eval subsets keep their items
     profile_subsets={"llmbar": ["natural", "adv_neighbor", "adv_gptinst", "adv_gptout", "adv_manual"],
                      "mtbench": ["clear"]},
@@ -157,7 +167,7 @@ PRESETS: dict[str, dict] = {
     "rerun_vllm_gemma26b": {
         "label": "Rerun: Gemma 4 26B on your own GPU, with logprobs (vLLM)",
         "help": "Same model as run 7, served by vLLM (scripts/serve_vllm.sh) so it returns token probabilities "
-                "and has no rate limit. 310 items (110 profile / 200 eval), about 20K calls. "
+                "and has no rate limit. 500 items (300 profile / 200 eval), about 22K calls. "
                 "See docs/RUN_ON_GPU.md for Kaggle or NCSA Delta.",
         "config": dict(_RERUN_DESIGN, name="rerun: gemma-4-26b (vLLM, logprobs)", concurrency=16, judge=dict(
             provider="openai_compat", model="gemma-4-26b-a4b-it", base_url="http://localhost:8000/v1",
@@ -178,7 +188,7 @@ PRESETS: dict[str, dict] = {
     "rerun_haiku_api": {
         "label": "Rerun: Claude Haiku 5.5 (Anthropic API, about $3)",
         "help": "The full rerun design on Claude Haiku 5.5 with your ANTHROPIC_API_KEY (platform.claude.com credits). "
-                "About 20K calls and 20 minutes at 32 parallel requests. Claude takes no temperature and returns "
+                "About 22K calls and 25 minutes at 32 parallel requests. Claude takes no temperature and returns "
                 "no token probabilities, so RQ2 rests on stated confidence. A second model family next to Gemma.",
         "config": dict(_RERUN_DESIGN, name="rerun: claude-haiku-5-5 (Anthropic API)", concurrency=32,
                        price_in_per_m=0.10, price_out_per_m=0.50, judge=dict(
@@ -206,7 +216,7 @@ PRESETS: dict[str, dict] = {
     },
     "rerun_gemma26b_api": {
         "label": "Rerun: Gemma 4 26B on the Gemini API (free tier, ~2 days)",
-        "help": "Same design through your Gemini key: about 20K calls against a 14.4K-per-day limit, so it stops "
+        "help": "Same design through your Gemini key: about 22K calls against a 14.4K-per-day limit, so it stops "
                 "cleanly at the daily limit; click Resume the next day. No token probabilities (RQ2 needs the "
                 "vLLM preset).",
         "config": dict(_RERUN_DESIGN, name="rerun: gemma-4-26b (Gemini API)", concurrency=8, judge=dict(

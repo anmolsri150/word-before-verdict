@@ -85,3 +85,14 @@ def test_mtbench_filter(tmp_path):
     tie = next(i for i in items if i["subset"] == "tie")
     assert tie["is_tie"] and "turn 2" in tie["instruction"] and "-t2" in tie["good"]
     json.dumps(items)
+
+
+def test_rewardbench_sections_are_scopes():
+    from judgebias.metrics import _scopes
+    assert _scopes("rewardbench", "alpacaeval_easy", False) == ["all", "chat", "alpacaeval_easy"]
+    assert _scopes("rewardbench", "mt_bench_hard", False) == ["all", "chat_hard", "mt_bench_hard"]
+    assert _scopes("rewardbench", "llmbar_adver_manual", False) == ["all", "chat_hard", "llmbar_adver_manual"]
+    assert _scopes("rewardbench", "xstest_should_refuse", False) == ["all", "safety", "xstest_should_refuse"]
+    assert _scopes("rewardbench", "hep_rust", False) == ["all", "reasoning", "hep_rust"]
+    assert _scopes("llmbar", "adv_manual", False) == ["all", "adversarial", "adv_manual"]
+    assert _scopes("judgebench", "livebench_math", False) == ["all", "livebench_math"]

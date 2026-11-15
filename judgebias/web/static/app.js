@@ -223,14 +223,17 @@ async function newView(cloneId, presetCfg = null, presetEst = null, preset = nul
       <div class="card"><h2>Judge</h2>${modelBlock("judge", cfg.judge)}
         <h2 style="margin-top:22px">Meta-agent</h2><label class="toggle"><input type="checkbox" id="meta-same" ${cfg.meta ? "" : "checked"}> Same model and settings as the judge (the proposal's design)</label>
         <div id="meta-wrap" style="${cfg.meta ? "" : "display:none"}">${modelBlock("meta", cfg.meta || cfg.judge)}</div>
+        <label class="f" title="The meta-agent's system prompt is the same in every condition, so it never names the cues. Deferential adds: keep the first judge's verdict unless you have a clear, specific reason to think it is wrong.">Meta-agent instructions</label><select id="meta_policy"><option value="neutral" ${cfg.meta_policy !== "deferential" ? "selected" : ""}>neutral: may keep or override (the proposal's design)</option><option value="deferential" ${cfg.meta_policy === "deferential" ? "selected" : ""}>deferential: keep unless clearly wrong</option></select>
         <label class="toggle" title="With verdict-first output the judge's reason can argue for the other answer, so showing it lets the meta-agent copy that reasoning."><input type="checkbox" id="meta_sees_reason" ${cfg.meta_sees_reason ? "checked" : ""}> Also show the meta-agent the judge's written reason (off in the proposal)</label>
         <label class="toggle" title="A visible 'Confidence: 100' anchors the meta-agent's own confidence, which is what RQ2 measures."><input type="checkbox" id="meta_sees_confidence" ${cfg.meta_sees_confidence ? "checked" : ""}> Also show the meta-agent the judge's confidence (off in the proposal)</label></div>
       <div class="card"><h2>Data</h2><div class="grid g2">${dsHtml || `<div class="note err">No processed data. Go to <a href="#/data">Data</a>.</div>`}</div>
         <div class="grid g3" style="margin-top:8px">
           <div><label class="f">Items per subset (blank = all)</label><input type="number" id="n_per_subset" value="${cfg.n_per_subset ?? ""}"></div>
-          <div><label class="f">Profile set</label><select id="profile_mode"><option value="dedicated" ${cfg.profile_mode === "dedicated" ? "selected" : ""}>dedicated set (recommended)</option><option value="split" ${cfg.profile_mode !== "dedicated" ? "selected" : ""}>split each subset</option></select></div>
-          <div><label class="f">Dedicated: pairs per dataset (60, or llmbar=60, mtbench=50)</label><input type="text" id="profile_n" value="${esc(cfg.profile_n && typeof cfg.profile_n === "object" ? Object.entries(cfg.profile_n).map(([k, v]) => `${k}=${v}`).join(", ") : (cfg.profile_n ?? 60))}"></div>
+          <div><label class="f">Profile set</label><select id="profile_mode">${[["dedicated", "dedicated set"], ["cv", "cross-validation (k folds)"], ["split", "split each subset"]].map(([v, t]) => `<option value="${v}" ${(cfg.profile_mode || "split") === v ? "selected" : ""}>${t}</option>`).join("")}</select></div>
+          <div><label class="f">Dedicated: pairs per dataset (100, or llmbar=150, mtbench=150)</label><input type="text" id="profile_n" value="${esc(cfg.profile_n && typeof cfg.profile_n === "object" ? Object.entries(cfg.profile_n).map(([k, v]) => `${k}=${v}`).join(", ") : (cfg.profile_n ?? 100))}"></div>
           <div><label class="f">Split: share of each subset</label><input type="number" step="0.05" id="profile_fraction" value="${cfg.profile_fraction}"></div>
+          <div><label class="f">Cross-validation: folds</label><input type="number" min="2" id="n_folds" value="${cfg.n_folds ?? 5}"></div>
+          <div><label class="f" title="-1 runs every fold in one run: each item is judged with a profile built from the other folds, and the results are pooled. 0 to k-1 evaluates only that fold.">Cross-validation: fold to evaluate (-1 = all, pooled)</label><input type="number" min="-1" id="cv_fold" value="${cfg.cv_fold ?? -1}"></div>
           <div><label class="f">Detection level (sign test α)</label><input type="number" step="0.01" id="profile_alpha" value="${cfg.profile_alpha ?? 0.05}"></div>
           <div><label class="f">Seed</label><input type="number" id="seed" value="${cfg.seed}"></div></div></div>
       <div class="card"><h2>Design</h2>
@@ -267,6 +270,7 @@ function readConfig() {
     profile_fraction: +$("#profile_fraction").value, profile_mode: $("#profile_mode").value,
     profile_n: parseProfileN($("#profile_n").value),
     profile_subsets: window.__profileSubsets || null, profile_alpha: +$("#profile_alpha").value,
+    n_folds: +$("#n_folds").value, cv_fold: +$("#cv_fold").value, meta_policy: $("#meta_policy").value,
     meta_sees_reason: $("#meta_sees_reason").checked, meta_sees_confidence: $("#meta_sees_confidence").checked, seed: +$("#seed").value, judge: readModel("judge"),
     meta: $("#meta-same").checked ? null : readModel("meta"), cues: checked("cues"), formats: checked("formats"),
     receivers: checked("receivers"), baselines: checked("baselines"), n_examples: +$("#n_examples").value,

@@ -124,7 +124,8 @@ def _fmt(v):
 
 
 def _keep_scope(row: dict) -> bool:
-    return row["scope"] in ("all", "adversarial") or row.get("tie_rate") is None
+    return (row["scope"] in ("all", "adversarial", "chat", "chat_hard", "safety", "reasoning")
+            or row.get("tie_rate") is None)
 
 
 def metrics_csv(table: list[dict]) -> str:
@@ -173,9 +174,13 @@ def build_brief(run: dict) -> str:
         f"logprobs requested: {j.get('logprobs')}. Meta-agent: "
         + (f"{c['meta'].get('provider')}/{c['meta'].get('model')}" if c.get("meta") else "same model as the judge")
         + f". Meta-agent sees the judge's reason: {bool(c.get('meta_sees_reason'))}; "
-          f"its confidence: {bool(c.get('meta_sees_confidence'))}.",
+          f"its confidence: {bool(c.get('meta_sees_confidence'))}; "
+          f"meta-agent prompt: {c.get('meta_policy', 'neutral')}.",
         "Datasets: " + "; ".join(f"{d} [{', '.join(s)}]" for d, s in c["datasets"].items())
-        + f". Items per subset: {c.get('n_per_subset') or 'all'}. Profile set: {c.get('profile_mode', 'split')}.",
+        + f". Items per subset: {c.get('n_per_subset') or 'all'}. Profile set: {c.get('profile_mode', 'split')}"
+        + (f" ({c.get('n_folds', 5)} folds, " + ("all folds pooled: every item is judged with a profile built "
+           "without it" if c.get("cv_fold") == -1 else f"fold {c.get('cv_fold', 0)} evaluated") + ")"
+           if c.get("profile_mode") == "cv" else "") + ".",
         f"Items: {json.dumps(m.get('n_items'))}. Model calls: {usage.get('new_calls')} new, "
         f"{usage.get('errors')} failed.",
         "",

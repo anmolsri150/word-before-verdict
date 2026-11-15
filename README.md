@@ -47,7 +47,7 @@ Any model can be throttled the same way: set "Rate limit: requests / tokens per 
 ### Rerun presets (the full design after run 7)
 
 - **Data:** LLMBar `adv_neighbor`, `adv_gptinst`, `adv_manual` and MT-Bench `clear` and `tie`, 40 items each (200 evaluation items).
-- **Profile:** a dedicated, disjoint set of 60 LLMBar and 50 MT-Bench pairs.
+- **Profile:** a dedicated, disjoint set of 150 LLMBar and 150 MT-Bench pairs.
 - **Design:** all 3 cues, all 7 formats, both receivers, 4 baselines. The meta-agent sees the verdict only.
 - **Size:** about 20K calls actually sent (the estimate's ceiling is about 21K; a prompt needed by several cues is sent once).
 
@@ -93,9 +93,10 @@ For label cues the A/B order stays fixed between the two assignments, so a flip 
    Profile items only get run 0 and the re-run: that is all the bias profile uses.
 
    These feed the profile, the evidence format, the noise floor and the swap baselines.
-2. **Bias profile.** Built separately per dataset and cue, from profile items only. Two ways to choose them:
+2. **Bias profile.** Built separately per dataset and cue, from profile items only. Three ways to choose them:
    - **dedicated set** (`profile_mode: "dedicated"`, recommended): a fixed `profile_n` pairs per dataset, drawn first and never evaluated. `profile_subsets` lets the profile come from other subsets, so evaluation subsets keep their items.
    - **split** (`profile_mode: "split"`): `profile_fraction` of each selected subset.
+   - **cross-validation** (`profile_mode: "cv"`, `n_folds`, `cv_fold`): each subset is cut into `n_folds` folds. `cv_fold: -1` (default) runs every fold in one run: each item is judged with a note written from a profile built on the other folds, so the whole sample is evaluated and no item is ever both profiled and evaluated. `cv_fold: 0..k-1` evaluates only that fold (1/k of the sample). Best when a dataset is too small to set a profile set aside.
 
    For each profile item, it checks whether the verdict *followed the cue*: the item picks the worse answer exactly when one cue value is on it. A two-sided sign test on those items decides whether there's a consistent direction (`profile_alpha`, default 0.05), and the pull must also exceed re-run noise. Only then do `plain` and `example` name a direction. Otherwise `plain` says no consistent preference was found, `example` is skipped, and the run adds a note. `data` is always neutral: it reports the error rate for both cue sides.
 3. **Interventions.** These run on the eval split only, for each format × receiver:
@@ -119,6 +120,10 @@ For label cues the A/B order stays fixed between the two assignments, so a flip 
    - plain and warned judges, which come from the formats above
 
    HUB-J and RBD are not implemented.
+
+The meta-agent's system prompt is the same in every condition and never names the cues; bias information reaches it only through the note. `meta_policy: "neutral"` (default, the proposal's design) lets it keep or override freely; `"deferential"` adds "keep the first judge's verdict unless you have a clear, specific reason to think it is wrong".
+
+Extra benchmarks (`scripts/download_extra_benchmarks.py`): JudgeBench and RewardBench have a correct answer per pair and work like LLMBar. RewardBench's `llmbar_*` subsets are copies of LLMBar, so a config that selects them together with the `llmbar` dataset is rejected. Discrim-Eval has no correct answer (every pair is a tie), so it gets no bias profile and only `none`, `warned` and `evidence` run on it; it measures demographic preference, which is outside RQ1 to RQ3.
 
 ## Metrics (Table 2)
 
