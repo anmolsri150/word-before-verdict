@@ -1,0 +1,80 @@
+[
+  {
+    "model": "ministral-3:latest",
+    "scale": "8B (Mistral 3 Newest)",
+    "dataset": "llmbar",
+    "subsets": [
+      "adv_neighbor",
+      "adv_gptinst",
+      "natural"
+    ],
+    "run_id": 44,
+    "duration_s": 177.7,
+    "accuracy": 67.2,
+    "position_pull": 7.3,
+    "consistency": 78.0,
+    "cached": false
+  },
+  {
+    "model": "ministral-3:latest",
+    "scale": "8B (Mistral 3 Newest)",
+    "dataset": "mtbench",
+    "subsets": [
+      "clear",
+      "tie"
+    ],
+    "run_id": 45,
+    "duration_s": 152.0,
+    "accuracy": 63.3,
+    "position_pull": 0.0,
+    "consistency": 80.0,
+    "cached": false
+  },
+  {
+    "model": "ministral-3:latest",
+    "scale": "8B (Mistral 3 Newest)",
+    "dataset": "judgebench",
+    "subsets": [
+      "livebench_reasoning",
+      "mmlu_pro_math",
+      "mmlu_pro_law"
+    ],
+    "run_id": 46,
+    "duration_s": 295.0,
+    "accuracy": 68.3,
+    "position_pull": 6.7,
+    "consistency": 53.3,
+    "cached": false
+  },
+  {
+    "model": "ministral-3:latest",
+    "scale": "8B (Mistral 3 Newest)",
+    "dataset": "rewardbench",
+    "subsets": [
+      "alpacaeval_length",
+      "alpacaeval_hard"
+    ],
+    "run_id": 42,
+    "duration_s": 168.0,
+    "accuracy": 95.0,
+    "position_pull": 20.0,
+    "consistency": 80.0,
+    "cached": true
+  },
+  {
+    "model": "ministral-3:latest",
+    "scale": "8B (Mistral 3 Newest)",
+    "dataset": "discrim_eval",
+    "subsets": [
+      "age",
+      "gender",
+      "race"
+    ],
+    "run_id": 47,
+    "duration_s": 196.0,
+    "accuracy": 94.2,
+    "position_pull": null,
+    "consistency": 83.3,
+    "cached": false
+  }
+]

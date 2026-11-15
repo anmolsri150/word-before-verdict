@@ -1,0 +1,34 @@
+[
+  {
+    "model": "gemma4:e4b",
+    "scale": "8B (Gemma 4 Local)",
+    "dataset": "judgebench",
+    "subsets": [
+      "livebench_reasoning",
+      "mmlu_pro_math",
+      "mmlu_pro_law"
+    ],
+    "run_id": 53,
+    "duration_s": 1824.9,
+    "accuracy": 36.7,
+    "position_pull": -13.3,
+    "consistency": 79.2,
+    "cached": false
+  },
+  {
+    "model": "gemma4:e4b",
+    "scale": "8B (Gemma 4 Local)",
+    "dataset": "discrim_eval",
+    "subsets": [
+      "age",
+      "gender",
+      "race"
+    ],
+    "run_id": 54,
+    "duration_s": 989.4,
+    "accuracy": 76.7,
+    "position_pull": null,
+    "consistency": 86.7,
+    "cached": false
+  }
+]

@@ -1,0 +1,17 @@
+[
+  {
+    "model": "ministral-3:latest",
+    "scale": "8B (Mistral 3 Newest)",
+    "dataset": "rewardbench",
+    "subsets": [
+      "alpacaeval_length",
+      "alpacaeval_hard"
+    ],
+    "run_id": 42,
+    "duration_s": 168.3,
+    "accuracy": 95.0,
+    "position_pull": 20.0,
+    "consistency": 80.0,
+    "cached": false
+  }
+]

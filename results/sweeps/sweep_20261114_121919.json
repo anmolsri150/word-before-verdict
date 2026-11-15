@@ -1,0 +1,17 @@
+[
+  {
+    "model": "gemma4:e4b",
+    "scale": "8B (Gemma 4 Local)",
+    "dataset": "rewardbench",
+    "subsets": [
+      "alpacaeval_length",
+      "alpacaeval_hard"
+    ],
+    "run_id": 43,
+    "duration_s": 675.2,
+    "accuracy": 72.5,
+    "position_pull": 10.0,
+    "consistency": 89.6,
+    "cached": false
+  }
+]

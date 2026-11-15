@@ -1,0 +1,17 @@
+[
+  {
+    "model": "llama3.1:8b",
+    "scale": "8B (Standard)",
+    "dataset": "rewardbench",
+    "subsets": [
+      "alpacaeval_length",
+      "alpacaeval_hard"
+    ],
+    "run_id": 27,
+    "duration_s": 245.1,
+    "accuracy": 75.0,
+    "position_pull": 50.0,
+    "consistency": 50.0,
+    "cached": false
+  }
+]
