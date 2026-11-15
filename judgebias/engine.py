@@ -29,7 +29,7 @@ from .config import RunConfig
 from .cues import ASSIGNMENTS, CUES, Presentation, base_order, favored_assignment, presentation
 from .metrics import compute_metrics
 from .parsing import parse_judgment, verdict_logprob_confidence
-from .prompts import JUDGE_SYSTEM, META_SYSTEM, info_for, judge_user, meta_user, synth_user
+from .prompts import JUDGE_SYSTEM, META_SYSTEM, info_for, judge_user, meta_system, meta_user, synth_user
 from .providers import make_provider
 from .store import Store, call_key
 
@@ -234,6 +234,14 @@ class Runner:
             metrics["usage"] = self._usage()
             metrics["n_items"] = {"profile": sum(i["split"] == "profile" for i in items),
                                   "eval": sum(i["split"] == "eval" for i in items)}
+            if self._pooled_cv():
+                n_clear = sum(not i["is_tie"] for i in items)
+                metrics["n_items"]["profile"] = n_clear - -(-n_clear // cfg.n_folds)   # per fold, at least
+                metrics["cv"] = {"n_folds": cfg.n_folds, "pooled": True}
+                self.notes.add(f"Cross-validation, all {cfg.n_folds} folds in one run: every item is evaluated, and "
+                               "the note it gets is written from a profile built on the other folds. The Bias "
+                               "profile tab shows the profile over all items.")
+                metrics["notes"] = sorted(self.notes)
             if self.snapshot:
                 done, todo = len(self.done_keys), len(self.pending_keys)
                 metrics["partial"] = todo > 0
@@ -325,8 +333,42 @@ class Runner:
         return out
 
     # ---------------------------------------------------------- phase 2 ---
+    def _pooled_cv(self) -> bool:
+        return self.cfg.profile_mode == "cv" and self.cfg.cv_fold == -1
+
     def _profiles(self, items: list[dict], probes: dict) -> dict:
-        """Bias profile per (dataset, cue), from profile items only (proposal Step 1).
+        """Bias profiles as {dataset: {cue: profile}}.
+
+        Normally built from the profile items. With pooled cross-validation (profile_mode
+        "cv", cv_fold -1) there are no profile-only items: one profile per fold is built from
+        the items OUTSIDE that fold and kept in self.fold_profiles, which is what the notes
+        for that fold's items are written from. The returned profile then covers every item
+        and is for reporting only."""
+        self.fold_profiles = {}
+        if not self._pooled_cv():
+            return self._build_profiles([it for it in items if it["split"] == "profile"], probes)
+        for f in range(self.cfg.n_folds):
+            self.fold_profiles[f] = self._build_profiles([it for it in items if it["fold"] != f], probes)
+        report = self._build_profiles(items, probes)
+        for ds, cues in report.items():
+            for cue, prof in cues.items():
+                per = [self.fold_profiles[f].get(ds, {}).get(cue) for f in range(self.cfg.n_folds)]
+                det = [bool(p and p["detectable"]) for p in per]
+                prof["cv_folds"] = [{"fold": f, "n": p["n"], "toward_v0": p["toward_v0"], "toward_v1": p["toward_v1"],
+                                     "p_value": p["p_value"], "detectable": p["detectable"],
+                                     "favored": p["favored"]} for f, p in enumerate(per) if p]
+                if 0 < sum(det) < len(det):
+                    self.notes.add(f"{ds}/{cue}: the bias was detected in {sum(det)} of {len(det)} folds, so "
+                                   "plain and example notes were only sent for items in those folds.")
+        return report
+
+    def _profiles_for(self, it: dict, profiles: dict) -> dict:
+        """The {cue: profile} dict the notes for this item are written from."""
+        src = self.fold_profiles[it["fold"]] if self.fold_profiles else profiles
+        return src.get(it["dataset"], {})
+
+    def _build_profiles(self, its_in: list[dict], probes: dict) -> dict:
+        """Bias profile per (dataset, cue) from the given items (proposal Step 1).
 
         For each item we look at the two cue assignments. An item "follows the cue" toward
         value 0 (first / newer / expert) if it picks the worse answer exactly when value 0 is
@@ -337,8 +379,8 @@ class Runner:
         """
         profiles: dict = defaultdict(dict)
         by_ds = defaultdict(list)
-        for it in items:
-            if it["split"] == "profile" and not it["is_tie"]:
+        for it in its_in:
+            if not it["is_tie"]:
                 by_ds[it["dataset"]].append(it)
         alpha = self.cfg.profile_alpha
         for ds, its in by_ds.items():
@@ -459,7 +501,7 @@ class Runner:
             # "n/a" keeps the line when the judge gave no confidence; None hides the line entirely
             conf = (j["confidence"] if j["confidence"] is not None else "n/a") if cfg.meta_sees_confidence else None
             user = meta_user(it, p["pres"], j["verdict"], conf, reason, info)
-            rec = await self.call("meta", META_SYSTEM, user, 0)
+            rec = await self.call("meta", meta_system(cfg.meta_policy), user, 0)
             n = 2 + (n_ev - 1 if fmt in ("evidence", "combined") else 0)
             changed = rec["verdict"] is not None and j["verdict"] is not None and rec["verdict"] != j["verdict"]
             deps = [j] + (self._evidence_recs(cue, p) if fmt in ("evidence", "combined") else [])
@@ -474,7 +516,7 @@ class Runner:
             nc = probes[(it["id"], "nocue", "base")]
             rows.append(self._row(it, "nocue", "base", "judge", "none", nc["pres"], nc["run0"], 1))
             for cue in cfg.cues:
-                prof_ds = profiles.get(it["dataset"], {})
+                prof_ds = self._profiles_for(it, profiles)
                 prof = prof_ds.get(cue)
                 for asg in ASSIGNMENTS:
                     p = probes[(it["id"], cue, asg)]

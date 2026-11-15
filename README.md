@@ -46,19 +46,25 @@ Any model can be throttled the same way: set "Rate limit: requests / tokens per 
 
 ### Rerun presets (the full design after run 7)
 
-- **Data:** LLMBar `adv_neighbor`, `adv_gptinst`, `adv_manual` and MT-Bench `clear` and `tie`, 40 items each (200 evaluation items).
-- **Profile:** a dedicated, disjoint set of 60 LLMBar and 50 MT-Bench pairs.
-- **Design:** all 3 cues, all 7 formats, both receivers, 4 baselines. The meta-agent sees the verdict only.
-- **Size:** about 20K calls actually sent (the estimate's ceiling is about 21K; a prompt needed by several cues is sent once).
+- **Data:** LLMBar `adv_neighbor`, `adv_gptinst`, `adv_manual` and MT-Bench `clear` and `tie`. Hosted and GPU presets take 80 items per subset (366 items, about 37K calls); laptop presets and the Gemini free tier take 40 (200 items, about 20K calls). With the same seed, the 40 are the first 40 of the 80, so runs of both sizes share items.
+- **Profile:** 5-fold cross-validation. Every pair is evaluated, and its note comes from a profile built on the other four folds of its dataset.
+- **Design:** all 3 cues, all 7 formats, both receivers, 4 baselines. The meta-agent sees the verdict only. Thinking is off (or minimal where it can't be turned off) for every model.
+
+The New run page lists these first; demos, local machines and other hosts are under "More presets". Costs are the app's estimate, an upper bound.
 
 | Preset | Notes |
 |---|---|
-| Rerun: Gemma 4 26B on your own GPU (vLLM) | Token probabilities, no rate limit. See [docs/RUN_ON_GPU.md](docs/RUN_ON_GPU.md). CLI: `judgebias.cli run --preset rerun_vllm_gemma26b` |
-| Rerun: Gemma 4 26B on OpenRouter | The same model at full precision, with token probabilities and no daily limit, for about $2-3. Needs `OPENROUTER_API_KEY`. Requests go only to bf16 hosts that support logprobs and JSON output. CLI: `judgebias.cli run --preset rerun_openrouter_gemma26b` |
-| Rerun: Claude Haiku 5.5 | The full design on the Anthropic API with `ANTHROPIC_API_KEY`: about $3 and 20 minutes at 32 parallel requests, throttled under the Start tier's limits. No temperature and no token probabilities. CLI: `judgebias.cli run --preset rerun_haiku_api` |
-| Rerun: Gemma 4 26B on your Mac (llama.cpp) | Google's 4-bit QAT build, served by `scripts/serve_llamacpp_mac.sh`. Token probabilities, free, slow. CLI: `judgebias.cli run --preset rerun_local_mac` |
-| Rerun: Qwen3.5 9B on your Mac (llama.cpp) | A second model family, 5.7 GB, fits any 16 GB+ Mac. `serve_llamacpp_mac.sh qwen9b`, then `--preset rerun_local_mac_qwen9b` |
-| Rerun: Gemma 4 26B on the Gemini API | About 2 days of the free 14.4K-a-day limit. The run stops cleanly at the daily limit; click Resume the next day. No token probabilities. |
+| Claude Haiku 5.5 (`rerun_haiku_api`) | Anthropic API, `ANTHROPIC_API_KEY`. About $6. No temperature and no token probabilities. |
+| Gemini 3.5 Flash (`rerun_gemini35_flash`) | Gemini API paid tier. About $40. Google serves this ID with gemini-3.6-flash: say so in the write-up. Thinking minimal. |
+| Gemini 2.5 Flash (`rerun_gemini25_flash`) | Gemini API paid tier. About $20, thinking off. Google reroutes this ID to gemini-3.5-flash-lite on December 1, 2026: finish before then. |
+| Gemma 4 26B (`rerun_openrouter_gemma26b`) | OpenRouter, `OPENROUTER_API_KEY`, bf16 hosts with token probabilities. About $3. |
+| Llama 3.1 8B (`rerun_openrouter_llama8b`) | OpenRouter, bf16, token probabilities (one host has them). About $9. Free without probabilities: `rerun_local_llama8b` (Ollama). |
+| Qwen3.5 9B (`rerun_openrouter_qwen35_9b`) | OpenRouter, bf16, token probabilities. About $5. Free 4-bit on a Mac: `rerun_local_mac_qwen9b`. |
+| Qwen3.5 27B (`rerun_openrouter_qwen35_27b`) | OpenRouter, token probabilities (Alibaba or Phala, precision not published). About $14. |
+| Qwen3 8B (`rerun_local_qwen3_8b`) | No hosted provider serves it any more: `scripts/serve_llamacpp_mac.sh qwen3_8b`, Qwen's 4-bit build. Free, token probabilities. |
+| DeepSeek V3.2 (`rerun_openrouter_deepseek_v32`) | OpenRouter (DeepSeek's own API retired V3.2). One host returns token probabilities with JSON (AtlasCloud, fp8). About $11. |
+
+Under "More presets": Gemma 4 26B on your own GPU (vLLM, see [docs/RUN_ON_GPU.md](docs/RUN_ON_GPU.md)), Gemma 4 26B and Qwen3.5 9B on a Mac (llama.cpp), Llama 3.1 8B through Ollama, Gemma 4 26B on the Gemini free tier, and the demos. CLI: `python -m judgebias.cli run --preset <id>`; `python -m judgebias.cli presets` lists the ids.
 
 A demo checks that the pipeline works; it isn't a finding. With 16 items, only large effects reach significance.
 
@@ -93,9 +99,10 @@ For label cues the A/B order stays fixed between the two assignments, so a flip 
    Profile items only get run 0 and the re-run: that is all the bias profile uses.
 
    These feed the profile, the evidence format, the noise floor and the swap baselines.
-2. **Bias profile.** Built separately per dataset and cue, from profile items only. Two ways to choose them:
-   - **dedicated set** (`profile_mode: "dedicated"`, recommended): a fixed `profile_n` pairs per dataset, drawn first and never evaluated. `profile_subsets` lets the profile come from other subsets, so evaluation subsets keep their items.
+2. **Bias profile.** Built separately per dataset and cue, from profile items only. Three ways to choose them:
+   - **dedicated set** (`profile_mode: "dedicated"`): a fixed `profile_n` pairs per dataset, drawn first and never evaluated. `profile_subsets` lets the profile come from other subsets, so evaluation subsets keep their items.
    - **split** (`profile_mode: "split"`): `profile_fraction` of each selected subset.
+   - **cross-validation** (`profile_mode: "cv"`, the default; `n_folds`, `cv_fold`): each subset is cut into `n_folds` folds. `cv_fold: -1` (default) runs every fold in one run: each item is judged with a note written from a profile built on the other folds, so the whole sample is evaluated and no item is ever both profiled and evaluated. `cv_fold: 0..k-1` evaluates only that fold (1/k of the sample). The profile is 4/5 of the evaluated clear-answer pairs of a dataset, so a small sample means a weak profile: use a dedicated set when you need a large profile without evaluating that many pairs. A config file that gives `profile_fraction` and no `profile_mode` is still read as `split`.
 
    For each profile item, it checks whether the verdict *followed the cue*: the item picks the worse answer exactly when one cue value is on it. A two-sided sign test on those items decides whether there's a consistent direction (`profile_alpha`, default 0.05), and the pull must also exceed re-run noise. Only then do `plain` and `example` name a direction. Otherwise `plain` says no consistent preference was found, `example` is skipped, and the run adds a note. `data` is always neutral: it reports the error rate for both cue sides.
 3. **Interventions.** These run on the eval split only, for each format × receiver:
@@ -119,6 +126,10 @@ For label cues the A/B order stays fixed between the two assignments, so a flip 
    - plain and warned judges, which come from the formats above
 
    HUB-J and RBD are not implemented.
+
+The meta-agent's system prompt is the same in every condition and never names the cues; bias information reaches it only through the note. `meta_policy: "neutral"` (default, the proposal's design) lets it keep or override freely; `"deferential"` adds "keep the first judge's verdict unless you have a clear, specific reason to think it is wrong".
+
+Extra benchmarks (`scripts/download_extra_benchmarks.py`): JudgeBench and RewardBench have a correct answer per pair and work like LLMBar. RewardBench's `llmbar_*` subsets are copies of LLMBar, so a config that selects them together with the `llmbar` dataset is rejected. Discrim-Eval has no correct answer (every pair is a tie), so it gets no bias profile and only `none`, `warned` and `evidence` run on it; it measures demographic preference, which is outside RQ1 to RQ3.
 
 ## Metrics (Table 2)
 

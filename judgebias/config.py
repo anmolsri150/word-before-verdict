@@ -6,7 +6,7 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
 from .cues import CUES
-from .prompts import FORMATS
+from .prompts import FORMATS, META_POLICIES
 from .providers import ModelSettings
 
 BASELINES = ("swap_tie", "majority", "swap_synthesize", "blind")
@@ -25,10 +25,15 @@ class RunConfig:
     datasets: dict[str, list[str]] = field(default_factory=lambda: {"llmbar": ["natural"]})
     n_per_subset: int | None = 20          # None = use every item
     profile_fraction: float = 0.3          # profile_mode "split": share of each subset used for the profile
-    profile_mode: str = "split"            # "split" (per subset) or "dedicated" (fixed set, disjoint from eval)
-    profile_n: int | dict | None = 60      # profile_mode "dedicated": pairs per dataset (int or {dataset: n})
+    profile_mode: str = "cv"               # "cv" (cross-validation, default), "dedicated" (fixed set, disjoint
+                                           # from eval) or "split" (a share of each subset)
+    profile_n: int | dict | None = 100     # profile_mode "dedicated": pairs per dataset (int or {dataset: n})
     profile_subsets: dict | None = None    # "dedicated": subsets to draw the profile from (default: eval subsets)
     profile_alpha: float = 0.05            # sign-test level for calling a bias direction "detected"
+    cv_fold: int = -1                      # profile_mode "cv": fold evaluated (0 to n_folds - 1), or -1 = every
+                                           # fold in one run: each item is judged with a profile built without it
+    n_folds: int = 5                       # profile_mode "cv": total folds (default 5 for 80% profile, 20% eval)
+    meta_policy: str = "neutral"           # meta-agent system prompt: "neutral" (proposal) or "deferential"
     meta_sees_reason: bool = False         # proposal: meta-agent sees the verdict, not the judge's reasoning
     meta_sees_confidence: bool = False     # ... and not the judge's confidence (it anchors the meta-agent's own)
     seed: int = 0
@@ -60,10 +65,22 @@ class RunConfig:
             self.formats = ["none", *self.formats]   # the plain judge is always needed
         if not 0 < self.profile_fraction < 1:
             raise ValueError("profile_fraction must be between 0 and 1")
-        if self.profile_mode not in ("split", "dedicated"):
-            raise ValueError("profile_mode must be 'split' or 'dedicated'")
+        if self.profile_mode not in ("split", "dedicated", "cv"):
+            raise ValueError("profile_mode must be 'split', 'dedicated', or 'cv'")
         if self.profile_mode == "dedicated" and not self.profile_n:
             raise ValueError("profile_mode 'dedicated' needs profile_n (pairs per dataset)")
+        if self.profile_mode == "cv":
+            if self.n_folds < 2:
+                raise ValueError("n_folds must be at least 2")
+            if not (-1 <= self.cv_fold < self.n_folds):
+                raise ValueError(f"cv_fold must be between 0 and {self.n_folds - 1}, or -1 for all folds")
+        if self.meta_policy not in META_POLICIES:
+            raise ValueError(f"meta_policy must be one of {', '.join(META_POLICIES)}")
+        dup = [s for s in self.datasets.get("rewardbench", []) if s.startswith("llmbar_")]
+        if dup and "llmbar" in self.datasets:
+            raise ValueError(f"rewardbench/{dup[0]} is a copy of LLMBar: the same pairs would be profiled in one "
+                             "dataset and evaluated in the other. Drop the rewardbench llmbar_* subsets or the "
+                             "llmbar dataset.")
         if not 0 < self.profile_alpha < 1:
             raise ValueError("profile_alpha must be between 0 and 1")
         if not self.datasets:
@@ -83,6 +100,10 @@ class RunConfig:
     @classmethod
     def from_dict(cls, d: dict) -> "RunConfig":
         d = dict(d)
+        # configs written before cross-validation became the default meant "split" when they
+        # gave a profile_fraction and no mode; keep stored runs and old files reading the same
+        if "profile_mode" not in d and "profile_fraction" in d:
+            d["profile_mode"] = "split"
         d["judge"] = ModelSettings(**d["judge"]) if isinstance(d.get("judge"), dict) else d.get("judge")
         if isinstance(d.get("meta"), dict):
             d["meta"] = ModelSettings(**d["meta"])
@@ -102,7 +123,7 @@ class RunConfig:
 _DEMO_DESIGN = dict(
     datasets={"llmbar": ["adv_neighbor", "adv_gptinst"]},   # adversarial pairs: where judges actually slip
     n_per_subset=8,
-    profile_fraction=0.3,
+    profile_mode="cv",                                       # every pair is evaluated; profile from the other folds
     seed=0,
     cues=["position", "recency"],
     formats=["none", "warned", "plain", "evidence"],        # baseline, over-correction, description, evidence
@@ -125,16 +146,15 @@ def _gemma(model_id: str, size: str) -> dict:
     }
 
 
-# The rerun after run 7: concentrated data, a dedicated profile set disjoint from eval,
-# every Table 1 format, all cheap baselines, meta-agent sees the verdict only.
+# The rerun after run 7: concentrated data, every Table 1 format, all cheap baselines,
+# meta-agent sees the verdict only. Cross-validated: every pair is evaluated, and the note it
+# gets comes from a profile built on the other four folds of its dataset.
 _RERUN_DESIGN = dict(
     datasets={"llmbar": ["adv_neighbor", "adv_gptinst", "adv_manual"], "mtbench": ["clear", "tie"]},
-    n_per_subset=40,
-    profile_mode="dedicated",
-    profile_n={"llmbar": 60, "mtbench": 50},
-    # draw the LLMBar profile from all five subsets so the adversarial eval subsets keep their items
-    profile_subsets={"llmbar": ["natural", "adv_neighbor", "adv_gptinst", "adv_gptout", "adv_manual"],
-                     "mtbench": ["clear"]},
+    n_per_subset=40,                     # API presets raise this to _API_N (see below)
+    profile_mode="cv",
+    cv_fold=-1,
+    n_folds=5,
     profile_alpha=0.05,
     seed=0,
     cues=["position", "recency", "source"],
@@ -146,34 +166,122 @@ _RERUN_DESIGN = dict(
     meta_sees_confidence=False,
 )
 
+# Hosted and GPU presets evaluate 80 pairs per subset: evaluation size, not the profile, is
+# what left runs 8, 10 and 11 inconclusive, and on these the extra calls cost a few dollars.
+# Laptop presets and the rate-limited Gemini free tier keep 40, which halves their run time.
+_API_N = 80
+
+def _openrouter(model: str, *, reasoning: bool, bf16: bool) -> dict:
+    """OpenRouter judge settings. require_parameters sends requests only to hosts that honor
+    logprobs and JSON-schema output; reasoning models get thinking turned off, like every
+    other preset; bf16 = unquantized weights where a host offers them."""
+    routing: dict = {"require_parameters": True, "sort": "price"}
+    if bf16:
+        routing["quantizations"] = ["bf16"]
+    body: dict = {"provider": routing}
+    if reasoning:
+        body["reasoning"] = {"enabled": False}
+    return dict(provider="openai_compat", model=model, base_url="https://openrouter.ai/api/v1",
+                api_key_env="OPENROUTER_API_KEY", temperature=0.0, max_tokens=256, structured=True, logprobs=True,
+                extra_body=body)
+
+
 PRESETS: dict[str, dict] = {
+    # ---- the team's models (shown first in the app) ----
+    "rerun_gemini35_flash": {
+        "label": "Gemini 3.5 Flash (Gemini API, about $40)",
+        "help": "The rerun design on gemini-3.5-flash with your GEMINI_API_KEY on a paid tier. Google now serves "
+                "this ID with gemini-3.6-flash, so the run.json records the ID you asked for, not the model that "
+                "answered: say so in the write-up. Thinking set to minimal. Token probabilities are requested and "
+                "used if Google returns them. About 37K calls; a daily request cap on your tier can stop the run, "
+                "then click Resume the next day.",
+        "config": dict(_RERUN_DESIGN, n_per_subset=_API_N, name="rerun: gemini-3.5-flash (Gemini API)",
+                       concurrency=16, price_in_per_m=0.75, price_out_per_m=3.75, judge=dict(
+            # 1024: Gemini counts thinking tokens against the output limit
+            provider="gemini", model="gemini-3.5-flash", temperature=0.0, max_tokens=1024,
+            reasoning_effort="minimal", structured=True, logprobs=True, rpm=900, tpm=900_000)),
+    },
+    "rerun_gemini25_flash": {
+        "label": "Gemini 2.5 Flash (Gemini API, about $20, finish before Dec 1)",
+        "help": "The rerun design on gemini-2.5-flash with your GEMINI_API_KEY on a paid tier, thinking off. "
+                "Google reroutes this ID to gemini-3.5-flash-lite from December 1, 2026, so the run must finish "
+                "before then (finished calls are cached and stay valid). About 37K calls; a daily request cap can "
+                "stop the run, then click Resume the next day.",
+        "config": dict(_RERUN_DESIGN, n_per_subset=_API_N, name="rerun: gemini-2.5-flash (Gemini API)",
+                       concurrency=16, price_in_per_m=0.30, price_out_per_m=2.50, judge=dict(
+            provider="gemini", model="gemini-2.5-flash", temperature=0.0, max_tokens=256,
+            reasoning_effort="off", structured=True, logprobs=True, rpm=900, tpm=900_000)),
+    },
+    "rerun_openrouter_llama8b": {
+        "label": "Llama 3.1 8B (OpenRouter, with logprobs, about $9)",
+        "help": "Strongly position-biased in runs 10 and 11, so the clearest test of whether a note helps. "
+                "Needs OPENROUTER_API_KEY. Only full-precision hosts that return token probabilities and JSON "
+                "(CoreWeave today); cheaper hosts lack logprobs. Free alternative: the Ollama preset under More.",
+        "config": dict(_RERUN_DESIGN, n_per_subset=_API_N, name="rerun: llama-3.1-8b (OpenRouter, logprobs)",
+                       concurrency=16, price_in_per_m=0.22, price_out_per_m=0.22,
+                       judge=_openrouter("meta-llama/llama-3.1-8b-instruct", reasoning=False, bf16=True)),
+    },
+    "rerun_openrouter_qwen35_9b": {
+        "label": "Qwen3.5 9B (OpenRouter, with logprobs, about $5)",
+        "help": "Full-precision hosts with token probabilities and JSON only, thinking off. Needs "
+                "OPENROUTER_API_KEY. The same model runs free on a Mac with the llama.cpp preset under More (4-bit, so label "
+                "the two runs apart).",
+        "config": dict(_RERUN_DESIGN, n_per_subset=_API_N, name="rerun: qwen3.5-9b (OpenRouter, logprobs)",
+                       concurrency=16, price_in_per_m=0.10, price_out_per_m=0.25,
+                       judge=_openrouter("qwen/qwen3.5-9b", reasoning=True, bf16=True)),
+    },
+    "rerun_openrouter_qwen35_27b": {
+        "label": "Qwen3.5 27B (OpenRouter, with logprobs, about $14)",
+        "help": "The bigger model of the Qwen3.5 9B family, to see whether size lowers the bias, thinking off. "
+                "Needs OPENROUTER_API_KEY; hosts with token probabilities and JSON only (Alibaba or Phala today, "
+                "precision not published).",
+        "config": dict(_RERUN_DESIGN, n_per_subset=_API_N, name="rerun: qwen3.5-27b (OpenRouter, logprobs)",
+                       concurrency=16, price_in_per_m=0.195, price_out_per_m=1.56,
+                       judge=_openrouter("qwen/qwen3.5-27b", reasoning=True, bf16=False)),
+    },
+    "rerun_local_qwen3_8b": {
+        "label": "Qwen3 8B (your Mac, llama.cpp, with logprobs, free)",
+        "help": "No hosted provider serves Qwen3 8B any more, so it runs locally: scripts/serve_llamacpp_mac.sh "
+                "qwen3_8b (Qwen's own 4-bit build, 5 GB, thinking off). 40 pairs per subset to keep the run to "
+                "about a night; time the first few hundred calls first.",
+        "config": dict(_RERUN_DESIGN, name="rerun: qwen3-8b Q4_K_M (Mac, llama.cpp)", concurrency=4, judge=dict(
+            provider="openai_compat", model="qwen3-8b-q4_k_m", base_url="http://localhost:8080/v1",
+            temperature=0.0, max_tokens=256, structured=True, logprobs=True)),
+    },
+    "rerun_openrouter_deepseek_v32": {
+        "label": "DeepSeek V3.2 (OpenRouter, with logprobs, about $11)",
+        "help": "DeepSeek's own API retired V3.2 in July 2026, so this goes through OpenRouter. Needs "
+                "OPENROUTER_API_KEY. Only one host returns both token probabilities and JSON (AtlasCloud, fp8); "
+                "if it is down the run waits. To widen the hosts, turn off logprobs (loses the RQ2 token "
+                "measure). Thinking off.",
+        "config": dict(_RERUN_DESIGN, n_per_subset=_API_N, name="rerun: deepseek-v3.2 (OpenRouter, logprobs)",
+                       concurrency=16, price_in_per_m=0.26, price_out_per_m=0.38,
+                       judge=_openrouter("deepseek/deepseek-v3.2", reasoning=True, bf16=False)),
+    },
     "rerun_vllm_gemma26b": {
         "label": "Rerun: Gemma 4 26B on your own GPU, with logprobs (vLLM)",
         "help": "Same model as run 7, served by vLLM (scripts/serve_vllm.sh) so it returns token probabilities "
-                "and has no rate limit. 310 items (110 profile / 200 eval), about 20K calls. "
+                "and has no rate limit. 200 items, all evaluated (5-fold cross-validation), about 20K calls. "
                 "See docs/RUN_ON_GPU.md for Kaggle or NCSA Delta.",
-        "config": dict(_RERUN_DESIGN, name="rerun: gemma-4-26b (vLLM, logprobs)", concurrency=16, judge=dict(
+        "config": dict(_RERUN_DESIGN, n_per_subset=_API_N, name="rerun: gemma-4-26b (vLLM, logprobs)", concurrency=16, judge=dict(
             provider="openai_compat", model="gemma-4-26b-a4b-it", base_url="http://localhost:8000/v1",
             temperature=0.0, max_tokens=256, structured=True, logprobs=True)),
     },
     "rerun_openrouter_gemma26b": {
-        "label": "Rerun: Gemma 4 26B on OpenRouter, with logprobs (about $2-3)",
+        "label": "Gemma 4 26B (OpenRouter, with logprobs, about $3)",
         "help": "The same model as run 7 at full precision, with token probabilities and no daily limit, for a "
                 "few dollars. Needs OPENROUTER_API_KEY (API keys page). Requests go only to full-precision (bf16) "
-                "hosts that support logprobs and JSON output. About an hour at 16 parallel requests.",
-        "config": dict(_RERUN_DESIGN, name="rerun: gemma-4-26b (OpenRouter, logprobs)", concurrency=16,
-                       price_in_per_m=0.10, price_out_per_m=0.30, judge=dict(
-            provider="openai_compat", model="google/gemma-4-26b-a4b-it", base_url="https://openrouter.ai/api/v1",
-            api_key_env="OPENROUTER_API_KEY", temperature=0.0, max_tokens=256, structured=True, logprobs=True,
-            # require_parameters: only hosts that honor logprobs + json_schema; bf16 = unquantized weights
-            extra_body={"provider": {"require_parameters": True, "quantizations": ["bf16"], "sort": "price"}})),
+                "hosts that support logprobs and JSON output, thinking off. About 37K calls, roughly two hours at 16 parallel requests.",
+        "config": dict(_RERUN_DESIGN, n_per_subset=_API_N, name="rerun: gemma-4-26b (OpenRouter, logprobs)",
+                       concurrency=16, price_in_per_m=0.07, price_out_per_m=0.23,
+                       judge=_openrouter("google/gemma-4-26b-a4b-it", reasoning=True, bf16=True)),
     },
     "rerun_haiku_api": {
-        "label": "Rerun: Claude Haiku 5.5 (Anthropic API, about $3)",
+        "label": "Claude Haiku 5.5 (Anthropic API, about $6)",
         "help": "The full rerun design on Claude Haiku 5.5 with your ANTHROPIC_API_KEY (platform.claude.com credits). "
-                "About 20K calls and 20 minutes at 32 parallel requests. Claude takes no temperature and returns "
+                "About 37K calls and 40 minutes at 32 parallel requests. Claude takes no temperature and returns "
                 "no token probabilities, so RQ2 rests on stated confidence. A second model family next to Gemma.",
-        "config": dict(_RERUN_DESIGN, name="rerun: claude-haiku-5-5 (Anthropic API)", concurrency=32,
+        "config": dict(_RERUN_DESIGN, n_per_subset=_API_N, name="rerun: claude-haiku-5-5 (Anthropic API)", concurrency=32,
                        price_in_per_m=0.10, price_out_per_m=0.50, judge=dict(
             provider="anthropic", model="claude-haiku-5-5", temperature=None, max_tokens=256,
             reasoning_effort=None, structured=True, logprobs=False,
@@ -206,6 +314,14 @@ PRESETS: dict[str, dict] = {
             provider="gemini", model="gemma-4-26b-a4b-it", temperature=0.0, max_tokens=256,
             reasoning_effort="minimal", structured=True, logprobs=False, rpm=28, tpm=15000)),
     },
+    "rerun_local_llama8b": {
+        "label": "Rerun: Llama 3.1 8B on your machine (Ollama, free)",
+        "help": "The model from runs 10 and 11, free. Needs Ollama: ollama serve, then ollama pull llama3.1:8b. "
+                "No token probabilities through Ollama; the OpenRouter preset has them.",
+        "config": dict(_RERUN_DESIGN, name="rerun: llama3.1:8b (Ollama)", concurrency=4, judge=dict(
+            provider="openai_compat", model="llama3.1:8b", base_url="http://localhost:11434/v1",
+            temperature=0.0, max_tokens=256, structured=True, logprobs=False)),
+    },
     "demo_gemma_26b": _gemma("gemma-4-26b-a4b-it", "26B"),
     "demo_gemma_31b": _gemma("gemma-4-31b-it", "31B"),
     "demo_local": {
@@ -225,6 +341,19 @@ PRESETS: dict[str, dict] = {
                        judge=dict(provider="mock", model="biased-judge-v1", temperature=0.0, logprobs=True)),
     },
 }
+
+
+# The order the app lists the featured presets in; everything else goes under "More presets".
+FEATURED = ("rerun_haiku_api", "rerun_gemini35_flash", "rerun_gemini25_flash", "rerun_openrouter_gemma26b",
+            "rerun_openrouter_llama8b", "rerun_openrouter_qwen35_9b", "rerun_openrouter_qwen35_27b",
+            "rerun_local_qwen3_8b", "rerun_openrouter_deepseek_v32")
+
+
+def preset_list() -> list[dict]:
+    rank = {k: i for i, k in enumerate(FEATURED)}
+    keys = sorted(PRESETS, key=lambda k: (rank.get(k, len(rank)), list(PRESETS).index(k)))
+    return [{"id": k, "label": PRESETS[k]["label"], "help": PRESETS[k]["help"], "featured": k in rank}
+            for k in keys]
 
 
 def preset_config(name: str) -> dict:

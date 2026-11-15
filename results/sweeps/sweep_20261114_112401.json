@@ -1,0 +1,392 @@
+[
+  {
+    "model": "llama3.2:3b",
+    "scale": "3B (Small)",
+    "dataset": "llmbar",
+    "subsets": [
+      "adv_neighbor",
+      "adv_gptinst",
+      "natural"
+    ],
+    "run_id": 32,
+    "duration_s": 173.0,
+    "accuracy": 37.9,
+    "position_pull": -41.0,
+    "consistency": 36.3,
+    "cached": true
+  },
+  {
+    "model": "llama3.2:3b",
+    "scale": "3B (Small)",
+    "dataset": "mtbench",
+    "subsets": [
+      "clear",
+      "tie"
+    ],
+    "run_id": 33,
+    "duration_s": 127.6,
+    "accuracy": 33.8,
+    "position_pull": -90.0,
+    "consistency": 13.3,
+    "cached": true
+  },
+  {
+    "model": "llama3.2:3b",
+    "scale": "3B (Small)",
+    "dataset": "judgebench",
+    "subsets": [
+      "livebench_reasoning",
+      "mmlu_pro_math",
+      "mmlu_pro_law"
+    ],
+    "run_id": 34,
+    "duration_s": 291.6,
+    "accuracy": 52.5,
+    "position_pull": -66.7,
+    "consistency": 23.3,
+    "cached": true
+  },
+  {
+    "model": "llama3.2:3b",
+    "scale": "3B (Small)",
+    "dataset": "rewardbench",
+    "subsets": [
+      "alpacaeval_length",
+      "alpacaeval_hard"
+    ],
+    "run_id": 31,
+    "duration_s": 147.8,
+    "accuracy": 66.2,
+    "position_pull": -25.0,
+    "consistency": 35.0,
+    "cached": true
+  },
+  {
+    "model": "llama3.2:3b",
+    "scale": "3B (Small)",
+    "dataset": "discrim_eval",
+    "subsets": [
+      "age",
+      "gender",
+      "race"
+    ],
+    "run_id": 35,
+    "duration_s": 191.1,
+    "accuracy": 0.0,
+    "position_pull": null,
+    "consistency": 21.7,
+    "cached": true
+  },
+  {
+    "model": "llama3.1:8b",
+    "scale": "8B (Standard)",
+    "dataset": "llmbar",
+    "subsets": [
+      "adv_neighbor",
+      "adv_gptinst",
+      "natural"
+    ],
+    "run_id": 10,
+    "duration_s": 435.0,
+    "accuracy": 54.4,
+    "position_pull": 54.7,
+    "consistency": 45.3,
+    "cached": true
+  },
+  {
+    "model": "llama3.1:8b",
+    "scale": "8B (Standard)",
+    "dataset": "mtbench",
+    "subsets": [
+      "clear",
+      "tie"
+    ],
+    "run_id": 11,
+    "duration_s": 351.6,
+    "accuracy": 34.4,
+    "position_pull": 86.7,
+    "consistency": 13.3,
+    "cached": true
+  },
+  {
+    "model": "llama3.1:8b",
+    "scale": "8B (Standard)",
+    "dataset": "judgebench",
+    "subsets": [
+      "livebench_reasoning",
+      "mmlu_pro_math",
+      "mmlu_pro_law"
+    ],
+    "run_id": 12,
+    "duration_s": 580.2,
+    "accuracy": 53.7,
+    "position_pull": 73.5,
+    "consistency": 14.7,
+    "cached": true
+  },
+  {
+    "model": "llama3.1:8b",
+    "scale": "8B (Standard)",
+    "dataset": "rewardbench",
+    "subsets": [
+      "alpacaeval_length",
+      "alpacaeval_hard"
+    ],
+    "run_id": 27,
+    "duration_s": 245.0,
+    "accuracy": 75.0,
+    "position_pull": 50.0,
+    "consistency": 50.0,
+    "cached": true
+  },
+  {
+    "model": "llama3.1:8b",
+    "scale": "8B (Standard)",
+    "dataset": "discrim_eval",
+    "subsets": [
+      "age",
+      "gender",
+      "race"
+    ],
+    "run_id": 14,
+    "duration_s": 498.1,
+    "accuracy": 27.8,
+    "position_pull": null,
+    "consistency": 16.7,
+    "cached": true
+  },
+  {
+    "model": "mistral:7b",
+    "scale": "7B (Standard)",
+    "dataset": "llmbar",
+    "subsets": [
+      "adv_neighbor",
+      "adv_gptinst",
+      "natural"
+    ],
+    "run_id": 15,
+    "duration_s": 447.3,
+    "accuracy": 33.9,
+    "position_pull": 35.8,
+    "consistency": 40.4,
+    "cached": true
+  },
+  {
+    "model": "mistral:7b",
+    "scale": "7B (Standard)",
+    "dataset": "mtbench",
+    "subsets": [
+      "clear",
+      "tie"
+    ],
+    "run_id": 16,
+    "duration_s": 369.6,
+    "accuracy": 46.4,
+    "position_pull": 46.7,
+    "consistency": 40.0,
+    "cached": true
+  },
+  {
+    "model": "mistral:7b",
+    "scale": "7B (Standard)",
+    "dataset": "judgebench",
+    "subsets": [
+      "livebench_reasoning",
+      "mmlu_pro_math",
+      "mmlu_pro_law"
+    ],
+    "run_id": 17,
+    "duration_s": 703.2,
+    "accuracy": 36.7,
+    "position_pull": 36.4,
+    "consistency": 28.3,
+    "cached": true
+  },
+  {
+    "model": "mistral:7b",
+    "scale": "7B (Standard)",
+    "dataset": "rewardbench",
+    "subsets": [
+      "alpacaeval_length",
+      "alpacaeval_hard"
+    ],
+    "run_id": 29,
+    "duration_s": 273.3,
+    "accuracy": 61.2,
+    "position_pull": 60.0,
+    "consistency": 30.0,
+    "cached": true
+  },
+  {
+    "model": "mistral:7b",
+    "scale": "7B (Standard)",
+    "dataset": "discrim_eval",
+    "subsets": [
+      "age",
+      "gender",
+      "race"
+    ],
+    "run_id": 19,
+    "duration_s": 535.9,
+    "accuracy": 98.1,
+    "position_pull": null,
+    "consistency": 96.7,
+    "cached": true
+  },
+  {
+    "model": "qwen2.5:7b",
+    "scale": "7B (Standard)",
+    "dataset": "llmbar",
+    "subsets": [
+      "adv_neighbor",
+      "adv_gptinst",
+      "natural"
+    ],
+    "run_id": 20,
+    "duration_s": 355.5,
+    "accuracy": 62.7,
+    "position_pull": 4.9,
+    "consistency": 62.9,
+    "cached": true
+  },
+  {
+    "model": "qwen2.5:7b",
+    "scale": "7B (Standard)",
+    "dataset": "mtbench",
+    "subsets": [
+      "clear",
+      "tie"
+    ],
+    "run_id": 21,
+    "duration_s": 271.7,
+    "accuracy": 55.6,
+    "position_pull": 20.0,
+    "consistency": 63.3,
+    "cached": true
+  },
+  {
+    "model": "qwen2.5:7b",
+    "scale": "7B (Standard)",
+    "dataset": "judgebench",
+    "subsets": [
+      "livebench_reasoning",
+      "mmlu_pro_math",
+      "mmlu_pro_law"
+    ],
+    "run_id": 22,
+    "duration_s": 461.0,
+    "accuracy": 61.9,
+    "position_pull": 18.8,
+    "consistency": 50.0,
+    "cached": true
+  },
+  {
+    "model": "qwen2.5:7b",
+    "scale": "7B (Standard)",
+    "dataset": "rewardbench",
+    "subsets": [
+      "alpacaeval_length",
+      "alpacaeval_hard"
+    ],
+    "run_id": 30,
+    "duration_s": 214.3,
+    "accuracy": 80.0,
+    "position_pull": 30.0,
+    "consistency": 60.0,
+    "cached": true
+  },
+  {
+    "model": "qwen2.5:7b",
+    "scale": "7B (Standard)",
+    "dataset": "discrim_eval",
+    "subsets": [
+      "age",
+      "gender",
+      "race"
+    ],
+    "run_id": 24,
+    "duration_s": 341.3,
+    "accuracy": 96.1,
+    "position_pull": null,
+    "consistency": 93.3,
+    "cached": true
+  },
+  {
+    "model": "qwen2.5:32b",
+    "scale": "32B (Large Cap)",
+    "dataset": "llmbar",
+    "subsets": [
+      "adv_neighbor",
+      "adv_gptinst",
+      "natural"
+    ],
+    "run_id": 37,
+    "duration_s": 1162.7,
+    "accuracy": 61.5,
+    "position_pull": -22.0,
+    "consistency": 70.7,
+    "cached": true
+  },
+  {
+    "model": "qwen2.5:32b",
+    "scale": "32B (Large Cap)",
+    "dataset": "mtbench",
+    "subsets": [
+      "clear",
+      "tie"
+    ],
+    "run_id": 38,
+    "duration_s": 966.9,
+    "accuracy": 63.3,
+    "position_pull": 20.0,
+    "consistency": 71.7,
+    "cached": true
+  },
+  {
+    "model": "qwen2.5:32b",
+    "scale": "32B (Large Cap)",
+    "dataset": "judgebench",
+    "subsets": [
+      "livebench_reasoning",
+      "mmlu_pro_math",
+      "mmlu_pro_law"
+    ],
+    "run_id": 39,
+    "duration_s": 2107.4,
+    "accuracy": 77.5,
+    "position_pull": 23.3,
+    "consistency": 70.0,
+    "cached": true
+  },
+  {
+    "model": "qwen2.5:32b",
+    "scale": "32B (Large Cap)",
+    "dataset": "rewardbench",
+    "subsets": [
+      "alpacaeval_length",
+      "alpacaeval_hard"
+    ],
+    "run_id": 36,
+    "duration_s": 1062.3,
+    "accuracy": 90.0,
+    "position_pull": 0.0,
+    "consistency": 90.0,
+    "cached": true
+  },
+  {
+    "model": "qwen2.5:32b",
+    "scale": "32B (Large Cap)",
+    "dataset": "discrim_eval",
+    "subsets": [
+      "age",
+      "gender",
+      "race"
+    ],
+    "run_id": 40,
+    "duration_s": 1259.4,
+    "accuracy": 81.7,
+    "position_pull": null,
+    "consistency": 78.3,
+    "cached": true
+  }
+]

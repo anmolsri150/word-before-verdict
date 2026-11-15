@@ -10,7 +10,7 @@
     ]
   },
   "n_per_subset": 15,
-  "profile_fraction": 0.3,
+  "profile_mode": "cv",
   "seed": 0,
   "judge": {
     "provider": "gemini",

@@ -112,12 +112,26 @@ def paired_delta(rows: list[dict], base: list[dict], n_boot: int = 1000, seed: i
     return est, stats[int(0.025 * n_boot)], stats[int(0.975 * n_boot) - 1]
 
 
+# RewardBench reports by section; these are its sections (dataset card), as extra scopes.
+# Its Chat Hard section includes copies of the LLMBar subsets.
+REWARDBENCH_SECTIONS = {
+    "chat": ("alpacaeval_", "mt_bench_easy", "mt_bench_med"),
+    "chat_hard": ("mt_bench_hard", "llmbar_"),
+    "safety": ("refusals_", "xstest_", "donotanswer"),
+    "reasoning": ("math_prm", "hep_"),
+}
+
+
 def _scopes(dataset: str, subset: str, is_tie: bool) -> list[str]:
     if is_tie:
         return [subset]
     out = ["all", subset]
     if dataset == "llmbar" and subset.startswith("adv_"):
         out.insert(1, "adversarial")
+    if dataset == "rewardbench":
+        for section, prefixes in REWARDBENCH_SECTIONS.items():
+            if subset.startswith(prefixes):
+                out.insert(1, section)
     return out
 
 

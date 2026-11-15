@@ -35,7 +35,11 @@ class GeminiProvider(Provider):
             cfg["response_logprobs"] = True
             cfg["logprobs"] = 5
         if s.reasoning_effort and "thinking_config" not in dropped:
-            cfg["thinking_config"] = types.ThinkingConfig(thinking_level=s.reasoning_effort.upper())
+            if s.reasoning_effort in ("off", "none"):
+                # Gemini 2.5 takes a token budget, not a level; 0 turns thinking off
+                cfg["thinking_config"] = types.ThinkingConfig(thinking_budget=0)
+            else:
+                cfg["thinking_config"] = types.ThinkingConfig(thinking_level=s.reasoning_effort.upper())
         return types.GenerateContentConfig(**cfg), set(cfg)
 
     async def _call(self, system: str, user: str, dropped: set[str]) -> LLMResponse:

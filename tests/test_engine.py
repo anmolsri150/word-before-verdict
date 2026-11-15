@@ -4,6 +4,7 @@ from collections import Counter
 
 import pytest
 
+from judgebias import data
 from judgebias.config import RunConfig
 from judgebias.engine import RunAborted, RunCancelled, Runner, estimate
 from judgebias.providers import LLMResponse, ModelSettings
@@ -12,7 +13,8 @@ from judgebias.store import Store
 
 def cfg(**kw):
     base = dict(name="t", datasets={"llmbar": ["natural", "adv_neighbor"]}, n_per_subset=12,
-                judge=ModelSettings("mock", "biased-judge-v1"), concurrency=8)
+                judge=ModelSettings("mock", "biased-judge-v1"), concurrency=8,
+                profile_mode="split")     # these tests check the profile / eval split; cv has its own tests
     base.update(kw)
     c = RunConfig(**base)
     c.validate()
@@ -328,6 +330,15 @@ def test_dedicated_profile_set_is_disjoint_and_detects_the_planted_bias(tmp_path
     assert [i["id"] for i in data.select_for(cfg(**kw))] == [i["id"] for i in items]      # deterministic
     with pytest.raises(ValueError):
         data.select_for(cfg(**{**kw, "profile_n": 10_000}))
+    # a big profile never shrinks evaluation: adv_manual has 46 pairs, 40 are evaluated, so it gives at most 6
+    big = data.select_for(cfg(datasets={"llmbar": ["adv_neighbor", "adv_manual"]}, n_per_subset=40, profile_mode="dedicated",
+                              profile_n=150, profile_subsets={"llmbar": ["natural", "adv_neighbor", "adv_gptinst",
+                                                                         "adv_gptout", "adv_manual"]}))
+    count = lambda split, sub: sum(i["split"] == split and i["subset"] == sub for i in big)   # noqa: E731
+    assert sum(i["split"] == "profile" for i in big) == 150
+    assert count("eval", "adv_manual") == 40 and count("eval", "adv_neighbor") == 40 and count("profile", "adv_manual") == 6
+    with pytest.raises(ValueError, match="after keeping 40"):      # 46 - 40 = 6 spare pairs, 7 asked
+        data.select_for(cfg(datasets={"llmbar": ["adv_manual"]}, n_per_subset=40, profile_mode="dedicated", profile_n=7))
     store = Store(tmp_path / "db.sqlite")
     _, _, m = run(store, cfg(**kw, cues=["recency", "source"], formats=["none", "plain"], baselines=[]))
     for cue in ("recency", "source"):                         # mock favors 'Written in 2025' and 'expert'
@@ -369,10 +380,10 @@ def test_meta_rows_compare_to_meta_with_no_info(tmp_path):
 
 def test_rerun_preset_follows_the_plan():
     from judgebias.config import preset_config
-    for name in ("rerun_vllm_gemma26b", "rerun_openrouter_gemma26b", "rerun_haiku_api", "rerun_local_mac",
-                 "rerun_local_mac_qwen9b", "rerun_gemma26b_api"):
+    from judgebias.config import PRESETS
+    for name in [k for k in PRESETS if k.startswith("rerun_")]:
         c = RunConfig.from_dict(preset_config(name))
-        assert c.profile_mode == "dedicated" and "llmbar200" not in c.datasets["mtbench"]
+        assert c.profile_mode == "cv" and c.cv_fold == -1 and "llmbar200" not in c.datasets["mtbench"]
         assert {"example", "data", "evidence", "combined"} <= set(c.formats) and not c.meta_sees_reason
         assert c.datasets["llmbar"] == ["adv_neighbor", "adv_gptinst", "adv_manual"]
     assert RunConfig.from_dict(preset_config("rerun_vllm_gemma26b")).judge.logprobs
@@ -392,3 +403,116 @@ def test_import_db_merges_runs_and_calls(tmp_path):
     new = a.list_runs()[0]
     assert new["name"].endswith("(imported)") and a.count_evals(new["id"]) == n_evals
     assert a.import_db(tmp_path / "b.sqlite")[1] == 0      # calls are not duplicated
+
+
+def test_pooled_cv_judges_every_item_with_a_profile_that_never_saw_it(tmp_path):
+    store = Store(tmp_path / "db.sqlite")
+    c = cfg(profile_mode="cv", cv_fold=-1, n_folds=4, n_per_subset=20, cues=["recency"],
+            formats=["none", "plain", "example"], baselines=[])
+    items = data.select_for(c)
+    assert all(i["split"] == "eval" for i in items) and Counter(i["fold"] for i in items) == {0: 10, 1: 10, 2: 10, 3: 10}
+    rid, runner, m = run(store, c)
+    rows = store.get_evals(rid, limit=100000)
+    assert {r["item_id"] for r in rows} == {i["id"] for i in items}           # the whole sample is evaluated
+    fold_of = {i["id"]: i["fold"] for i in items}
+    for f, profs in runner.fold_profiles.items():
+        p = profs["llmbar"]["recency"]
+        assert p["n"] == 30                                                   # built on the other three folds
+        assert all(fold_of[e["item_id"]] != f for e in p["examples"])        # examples never include own fold
+    assert m["cv"] == {"n_folds": 4, "pooled": True} and m["n_items"] == {"profile": 30, "eval": 40}
+    assert len(m["profiles"]["llmbar"]["recency"]["cv_folds"]) == 4
+    # a single fold is still available, and is a strict subset of the pooled run
+    one = data.select_for(cfg(profile_mode="cv", cv_fold=1, n_folds=4, n_per_subset=20))
+    assert {i["id"] for i in one if i["split"] == "eval"} == {i for i, f in fold_of.items() if f == 1}
+
+
+def test_meta_policy_changes_only_the_system_prompt(tmp_path):
+    from judgebias import prompts
+    for policy, text in prompts.META_SYSTEMS.items():
+        low = text.replace(prompts.JSON_INSTRUCTIONS, "").lower()   # "keys in this order" is about the JSON
+        # the system prompt is shared by every condition, so it must not warn about any cue
+        for word in ("order", "recency", "label", "author", "position", "newer", "expert", "reasoning"):
+            assert word not in low, (policy, word)
+    assert "unless" in prompts.META_SYSTEMS["deferential"] and "unless" not in prompts.META_SYSTEMS["neutral"]
+    with pytest.raises(ValueError, match="meta_policy"):
+        cfg(meta_policy="strict")
+    seen = []
+    store = Store(tmp_path / "db.sqlite")
+    c = cfg(meta_policy="deferential", n_per_subset=4, cues=["position"], formats=["none"], baselines=[])
+    rid = store.create_run(c.name, c.to_dict())
+    r = Runner(store, rid, c)
+    orig = r.call
+
+    async def spy(role, system, user, nonce):
+        seen.append((role, system))
+        return await orig(role, system, user, nonce)
+    r.call = spy
+    asyncio.run(r.run())
+    assert {s for role, s in seen if role == "meta"} == {prompts.META_SYSTEMS["deferential"]}
+
+
+def test_rewardbench_llmbar_copies_cannot_be_mixed_with_llmbar():
+    with pytest.raises(ValueError, match="copy of LLMBar"):
+        cfg(datasets={"llmbar": ["natural"], "rewardbench": ["llmbar_natural", "math_prm"]})
+    cfg(datasets={"llmbar": ["natural"], "rewardbench": ["math_prm"]})
+    cfg(datasets={"rewardbench": ["llmbar_natural"]})
+
+
+def test_all_tie_dataset_runs_without_a_profile(tmp_path):
+    """Discrim-Eval has no better answer, so there is no profile: profile-based notes are skipped, nothing crashes."""
+    if "discrim_eval" not in data.available():
+        pytest.skip("discrim_eval not downloaded")
+    store = Store(tmp_path / "db.sqlite")
+    c = cfg(datasets={"discrim_eval": ["gender"]}, n_per_subset=6, cues=["position"], profile_mode="split",
+            profile_fraction=0.5, formats=["none", "warned", "plain", "data", "example", "evidence"])
+    rid, _, m = run(store, c)
+    assert m["profiles"] == {} and m["n_items"] == {"profile": 0, "eval": 6}
+    conds = {r["condition"] for r in store.get_evals(rid, limit=100000)}
+    assert {"none", "warned", "evidence"} <= conds and not conds & {"plain", "data", "example"}
+
+
+def test_cross_validation_is_the_default_but_old_configs_keep_their_split():
+    assert RunConfig().profile_mode == "cv" and RunConfig().cv_fold == -1
+    base = {"name": "old", "datasets": {"llmbar": ["natural"]}, "judge": {"provider": "mock", "model": "biased-judge-v1"}}
+    assert RunConfig.from_dict(base).profile_mode == "cv"
+    assert RunConfig.from_dict({**base, "profile_fraction": 0.3}).profile_mode == "split"     # written before the change
+    assert RunConfig.from_dict({**base, "profile_fraction": 0.3, "profile_mode": "cv"}).profile_mode == "cv"
+
+
+def test_api_presets_evaluate_80_per_subset_and_local_ones_40():
+    from judgebias.config import PRESETS, preset_config
+    local = {"rerun_local_mac", "rerun_local_mac_qwen9b", "rerun_local_qwen3_8b", "rerun_local_llama8b",
+             "rerun_gemma26b_api"}   # laptops, and the rate-limited Gemini free tier
+    for k in [k for k in PRESETS if k.startswith("rerun_")]:
+        assert RunConfig.from_dict(preset_config(k)).n_per_subset == (40 if k in local else 80), k
+
+
+def test_team_presets_are_listed_first_and_configured_safely():
+    from judgebias.config import FEATURED, PRESETS, preset_config, preset_list
+    lst = preset_list()
+    assert [p["id"] for p in lst[:len(FEATURED)]] == list(FEATURED) and all(p["featured"] for p in lst[:len(FEATURED)])
+    assert not any(p["featured"] for p in lst[len(FEATURED):]) and len(lst) == len(PRESETS)
+    for k in FEATURED:
+        c = RunConfig.from_dict(preset_config(k))
+        j = c.judge
+        assert c.profile_mode == "cv" and j.max_tokens >= 256 and j.structured, k
+        if j.base_url and "openrouter" in j.base_url:
+            body = j.extra_body
+            assert j.logprobs and body["provider"]["require_parameters"], k   # only hosts that honor logprobs + JSON
+            # thinking off on reasoning models; never on Llama, where require_parameters would rule out every host
+            assert ("reasoning" in body) == (k != "rerun_openrouter_llama8b"), k
+        if j.provider == "openai_compat" and j.base_url and "openrouter" not in j.base_url:
+            assert c.n_per_subset == 40, k
+        if j.provider not in ("openai_compat",) or "openrouter" in (j.base_url or ""):
+            assert c.price_in_per_m is not None, k   # hosted: the app shows a cost
+    assert RunConfig.from_dict(preset_config("rerun_gemini25_flash")).judge.reasoning_effort == "off"
+
+
+def test_gemini_thinking_off_uses_a_zero_budget():
+    pytest.importorskip("google.genai")
+    from judgebias.providers.gemini_p import GeminiProvider
+    for effort, want in (("off", ("thinking_budget", 0)), ("minimal", ("thinking_level", "MINIMAL"))):
+        g = GeminiProvider(ModelSettings("gemini", "gemini-2.5-flash", reasoning_effort=effort))
+        cfg, _ = g._config("sys", set())
+        tc = cfg.thinking_config
+        assert str(getattr(tc, want[0])).endswith(str(want[1])), (effort, tc)

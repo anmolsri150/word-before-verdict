@@ -1,0 +1,90 @@
+{
+ "author": "rohan-jain",
+ "config": {
+  "baselines": [
+   "swap_tie",
+   "majority",
+   "swap_synthesize"
+  ],
+  "concurrency": 16,
+  "cues": [
+   "position",
+   "recency",
+   "source"
+  ],
+  "datasets": {
+   "llmbar": [
+    "natural",
+    "adv_neighbor"
+   ],
+   "mtbench": [
+    "llmbar200"
+   ]
+  },
+  "formats": [
+   "none",
+   "warned",
+   "plain",
+   "data",
+   "example",
+   "evidence",
+   "combined"
+  ],
+  "judge": {
+   "api_key_env": null,
+   "base_url": null,
+   "extra_body": null,
+   "logprobs": true,
+   "max_tokens": 1024,
+   "model": "biased-judge-v1",
+   "provider": "mock",
+   "reasoning_effort": null,
+   "rpm": null,
+   "structured": true,
+   "temperature": 0.0,
+   "tpm": null
+  },
+  "meta": null,
+  "meta_sees_confidence": false,
+  "meta_sees_reason": false,
+  "n_examples": 3,
+  "n_per_subset": 30,
+  "name": "smoke test (mock judge, no API key)",
+  "price_in_per_m": null,
+  "price_out_per_m": null,
+  "profile_alpha": 0.05,
+  "profile_fraction": 0.3,
+  "profile_mode": "split",
+  "profile_n": 60,
+  "profile_subsets": null,
+  "receivers": [
+   "judge",
+   "meta"
+  ],
+  "seed": 0
+ },
+ "counts": {
+  "calls": 5941,
+  "evals": 6069
+ },
+ "created": 1794636418.053316,
+ "error": null,
+ "format": 1,
+ "name": "smoke test (mock judge, no API key)",
+ "progress": {
+  "cached": 0,
+  "dedup": 720,
+  "done": 6661,
+  "errors": 0,
+  "in_tokens": 3791065,
+  "last_error": null,
+  "new_calls": 5941,
+  "out_tokens": 130345,
+  "phase": "done",
+  "started": 1794636418.053845,
+  "total": 6661
+ },
+ "status": "done",
+ "uid": "21dda23ec3844930a4c0645772f00860",
+ "updated": 1794636422.311082
+}

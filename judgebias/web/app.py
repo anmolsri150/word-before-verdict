@@ -24,7 +24,7 @@ from .. import archive as archive_mod
 from .. import browse as browse_mod
 from .. import data as data_mod
 from ..cli import COLS
-from ..config import BASELINES, PRESETS, RECEIVERS, RunConfig, preset_config
+from ..config import BASELINES, PRESETS, RECEIVERS, RunConfig, preset_config, preset_list
 from ..cues import CUES
 from ..engine import RunCancelled, Runner, estimate
 from ..metrics import upgrade_metrics
@@ -166,7 +166,7 @@ def meta():
         "datasets": data_mod.available(),
         "keys": {p: any(os.environ.get(k) for k in ks) if ks else True for p, ks in KEY_ENV.items()},
         "defaults": RunConfig().to_dict(),
-        "presets": [{"id": k, "label": v["label"], "help": v["help"]} for k, v in PRESETS.items()],
+        "presets": preset_list(),
         "analysis": analysis_mod.options(),
         "key_names": {k: bool(os.environ.get(k)) for k in KNOWN_KEYS},
         "hypotheses": [{"id": h, "rq": rq, "text": t} for h, rq, t in analysis_mod.HYPOTHESES],

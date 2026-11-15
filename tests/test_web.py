@@ -97,7 +97,7 @@ def test_browser_rebuilds_every_call_for_an_item(tmp_path, monkeypatch):
 
     monkeypatch.setattr(webapp, "store", Store(tmp_path / "b.sqlite"))
     c = TestClient(webapp.app)
-    cfg = {**c.get("/api/meta").json()["defaults"], "name": "browse", "n_per_subset": 6, "cues": ["position", "recency"],
+    cfg = {**c.get("/api/meta").json()["defaults"], "name": "browse", "n_per_subset": 6, "profile_mode": "split", "cues": ["position", "recency"],
            "formats": ["none", "plain", "evidence"], "baselines": ["swap_tie", "blind"]}
     rid = c.post("/api/runs", json={"config": cfg}).json()["id"]
     for _ in range(200):
@@ -124,3 +124,12 @@ def test_browser_rebuilds_every_call_for_an_item(tmp_path, monkeypatch):
     # profile items get only run 0 and the re-run; "labels removed" is the same prompt as the no-cue call, so it shows
     assert pd["conditions"] == [] and {"run0", "run1"} <= set(pc) and "swapped" not in pc
     assert c.get(f"/api/runs/{rid}/items/nope").status_code == 404
+
+
+def test_meta_lists_featured_presets_first():
+    import judgebias.web.app as webapp
+    from judgebias.config import FEATURED
+    c = TestClient(webapp.app)
+    ps = c.get("/api/meta").json()["presets"]
+    assert [p["id"] for p in ps[:len(FEATURED)]] == list(FEATURED)
+    assert {p["featured"] for p in ps[len(FEATURED):]} == {False}

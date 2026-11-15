@@ -1,0 +1,8 @@
+[
+  {
+    "model": "llama3.1:8b",
+    "scale": "8B (Standard)",
+    "dataset": "rewardbench",
+    "error": "No module named 'openai'"
+  }
+]

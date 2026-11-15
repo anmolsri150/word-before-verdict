@@ -18,7 +18,8 @@ class OpenAIProvider(Provider):
         key_env = settings.api_key_env or ("OPENAI_COMPAT_API_KEY" if self.compat else "OPENAI_API_KEY")
         # A placeholder lets the client construct; the first call then fails with a clear auth error.
         key = os.environ.get(key_env) or ("not-needed" if self.compat else f"missing-{key_env}")
-        self.client = openai.AsyncOpenAI(api_key=key, base_url=settings.base_url or None, timeout=180)
+        timeout = 600.0 if self.compat else 180.0
+        self.client = openai.AsyncOpenAI(api_key=key, base_url=settings.base_url or None, timeout=timeout)
 
     def _kwargs(self, system: str, user: str, dropped: set[str]) -> dict:
         s = self.s
