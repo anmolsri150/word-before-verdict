@@ -163,8 +163,8 @@ function modelBlock(prefix, s) {
     <div><label class="f">Base URL (openai_compat only)</label><input type="text" id="${prefix}-base_url" value="${esc(s.base_url || "")}" placeholder="http://localhost:11434/v1"></div>
     <div><label class="f">Temperature (blank = provider default)</label><input type="number" step="0.1" id="${prefix}-temperature" value="${s.temperature ?? ""}"></div>
     <div><label class="f">Max output tokens</label><input type="number" id="${prefix}-max_tokens" value="${s.max_tokens}"></div>
-    <div><label class="f">Reasoning / thinking effort</label><select id="${prefix}-reasoning_effort">${["", "minimal", "low", "medium", "high"].map((e) => `<option value="${e}" ${e === (s.reasoning_effort || "") ? "selected" : ""}>${e || "provider default (off for Claude)"}</option>`).join("")}</select></div>
-    <div><label class="f">Rate limit: requests / tokens per minute</label><div class="row" style="flex-wrap:nowrap"><input type="number" id="${prefix}-rpm" value="${s.rpm ?? ""}" placeholder="rpm"><input type="number" id="${prefix}-tpm" value="${s.tpm ?? ""}" placeholder="tpm"></div></div>
+    <div><label class="f">Reasoning / thinking effort</label><select id="${prefix}-reasoning_effort">${["", "off", "minimal", "low", "medium", "high"].map((e) => `<option value="${e}" ${e === (s.reasoning_effort || "") ? "selected" : ""}>${e === "off" ? "off (Gemini 2.5)" : e || "provider default (off for Claude)"}</option>`).join("")}</select></div>
+    <div><label class="f">Rate limit per minute: requests / input tokens / output tokens</label><div class="row" style="flex-wrap:nowrap"><input type="number" id="${prefix}-rpm" value="${s.rpm ?? ""}" placeholder="requests" aria-label="Requests per minute"><input type="number" id="${prefix}-tpm" value="${s.tpm ?? ""}" placeholder="input" aria-label="Input tokens per minute"><input type="number" id="${prefix}-otpm" value="${s.otpm ?? ""}" placeholder="output" aria-label="Output tokens per minute"></div></div>
     <div style="align-self:end"><label class="toggle"><input type="checkbox" id="${prefix}-structured" ${s.structured ? "checked" : ""}> Native JSON output</label>
       <label class="toggle"><input type="checkbox" id="${prefix}-logprobs" ${s.logprobs ? "checked" : ""}> Request token probabilities</label></div>
   </div>
@@ -180,7 +180,7 @@ function readModel(prefix) {
   return { provider: v("provider"), model: v("model").trim(), base_url: v("base_url").trim() || null,
     temperature: t === "" ? null : +t, max_tokens: +v("max_tokens") || 1024, reasoning_effort: v("reasoning_effort") || null,
     structured: $(`#${prefix}-structured`).checked, logprobs: $(`#${prefix}-logprobs`).checked,
-    rpm: v("rpm") === "" ? null : +v("rpm"), tpm: v("tpm") === "" ? null : +v("tpm"),
+    rpm: v("rpm") === "" ? null : +v("rpm"), tpm: v("tpm") === "" ? null : +v("tpm"), otpm: v("otpm") === "" ? null : +v("otpm"),
     api_key_env: v("api_key_env").trim() || null, extra_body: extra };
 }
 function keyHint(prefix) {
@@ -234,7 +234,7 @@ async function newView(cloneId, presetCfg = null, presetEst = null, preset = nul
         <label class="toggle" title="A visible 'Confidence: 100' anchors the meta-agent's own confidence, which is what RQ2 measures."><input type="checkbox" id="meta_sees_confidence" ${cfg.meta_sees_confidence ? "checked" : ""}> Also show the meta-agent the judge's confidence (off in the proposal)</label></div>
       <div class="card"><h2>Data</h2><div class="grid g2">${dsHtml || `<div class="note err">No processed data. Go to <a href="#/data">Data</a>.</div>`}</div>
         <div class="grid g3" style="margin-top:8px">
-          <div><label class="f">Items per subset (blank = all)</label><input type="number" id="n_per_subset" value="${cfg.n_per_subset ?? ""}"></div>
+          <div><label class="f" title="One number for every subset, or per dataset / subset: judgebench=40, judgebench/mmlu_pro_*=6. The most specific match wins.">Items per subset (blank = all; or judgebench=40, judgebench/mmlu_pro_*=6)</label><input type="text" id="n_per_subset" value="${esc(cfg.n_per_subset && typeof cfg.n_per_subset === "object" ? Object.entries(cfg.n_per_subset).map(([k, v]) => `${k}=${v}`).join(", ") : (cfg.n_per_subset ?? ""))}"></div>
           <div><label class="f">Profile set</label><select id="profile_mode">${[["cv", "cross-validation (default)"], ["dedicated", "dedicated set"], ["split", "split each subset"]].map(([v, t]) => `<option value="${v}" ${(cfg.profile_mode || "cv") === v ? "selected" : ""}>${t}</option>`).join("")}</select></div>
           <div><label class="f">Dedicated: pairs per dataset (100, or llmbar=150, mtbench=150)</label><input type="text" id="profile_n" value="${esc(cfg.profile_n && typeof cfg.profile_n === "object" ? Object.entries(cfg.profile_n).map(([k, v]) => `${k}=${v}`).join(", ") : (cfg.profile_n ?? 100))}"></div>
           <div><label class="f">Split: share of each subset</label><input type="number" step="0.05" id="profile_fraction" value="${cfg.profile_fraction}"></div>
@@ -268,11 +268,20 @@ function parseProfileN(text) {
   if (!Object.keys(out).length) throw new Error("Profile pairs: give a number, or dataset=number pairs like llmbar=60, mtbench=50");
   return out;
 }
+function parsePerSubset(text) {
+  const t = String(text || "").trim();
+  if (t === "") return null;
+  if (/^\d+$/.test(t)) return +t;
+  const out = {};
+  t.split(",").forEach((part) => { const m = part.trim().match(/^([\w*/-]+)\s*[=:]\s*(\d+)$/); if (m) out[m[1]] = +m[2]; });
+  if (!Object.keys(out).length) throw new Error("Items per subset: give a number, or pairs like judgebench=40, judgebench/mmlu_pro_*=6");
+  return out;
+}
 function readConfig() {
   const datasets = {};
   Object.keys(META.datasets).forEach((d) => { const s = checked("ds-" + d); if (s.length) datasets[d] = s; });
   const n = $("#n_per_subset").value, pi = $("#price_in").value, po = $("#price_out").value;
-  return { name: $("#name").value || "untitled", datasets, n_per_subset: n === "" ? null : +n,
+  return { name: $("#name").value || "untitled", datasets, n_per_subset: parsePerSubset(n),
     profile_fraction: +$("#profile_fraction").value, profile_mode: $("#profile_mode").value,
     profile_n: parseProfileN($("#profile_n").value),
     profile_subsets: window.__profileSubsets || null, profile_alpha: +$("#profile_alpha").value,
@@ -329,7 +338,7 @@ function paintRun(first) {
     <div class="facts"><span class="chip judge">judge ${esc(c.judge.provider)}/${esc(c.judge.model)}</span><span class="chip meta">meta ${c.meta ? esc(c.meta.provider + "/" + c.meta.model) : "same model"}</span>
       <span class="chip">temp ${c.judge.temperature ?? "default"}</span>${c.cues.map((x) => `<span class="chip">${esc(x)}</span>`).join("")}
       ${Object.entries(c.datasets).map(([d, s]) => `<span class="chip" title="${esc(s.join(", "))}">${esc(d)} · ${s.length} subsets</span>`).join("")}
-      <span class="chip">${c.n_per_subset ?? "all"} per subset</span><span class="chip">seed ${c.seed}</span><span class="chip">started ${fmtTime(run.created)}</span></div>
+      <span class="chip">${c.n_per_subset && typeof c.n_per_subset === "object" ? "mixed sizes" : (c.n_per_subset ?? "all")} per subset</span><span class="chip">seed ${c.seed}</span><span class="chip">started ${fmtTime(run.created)}</span></div>
     <div class="card" id="live"></div>
     <div id="results"></div>`;
   paintLive(first);

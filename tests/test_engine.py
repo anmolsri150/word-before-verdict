@@ -381,7 +381,7 @@ def test_meta_rows_compare_to_meta_with_no_info(tmp_path):
 def test_rerun_preset_follows_the_plan():
     from judgebias.config import preset_config
     from judgebias.config import PRESETS
-    for name in [k for k in PRESETS if k.startswith("rerun_")]:
+    for name in [k for k in PRESETS if k.startswith("rerun_") and k != "rerun_haiku_all"]:
         c = RunConfig.from_dict(preset_config(name))
         assert c.profile_mode == "cv" and c.cv_fold == -1 and "llmbar200" not in c.datasets["mtbench"]
         assert {"example", "data", "evidence", "combined"} <= set(c.formats) and not c.meta_sees_reason
@@ -389,7 +389,7 @@ def test_rerun_preset_follows_the_plan():
     assert RunConfig.from_dict(preset_config("rerun_vllm_gemma26b")).judge.logprobs
     h = RunConfig.from_dict(preset_config("rerun_haiku_api"))
     assert h.judge.provider == "anthropic" and h.judge.model == "claude-haiku-5-5" and h.judge.temperature is None
-    assert h.concurrency == 32 and h.judge.rpm == 3000 and h.price_in_per_m == 0.10
+    assert h.concurrency == 128 and h.judge.rpm == 3800 and h.price_in_per_m == 0.10
     mac = RunConfig.from_dict(preset_config("rerun_local_mac")).judge
     assert mac.logprobs and mac.base_url.endswith(":8080/v1") and mac.model.endswith("qat-q4_0")
 
@@ -483,7 +483,7 @@ def test_api_presets_evaluate_80_per_subset_and_local_ones_40():
     from judgebias.config import PRESETS, preset_config
     local = {"rerun_local_mac", "rerun_local_mac_qwen9b", "rerun_local_qwen3_8b", "rerun_local_llama8b",
              "rerun_gemma26b_api"}   # laptops, and the rate-limited Gemini free tier
-    for k in [k for k in PRESETS if k.startswith("rerun_")]:
+    for k in [k for k in PRESETS if k.startswith("rerun_") and k != "rerun_haiku_all"]:
         assert RunConfig.from_dict(preset_config(k)).n_per_subset == (40 if k in local else 80), k
 
 
@@ -516,3 +516,27 @@ def test_gemini_thinking_off_uses_a_zero_budget():
         cfg, _ = g._config("sys", set())
         tc = cfg.thinking_config
         assert str(getattr(tc, want[0])).endswith(str(want[1])), (effort, tc)
+
+
+def test_haiku_all_four_benchmarks_preset():
+    from judgebias.config import preset_config
+    if not {"judgebench", "rewardbench"} <= set(data.available()):
+        pytest.skip("extra benchmarks not downloaded")
+    c = RunConfig.from_dict(preset_config("rerun_haiku_all"))
+    items = data.select_for(c)
+    assert Counter(i["dataset"] for i in items) == {"llmbar": 206, "mtbench": 160, "judgebench": 204, "rewardbench": 239}
+    assert not any(i["subset"].startswith("llmbar_") for i in items)          # never shares pairs with LLMBar
+    assert all(i["split"] == "eval" for i in items) and c.profile_mode == "cv"
+    # LLMBar and MT-Bench pairs and folds are exactly those of the two-benchmark Haiku run
+    base = data.select_for(RunConfig.from_dict(preset_config("rerun_haiku_api")))
+    key = lambda its: {(i["id"], i["fold"]) for i in its if i["dataset"] in ("llmbar", "mtbench")}
+    assert key(items) == key(base)
+    j = c.judge
+    assert (j.rpm, j.tpm, j.otpm) == (3800, 1_900_000, 380_000) and c.concurrency == 128
+    assert RunConfig.from_dict(preset_config("rerun_haiku_api")).judge.otpm == 380_000
+
+
+def test_per_subset_counts_are_validated():
+    with pytest.raises(ValueError, match="names no dataset"):
+        cfg(n_per_subset={"judgebench": 4})
+    cfg(n_per_subset={"llmbar": 4, "llmbar/adv_*": 2})

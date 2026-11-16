@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import random
+from fnmatch import fnmatchcase
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -36,6 +37,22 @@ def available() -> dict[str, dict[str, int]]:
     return out
 
 
+def cap_for(n_per_subset, ds: str, sub: str) -> int | None:
+    """Items to take from one subset. `n_per_subset` is a number for every subset, or a dict
+    whose keys are "dataset/subset", a pattern such as "judgebench/mmlu_pro_*", "dataset", or
+    "*"; the most specific matching key wins. None or 0 = every item."""
+    if not isinstance(n_per_subset, dict):
+        return n_per_subset or None
+    key = f"{ds}/{sub}"
+    if key in n_per_subset:
+        return n_per_subset[key] or None
+    for k, v in n_per_subset.items():
+        if "/" in k and k.split("/", 1)[0] == ds and fnmatchcase(key, k):
+            return v or None
+    v = n_per_subset.get(ds, n_per_subset.get("*"))
+    return v or None
+
+
 def select(datasets: dict[str, list[str]], n_per_subset: int | None, profile_fraction: float,
            seed: int) -> list[dict]:
     """Return items with an added 'split' field ('profile' or 'eval').
@@ -54,8 +71,9 @@ def select(datasets: dict[str, list[str]], n_per_subset: int | None, profile_fra
                                  "(or Data -> Download in the app) to fetch MT-Bench.")
             rng = random.Random(f"{seed}:{ds}:{sub}")
             rng.shuffle(items)
-            if n_per_subset:
-                items = items[:n_per_subset]
+            cap = cap_for(n_per_subset, ds, sub)
+            if cap:
+                items = items[:cap]
             n_prof = 0 if (items and items[0]["is_tie"]) else int(round(len(items) * profile_fraction))
             if len(items) >= 2 and not items[0]["is_tie"]:
                 n_prof = max(1, min(n_prof, len(items) - 1))
@@ -95,8 +113,9 @@ def select_cv(datasets: dict[str, list[str]], n_per_subset: int | None, cv_fold:
                                  "(or Data -> Download in the app) to fetch MT-Bench.")
             rng = random.Random(f"{seed}:{ds}:{sub}")
             rng.shuffle(items)
-            if n_per_subset:
-                items = items[:n_per_subset]
+            cap = cap_for(n_per_subset, ds, sub)
+            if cap:
+                items = items[:cap]
             for i, it in enumerate(items):
                 fold = i % n_folds
                 is_eval = it["is_tie"] or cv_fold == -1 or fold == cv_fold
@@ -132,7 +151,8 @@ def select_dedicated(datasets: dict[str, list[str]], n_per_subset: int | None, p
         for sub in subsets:
             size = sum(it["subset"] == sub and not it["is_tie"] for it in pool)
             if size:
-                spare[sub] = max(0, size - n_per_subset) if n_per_subset else size - 1
+                cap = cap_for(n_per_subset, ds, sub)
+                spare[sub] = max(0, size - cap) if cap else size - 1
         profile = []
         for it in cands:
             if len(profile) == want:
@@ -154,7 +174,8 @@ def select_dedicated(datasets: dict[str, list[str]], n_per_subset: int | None, p
                 raise ValueError(f"{ds}/{sub} has no items left for evaluation. Run scripts/prepare_data.py, or "
                                  f"lower profile_n.")
             random.Random(f"{seed}:{ds}:{sub}").shuffle(items)
-            if n_per_subset:
-                items = items[:n_per_subset]
+            cap = cap_for(n_per_subset, ds, sub)
+            if cap:
+                items = items[:cap]
             chosen += [{**it, "split": "eval"} for it in items]
     return chosen

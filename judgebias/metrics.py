@@ -122,14 +122,22 @@ REWARDBENCH_SECTIONS = {
 }
 
 
+# JudgeBench's four categories (paper, Table 1).
+JUDGEBENCH_SECTIONS = {
+    "knowledge": ("mmlu_pro_",), "reasoning": ("livebench_reasoning",),
+    "math": ("livebench_math",), "coding": ("livecodebench",),
+}
+
+
 def _scopes(dataset: str, subset: str, is_tie: bool) -> list[str]:
     if is_tie:
         return [subset]
     out = ["all", subset]
     if dataset == "llmbar" and subset.startswith("adv_"):
         out.insert(1, "adversarial")
-    if dataset == "rewardbench":
-        for section, prefixes in REWARDBENCH_SECTIONS.items():
+    sections = {"rewardbench": REWARDBENCH_SECTIONS, "judgebench": JUDGEBENCH_SECTIONS}.get(dataset, {})
+    if sections:
+        for section, prefixes in sections.items():
             if subset.startswith(prefixes):
                 out.insert(1, section)
     return out

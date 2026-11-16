@@ -20,7 +20,8 @@ class ModelSettings:
     base_url: str | None = None       # openai_compat only
     api_key_env: str | None = None    # override which env var holds the key
     rpm: int | None = None            # client-side limit: requests per minute (None = no limit)
-    tpm: int | None = None            # client-side limit: tokens per minute (None = no limit)
+    tpm: int | None = None            # client-side limit: input tokens per minute (None = no limit)
+    otpm: int | None = None           # client-side limit: output tokens per minute (None = no limit)
     extra_body: dict | None = None    # openai / openai_compat: extra JSON merged into every request
                                       # (e.g. OpenRouter provider routing)
 
@@ -97,28 +98,35 @@ def find_rejected_param(message: str, present: set[str]) -> str | None:
 
 
 class RateLimiter:
-    """Sliding 60-second window over requests and tokens, shared by all concurrent calls.
+    """Sliding 60-second window over requests, input tokens and output tokens, shared by all
+    concurrent calls. Anthropic and Gemini meter input and output tokens separately.
 
-    Tokens are reserved from an estimate before the call (prompt chars / 3.5 + reply
-    allowance) and corrected to the real count afterwards, so a free-tier limit like
-    30 requests and 16K tokens per minute is respected instead of discovered via 429s.
+    Tokens are reserved from an estimate before the call (prompt chars / 3 for input, a reply
+    allowance for output) and corrected to the real counts afterwards, so a limit like 30
+    requests and 16K tokens per minute is respected instead of discovered via 429s.
     """
 
-    def __init__(self, rpm: int | None, tpm: int | None):
-        self.rpm, self.tpm = rpm, tpm
-        self.events: list[list[float]] = []   # [timestamp, tokens]
+    def __init__(self, rpm: int | None, tpm: int | None, otpm: int | None = None):
+        self.rpm, self.tpm, self.otpm = rpm, tpm, otpm
+        self.events: list[list[float]] = []   # [timestamp, input tokens, output tokens]
         self.lock = asyncio.Lock()
 
-    async def acquire(self, est_tokens: int) -> list[float]:
+    async def acquire(self, est_in: int, est_out: int = 0) -> list[float]:
+        # a single huge prompt must still be admissible
         if self.tpm:
-            est_tokens = min(est_tokens, self.tpm)   # a single huge prompt must still be admissible
+            est_in = min(est_in, self.tpm)
+        if self.otpm:
+            est_out = min(est_out, self.otpm)
         async with self.lock:
             while True:
                 now = time.monotonic()
                 self.events = [e for e in self.events if now - e[0] < 60]
-                used = sum(e[1] for e in self.events)
-                if (not self.rpm or len(self.events) < self.rpm) and (not self.tpm or used + est_tokens <= self.tpm):
-                    ev = [now, float(est_tokens)]
+                used_in = sum(e[1] for e in self.events)
+                used_out = sum(e[2] for e in self.events)
+                if ((not self.rpm or len(self.events) < self.rpm)
+                        and (not self.tpm or used_in + est_in <= self.tpm)
+                        and (not self.otpm or used_out + est_out <= self.otpm)):
+                    ev = [now, float(est_in), float(est_out)]
                     self.events.append(ev)
                     return ev
                 await asyncio.sleep(max(0.05, 60 - (now - self.events[0][0])) if self.events else 0.05)
@@ -141,7 +149,8 @@ class Provider:
         # Shared by every concurrent call on this provider: when one call is rate limited,
         # all of them pause, instead of each worker hammering the API on its own schedule.
         self._cooldown_until = 0.0
-        self.limiter = RateLimiter(settings.rpm, settings.tpm) if (settings.rpm or settings.tpm) else None
+        self.limiter = (RateLimiter(settings.rpm, settings.tpm, settings.otpm)
+                        if (settings.rpm or settings.tpm or settings.otpm) else None)
 
     async def _call(self, system: str, user: str, dropped: set[str]) -> LLMResponse:  # pragma: no cover
         raise NotImplementedError
@@ -159,12 +168,12 @@ class Provider:
                 await asyncio.sleep(wait + random.random() * 0.5)
             ev = None
             if self.limiter:
-                ev = await self.limiter.acquire(int(len(system) + len(user)) // 3 + 150)
+                ev = await self.limiter.acquire((len(system) + len(user)) // 3, min(self.s.max_tokens, 150))
             t0 = time.monotonic()
             try:
                 r = await self._call(system, user, set(self.dropped))
                 if ev is not None and (r.in_tokens or r.out_tokens):
-                    ev[1] = float((r.in_tokens or 0) + (r.out_tokens or 0))   # correct the reservation
+                    ev[1], ev[2] = float(r.in_tokens or 0), float(r.out_tokens or 0)   # correct the reservation
                 r.latency = time.monotonic() - t0
                 r.notes = sorted(self.notes)
                 return r

@@ -124,7 +124,8 @@ def _fmt(v):
 
 
 def _keep_scope(row: dict) -> bool:
-    return (row["scope"] in ("all", "adversarial", "chat", "chat_hard", "safety", "reasoning")
+    return (row["scope"] in ("all", "adversarial", "chat", "chat_hard", "safety", "reasoning",
+                             "knowledge", "math", "coding")
             or row.get("tie_rate") is None)
 
 

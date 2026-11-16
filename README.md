@@ -42,7 +42,9 @@ Each real-model demo is at most about 600 calls.
 | Demo: local Llama 3.1 8B | Free and unlimited via Ollama (`brew install ollama`, `ollama serve`, `ollama pull llama3.1:8b`). |
 | Demo: mock judge | A fake judge with planted biases, for checking the pipeline and UI. |
 
-Any model can be throttled the same way: set "Rate limit: requests / tokens per minute" in the New run form.
+Any model can be throttled the same way: set "Rate limit per minute: requests / input tokens / output tokens" in the New run form. The Haiku presets run 128 requests at once and stay at 95% of the Anthropic limits of 4,000 requests, 2M input and 400K output tokens a minute.
+
+"Items per subset" takes one number, or per dataset and subset: `judgebench=40, judgebench/mmlu_pro_*=6`. The most specific match wins.
 
 ### Rerun presets (the full design after run 7)
 
@@ -55,6 +57,7 @@ The New run page lists these first; demos, local machines and other hosts are un
 | Preset | Notes |
 |---|---|
 | Claude Haiku 5.5 (`rerun_haiku_api`) | Anthropic API, `ANTHROPIC_API_KEY`. About $6. No temperature and no token probabilities. |
+| Claude Haiku 5.5 on all four benchmarks (`rerun_haiku_all`) | LLMBar and MT-Bench exactly as `rerun_haiku_api` (same pairs, folds and notes, so they line up with other models), plus JudgeBench (40 each of math, reasoning, coding; 6 per MMLU-Pro subject: 204 pairs) and RewardBench (length-baited chat, MT-Bench hard, over-refusal, harmful requests, math, buggy code: 239 pairs, never its `llmbar_*` copies). Each dataset gets its own profile. About $14 and 50 minutes. |
 | Gemini 3.5 Flash (`rerun_gemini35_flash`) | Gemini API paid tier. About $40. Google serves this ID with gemini-3.6-flash: say so in the write-up. Thinking minimal. |
 | Gemini 2.5 Flash (`rerun_gemini25_flash`) | Gemini API paid tier. About $20, thinking off. Google reroutes this ID to gemini-3.5-flash-lite on December 1, 2026: finish before then. |
 | Gemma 4 26B (`rerun_openrouter_gemma26b`) | OpenRouter, `OPENROUTER_API_KEY`, bf16 hosts with token probabilities. About $3. |

@@ -173,6 +173,27 @@ def test_rate_limiter_caps_tokens_per_minute(monkeypatch):
     assert t[1] - t[0] < 1 and t[2] - t[0] >= 60   # 2 x 400 fit in 1000, the third waits
 
 
+def test_rate_limiter_caps_output_tokens_separately(monkeypatch):
+    """Anthropic: 2M input but only 400K output tokens a minute. Output must bind on its own."""
+    from judgebias.providers import base
+    clock = {"t": 0.0}
+    monkeypatch.setattr(base.time, "monotonic", lambda: clock["t"])
+
+    async def fake_sleep(dt):
+        clock["t"] += dt
+    monkeypatch.setattr(base.asyncio, "sleep", fake_sleep)
+    lim = base.RateLimiter(rpm=None, tpm=10_000, otpm=300)
+
+    async def go():
+        out = []
+        for _ in range(4):
+            await lim.acquire(100, 150)
+            out.append(clock["t"])
+        return out
+    t = asyncio.run(go())
+    assert t[1] - t[0] < 1 and t[2] - t[0] >= 60   # input has room for all four; output fits two
+
+
 def test_gemini_folds_system_prompt_when_rejected():
     from judgebias.providers.base import find_rejected_param
     prov = make_provider(ModelSettings("gemini", "gemma-x"))

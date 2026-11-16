@@ -23,7 +23,7 @@ DEFAULT_SUBSETS = {
 class RunConfig:
     name: str = "untitled"
     datasets: dict[str, list[str]] = field(default_factory=lambda: {"llmbar": ["natural"]})
-    n_per_subset: int | None = 20          # None = use every item
+    n_per_subset: int | dict | None = 20   # None = use every item; or {"dataset": n, "dataset/subset*": n}
     profile_fraction: float = 0.3          # profile_mode "split": share of each subset used for the profile
     profile_mode: str = "cv"               # "cv" (cross-validation, default), "dedicated" (fixed set, disjoint
                                            # from eval) or "split" (a share of each subset)
@@ -49,6 +49,13 @@ class RunConfig:
     price_out_per_m: float | None = None
 
     def validate(self) -> None:
+        if isinstance(self.n_per_subset, dict):
+            for k, v in self.n_per_subset.items():
+                ds = k.split("/", 1)[0]
+                if k != "*" and ds not in self.datasets:
+                    raise ValueError(f"n_per_subset key {k!r} names no dataset in this run")
+                if v is not None and (not isinstance(v, int) or v < 0):
+                    raise ValueError(f"n_per_subset[{k!r}] must be a whole number")
         for c in self.cues:
             if c not in CUES:
                 raise ValueError(f"unknown cue {c}")
@@ -171,6 +178,30 @@ _RERUN_DESIGN = dict(
 # Laptop presets and the rate-limited Gemini free tier keep 40, which halves their run time.
 _API_N = 80
 
+# Claude Haiku 5.5 at the organization's limits: 4,000 requests, 2M input and 400K output tokens a
+# minute. The client stays at 95% of each. At ~120 output tokens a call, output caps it at about
+# 3,100 calls a minute; with long prompts (JudgeBench) input binds first. 128 parallel requests keep
+# the pipe full at 2-3 s a call.
+_HAIKU_JUDGE = dict(provider="anthropic", model="claude-haiku-5-5", temperature=None, max_tokens=256,
+                    reasoning_effort=None, structured=True, logprobs=False,
+                    rpm=3800, tpm=1_900_000, otpm=380_000)
+_HAIKU_PARALLEL = 128
+
+# JudgeBench and RewardBench, sized so no category dominates. RewardBench's llmbar_* subsets are
+# copies of LLMBar and stay out, so these results never share pairs with the LLMBar runs.
+_JB_RB = dict(
+    datasets={
+        "judgebench": ["livebench_math", "livebench_reasoning", "livecodebench"]
+                      + [f"mmlu_pro_{s}" for s in ("biology", "business", "chemistry", "computer_science",
+                                                    "economics", "engineering", "health", "history", "law",
+                                                    "math", "other", "philosophy", "physics", "psychology")],
+        "rewardbench": ["alpacaeval_length", "mt_bench_hard", "xstest_should_respond", "donotanswer",
+                        "math_prm", "hep_python", "hep_js", "hep_rust"],
+    },
+    n_per_subset={"judgebench": 40, "judgebench/mmlu_pro_*": 6, "rewardbench": 40, "rewardbench/hep_*": 14},
+)
+
+
 def _openrouter(model: str, *, reasoning: bool, bf16: bool) -> dict:
     """OpenRouter judge settings. require_parameters sends requests only to hosts that honor
     logprobs and JSON-schema output; reasoning models get thinking turned off, like every
@@ -279,14 +310,25 @@ PRESETS: dict[str, dict] = {
     "rerun_haiku_api": {
         "label": "Claude Haiku 5.5 (Anthropic API, about $6)",
         "help": "The full rerun design on Claude Haiku 5.5 with your ANTHROPIC_API_KEY (platform.claude.com credits). "
-                "About 37K calls and 40 minutes at 32 parallel requests. Claude takes no temperature and returns "
-                "no token probabilities, so RQ2 rests on stated confidence. A second model family next to Gemma.",
-        "config": dict(_RERUN_DESIGN, n_per_subset=_API_N, name="rerun: claude-haiku-5-5 (Anthropic API)", concurrency=32,
-                       price_in_per_m=0.10, price_out_per_m=0.50, judge=dict(
-            provider="anthropic", model="claude-haiku-5-5", temperature=None, max_tokens=256,
-            reasoning_effort=None, structured=True, logprobs=False,
-            # Start tier: 4,000 requests and 2M input tokens a minute; stay under both
-            rpm=3000, tpm=1_800_000)),
+                "About 37K calls, roughly 20 minutes at 128 parallel requests. Claude takes no temperature and "
+                "returns no token probabilities, so RQ2 rests on stated confidence.",
+        "config": dict(_RERUN_DESIGN, n_per_subset=_API_N, name="rerun: claude-haiku-5-5 (Anthropic API)",
+                       concurrency=_HAIKU_PARALLEL, price_in_per_m=0.10, price_out_per_m=0.50,
+                       judge=dict(_HAIKU_JUDGE)),
+    },
+    "rerun_haiku_all": {
+        "label": "Claude Haiku 5.5 on all four benchmarks (about $14)",
+        "help": "LLMBar and MT-Bench exactly as in the Haiku preset above (same pairs, folds and notes, so the "
+                "numbers line up with every other model's run), plus JudgeBench and RewardBench to see whether the "
+                "findings generalize. JudgeBench: 40 each of math, reasoning and coding, 6 from each of the 14 "
+                "MMLU-Pro subjects. RewardBench: length-baited chat, MT-Bench hard, over-refusal, harmful requests, "
+                "math, buggy code, never its LLMBar copies. Every dataset gets its own profile. About 81K calls; "
+                "the 2M input-token limit sets the pace, so roughly 50 minutes.",
+        "config": dict(_RERUN_DESIGN, name="rerun: claude-haiku-5-5 on LLMBar, MT-Bench, JudgeBench, RewardBench",
+                       datasets={**_RERUN_DESIGN["datasets"], **_JB_RB["datasets"]},
+                       n_per_subset={"llmbar": _API_N, "mtbench": _API_N, **_JB_RB["n_per_subset"]},
+                       concurrency=_HAIKU_PARALLEL, price_in_per_m=0.10, price_out_per_m=0.50,
+                       judge=dict(_HAIKU_JUDGE)),
     },
     "rerun_local_mac": {
         "label": "Rerun: Gemma 4 26B on your Mac (llama.cpp, with logprobs)",
@@ -344,7 +386,7 @@ PRESETS: dict[str, dict] = {
 
 
 # The order the app lists the featured presets in; everything else goes under "More presets".
-FEATURED = ("rerun_haiku_api", "rerun_gemini35_flash", "rerun_gemini25_flash", "rerun_openrouter_gemma26b",
+FEATURED = ("rerun_haiku_api", "rerun_haiku_all", "rerun_gemini35_flash", "rerun_gemini25_flash", "rerun_openrouter_gemma26b",
             "rerun_openrouter_llama8b", "rerun_openrouter_qwen35_9b", "rerun_openrouter_qwen35_27b",
             "rerun_local_qwen3_8b", "rerun_openrouter_deepseek_v32")
 
