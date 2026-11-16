@@ -1,0 +1,120 @@
+{
+ "author": "pratyush-sharma",
+ "config": {
+  "baselines": [
+   "swap_tie",
+   "majority",
+   "swap_synthesize",
+   "blind"
+  ],
+  "concurrency": 16,
+  "cues": [
+   "position",
+   "recency",
+   "source"
+  ],
+  "cv_fold": -1,
+  "datasets": {
+   "judgebench": [
+    "livebench_reasoning",
+    "mmlu_pro_math",
+    "mmlu_pro_law"
+   ],
+   "llmbar": [
+    "adv_neighbor",
+    "adv_gptinst",
+    "adv_manual"
+   ],
+   "mtbench": [
+    "clear",
+    "tie"
+   ],
+   "rewardbench": [
+    "alpacaeval_length",
+    "alpacaeval_hard"
+   ]
+  },
+  "formats": [
+   "none",
+   "warned",
+   "plain",
+   "data",
+   "example",
+   "evidence",
+   "combined"
+  ],
+  "judge": {
+   "api_key_env": "OPENROUTER_API_KEY",
+   "base_url": "https://openrouter.ai/api/v1",
+   "extra_body": {
+    "provider": {
+     "allow_fallbacks": false,
+     "order": [
+      "darkbloom"
+     ],
+     "quantizations": [
+      "fp4"
+     ],
+     "require_parameters": true
+    },
+    "reasoning": {
+     "enabled": false
+    }
+   },
+   "logprobs": true,
+   "max_tokens": 256,
+   "model": "qwen/qwen3.5-9b",
+   "provider": "openai_compat",
+   "reasoning_effort": null,
+   "rpm": null,
+   "structured": true,
+   "temperature": 0.0,
+   "tpm": null
+  },
+  "meta": null,
+  "meta_policy": "neutral",
+  "meta_sees_confidence": false,
+  "meta_sees_reason": false,
+  "n_examples": 3,
+  "n_folds": 5,
+  "n_per_subset": 80,
+  "name": "phase2 full: qwen3.5-9b, 4 datasets (OpenRouter, Darkbloom fp4, logprobs)",
+  "price_in_per_m": 0.08,
+  "price_out_per_m": 0.13,
+  "profile_alpha": 0.05,
+  "profile_fraction": 0.3,
+  "profile_mode": "cv",
+  "profile_n": 100,
+  "profile_subsets": null,
+  "receivers": [
+   "judge",
+   "meta"
+  ],
+  "seed": 0
+ },
+ "counts": {
+  "calls": 58524,
+  "evals": 66166
+ },
+ "created": 1794752164.268764,
+ "error": null,
+ "format": 1,
+ "name": "phase2 full: qwen3.5-9b, 4 datasets (OpenRouter, Darkbloom fp4, logprobs)",
+ "progress": {
+  "cached": 11960,
+  "dedup": 7318,
+  "done": 65842,
+  "errors": 1,
+  "in_tokens": 44637661,
+  "last_error": "JSONDecodeError: Expecting value: line 3 column 1 (char 11)",
+  "new_calls": 46564,
+  "out_tokens": 3466272,
+  "phase": "done",
+  "started": 1794752164.482831,
+  "total": 65842,
+  "truncated": 39
+ },
+ "status": "done",
+ "uid": "eb3557a14f294facb0a71e965fcb5629",
+ "updated": 1794755947.147089
+}
