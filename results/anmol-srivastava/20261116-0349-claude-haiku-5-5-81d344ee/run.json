@@ -107,28 +107,28 @@
   "seed": 0
  },
  "counts": {
-  "calls": 6088,
-  "evals": 0
+  "calls": 73022,
+  "evals": 82655
  },
  "created": 1794800971.414175,
  "error": null,
  "format": 1,
  "name": "rerun: claude-haiku-5-5 on LLMBar, MT-Bench, JudgeBench, RewardBench",
  "progress": {
-  "cached": 2598,
-  "dedup": 6694,
-  "done": 12782,
-  "errors": 125,
-  "in_tokens": 4653699,
-  "last_error": "gave up after retries: Error code: 429 - {'type': 'error', 'error': {'type': 'rate_limit_error', 'message': \"Number of concurrent requests across all models has exceeded your organization's limit. Wait for in-flight requests to complete and retry. Limits increase automatically as your organization moves up usage tiers.\"},",
-  "new_calls": 3490,
-  "out_tokens": 405290,
-  "phase": "probes",
-  "started": 1794800972.41616,
-  "total": 89799,
-  "truncated": 37
+  "cached": 12049,
+  "dedup": 9063,
+  "done": 82085,
+  "errors": 0,
+  "in_tokens": 111485328,
+  "last_error": null,
+  "new_calls": 60973,
+  "out_tokens": 7995740,
+  "phase": "done",
+  "started": 1794803902.4774358,
+  "total": 82085,
+  "truncated": 947
  },
- "status": "interrupted",
+ "status": "done",
  "uid": "81d344ee2bde48fdbe93266e74550821",
- "updated": 1794803896.284532
+ "updated": 1794807768.540894
 }
