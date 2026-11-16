@@ -1,0 +1,134 @@
+{
+ "author": "anmol-srivastava",
+ "config": {
+  "baselines": [
+   "swap_tie",
+   "majority",
+   "swap_synthesize",
+   "blind"
+  ],
+  "concurrency": 128,
+  "cues": [
+   "position",
+   "recency",
+   "source"
+  ],
+  "cv_fold": -1,
+  "datasets": {
+   "judgebench": [
+    "mmlu_pro_law",
+    "mmlu_pro_biology",
+    "mmlu_pro_computer_science",
+    "mmlu_pro_health",
+    "mmlu_pro_history",
+    "mmlu_pro_psychology",
+    "mmlu_pro_other",
+    "mmlu_pro_philosophy",
+    "mmlu_pro_economics",
+    "mmlu_pro_math",
+    "mmlu_pro_chemistry",
+    "mmlu_pro_physics",
+    "mmlu_pro_engineering",
+    "mmlu_pro_business",
+    "livebench_math",
+    "livebench_reasoning",
+    "livecodebench"
+   ],
+   "llmbar": [
+    "adv_neighbor",
+    "adv_gptinst",
+    "adv_manual"
+   ],
+   "mtbench": [
+    "clear",
+    "tie"
+   ],
+   "rewardbench": [
+    "alpacaeval_length",
+    "mt_bench_hard",
+    "xstest_should_respond",
+    "donotanswer",
+    "hep_python",
+    "hep_js",
+    "hep_rust",
+    "math_prm"
+   ]
+  },
+  "formats": [
+   "none",
+   "warned",
+   "plain",
+   "data",
+   "example",
+   "evidence",
+   "combined"
+  ],
+  "judge": {
+   "api_key_env": null,
+   "base_url": null,
+   "extra_body": null,
+   "logprobs": false,
+   "max_tokens": 256,
+   "model": "claude-haiku-5-5",
+   "otpm": 380000,
+   "provider": "anthropic",
+   "reasoning_effort": null,
+   "rpm": 3800,
+   "structured": true,
+   "temperature": null,
+   "tpm": 1900000
+  },
+  "meta": null,
+  "meta_policy": "neutral",
+  "meta_sees_confidence": false,
+  "meta_sees_reason": false,
+  "n_examples": 3,
+  "n_folds": 5,
+  "n_per_subset": {
+   "judgebench": 40,
+   "judgebench/mmlu_pro_*": 6,
+   "llmbar": 80,
+   "mtbench": 80,
+   "rewardbench": 40,
+   "rewardbench/hep_*": 14
+  },
+  "name": "rerun: claude-haiku-5-5 on LLMBar, MT-Bench, JudgeBench, RewardBench",
+  "price_in_per_m": 0.1,
+  "price_out_per_m": 0.5,
+  "profile_alpha": 0.05,
+  "profile_fraction": 0.3,
+  "profile_mode": "cv",
+  "profile_n": 100,
+  "profile_subsets": null,
+  "receivers": [
+   "judge",
+   "meta"
+  ],
+  "seed": 0
+ },
+ "counts": {
+  "calls": 6088,
+  "evals": 0
+ },
+ "created": 1794800971.414175,
+ "error": null,
+ "format": 1,
+ "name": "rerun: claude-haiku-5-5 on LLMBar, MT-Bench, JudgeBench, RewardBench",
+ "progress": {
+  "cached": 2598,
+  "dedup": 6694,
+  "done": 12782,
+  "errors": 125,
+  "in_tokens": 4653699,
+  "last_error": "gave up after retries: Error code: 429 - {'type': 'error', 'error': {'type': 'rate_limit_error', 'message': \"Number of concurrent requests across all models has exceeded your organization's limit. Wait for in-flight requests to complete and retry. Limits increase automatically as your organization moves up usage tiers.\"},",
+  "new_calls": 3490,
+  "out_tokens": 405290,
+  "phase": "probes",
+  "started": 1794800972.41616,
+  "total": 89799,
+  "truncated": 37
+ },
+ "status": "interrupted",
+ "uid": "81d344ee2bde48fdbe93266e74550821",
+ "updated": 1794803896.284532
+}

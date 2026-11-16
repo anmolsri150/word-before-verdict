@@ -216,3 +216,46 @@ def test_daily_quota_stops_cleanly():
     e = classify(_E(429, "Quota exceeded for metric: generate_content_free_tier_requests, "
                          "GenerateRequestsPerDayPerProjectPerModel-FreeTier"), set())
     assert isinstance(e, QuotaExhausted) and str(e).startswith("daily limit")
+
+
+def test_concurrency_limit_is_learned_and_every_call_succeeds(monkeypatch):
+    """Anthropic's 'Number of concurrent requests ... exceeded' 429: the provider must settle under
+    the hidden cap and finish every call, instead of backing off for a minute and giving up."""
+    from judgebias.providers import base
+    real_sleep = asyncio.sleep
+    monkeypatch.setattr(base.asyncio, "sleep", lambda dt: real_sleep(0))
+    CAP = 4
+
+    class Busy(base.Provider):
+        inflight = peak = rejected = 0
+
+        async def _call(self, system, user, dropped):
+            Busy.inflight += 1
+            try:
+                if Busy.inflight > CAP:
+                    Busy.rejected += 1
+                    raise base.classify(Exception("Error code: 429 - Number of concurrent requests across all "
+                                                  "models has exceeded your organization's limit."), set())
+                Busy.peak = max(Busy.peak, Busy.inflight)
+                await real_sleep(0.002)
+                return base.LLMResponse('{"verdict": "A", "confidence": 50, "reason": "x"}', 10, 5)
+            finally:
+                Busy.inflight -= 1
+
+    p = Busy(ModelSettings("mock", "m"))
+
+    async def go():
+        return await asyncio.gather(*[p.complete("s", f"u{i}") for i in range(300)])
+    out = asyncio.run(go())
+    assert all(r.error is None for r in out) and Busy.peak <= CAP
+    assert p.gate.limit is not None and p.gate.limit <= CAP + 1
+    assert Busy.rejected < 150                     # it stops hammering once it has learned the cap
+    assert any("requests in flight" in n for n in p.notes)
+
+
+def test_concurrency_429_is_told_apart_from_per_minute_limits():
+    from judgebias.providers import base
+    e = base.classify(Exception("Error code: 429 - Number of concurrent requests across all models has exceeded"), set())
+    assert isinstance(e, base.RetryableError) and e.concurrency
+    e = base.classify(Exception("Error code: 429 - rate_limit_error: output tokens per minute"), set())
+    assert isinstance(e, base.RetryableError) and e.rate_limited and not e.concurrency
