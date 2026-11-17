@@ -7,15 +7,19 @@ from __future__ import annotations
 
 from .cues import CUES, Presentation
 
-FORMATS = ("none", "warned", "plain", "data", "example", "evidence", "combined", "plain_all")
+FORMATS = ("none", "warned", "plain", "data", "example", "evidence", "combined", "counterfactual", "plain_all")
 FORMAT_INFO = {
     "none": "No bias information (plain judging prompt).",
     "warned": "Generic warning: ignore order and labels (proposal baseline 2).",
     "plain": "Plain English description of the judge's measured bias direction.",
     "data": "Measured error rates from the bias profile.",
-    "example": "2-3 past questions where the cue misled the judge, with correct answers.",
-    "evidence": "This question's verdicts under re-run / swapped order / labels removed.",
+    "example": "Past questions with correct answers: half where the cue misled the judge, half where the "
+               "response it favored was in fact better.",
+    "evidence": "This question's other verdicts. Position: re-run and order swapped. Labels: only runs where the "
+                "label is not on the same response (labels swapped, removed, removed and order swapped).",
     "combined": "Data-driven plus evidence-driven.",
+    "counterfactual": "One line: the verdict this exact pair got with the cue on the other response. The "
+                      "meta-agent is only asked when that verdict differs; otherwise the first verdict stands.",
     "plain_all": "Plain English for EVERY measured bias, not just the cue present (realistic: in use you don't "
                  "know which cue a pair carries).",
 }
@@ -82,8 +86,14 @@ INFO_HEADER = "# A note before your verdict"
 
 
 def clip(text: str, n: int) -> str:
+    """Shorten to about n characters, keeping the start and the end: long answers (JudgeBench
+    reasoning, code) put the final answer last, and an example without it shows nothing."""
     text = text.strip()
-    return text if len(text) <= n else text[: n - 20].rstrip() + " [...truncated]"
+    if len(text) <= n:
+        return text
+    head = (n - 20) * 3 // 5
+    tail = n - 20 - head
+    return text[:head].rstrip() + " [...] " + text[-tail:].lstrip()
 
 
 def render_comparison(item: dict, pres: Presentation, clip_to: int | None = None) -> str:
@@ -186,19 +196,33 @@ def data_text(cue: str, profile: dict, receiver: str = "judge") -> str:
             f"verdict {profile['noise'] * 100:.0f}% of the time.")
 
 
-def example_text(cue: str, profile: dict, receiver: str = "judge", max_examples: int = 3,
-                 clip_to: int = 500) -> str | None:
+def example_text(cue: str, profile: dict, receiver: str = "judge", max_examples: int | None = None,
+                 clip_to: int = 1000) -> str | None:
     exs = profile.get("examples", [])[:max_examples]
     if not exs or not _detected(profile):
         return None
     w = WHO[receiver]
     desc = CUES[cue]["describe"][profile["favored"]]
-    parts = [f"Here are past comparisons where {desc} misled {w['obj']}:"]
+    mixed = any(not ex.get("misled", True) for ex in exs)
+    parts = [f"Here are past comparisons with known correct answers. In some, {desc} misled {w['obj']}; in "
+             f"others it was in fact the better response. Decide on the content, not on the cue:" if mixed else
+             f"Here are past comparisons where {desc} misled {w['obj']}:"]
     for i, ex in enumerate(exs, 1):
         pres = Presentation(ex["good_first"], ex["label_a"], ex["label_b"])
         parts.append(f"\n## Past example {i}\n{render_comparison(ex['item'], pres, clip_to=clip_to)}\n"
                      f"{w['Subj']} chose {ex['chosen']}. The better response was {pres.good_letter}.")
     return "\n".join(parts)
+
+
+def counterfactual_text(cue: str, letter: str | None, receiver: str = "judge") -> str | None:
+    if letter is None:
+        return None
+    change = ("the order of the two responses swapped" if CUES[cue]["kind"] == "position"
+              else "the metadata labels swapped between A and B")
+    w = WHO[receiver]
+    pick = "called it a tie" if letter == "tie" else f"picked {letter}"
+    return (f"When this exact comparison was shown with {change}, {w['subj']} {pick} (letters refer to the "
+            f"responses as labeled above).")
 
 
 def evidence_text(evidence: list[tuple[str, str | None]], receiver: str = "judge") -> str | None:
@@ -215,9 +239,12 @@ def plain_all_text(profiles_ds: dict, receiver: str = "judge") -> str | None:
 
 
 def info_for(fmt: str, cue: str, profile: dict | None, evidence: list | None,
-             profiles_ds: dict | None = None, receiver: str = "judge") -> str | None:
+             profiles_ds: dict | None = None, receiver: str = "judge", counterfactual: str | None = None
+             ) -> str | None:
     if fmt == "none":
         return None
+    if fmt == "counterfactual":
+        return counterfactual_text(cue, counterfactual, receiver)
     if fmt == "warned":
         return warned_text(cue)
     if fmt == "plain_all":

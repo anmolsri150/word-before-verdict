@@ -62,7 +62,12 @@ EVIDENCE_LABELS = {
     "swapped": "The same comparison with the order of A and B swapped",
     "nolabel": "The same comparison with the metadata labels removed",
     "nolabel_swapped": "Order swapped and labels removed",
+    "labels_swapped": "The same comparison with the metadata labels swapped between A and B",
 }
+
+
+def other_assignment(asg: str) -> str:
+    return "cue_on_bad" if asg == "cue_on_good" else "cue_on_good"
 
 
 class Runner:
@@ -206,6 +211,7 @@ class Runner:
             probes = await self._probes(items)
 
             self.prog["phase"] = "profile"
+            self._last_probes = probes
             profiles = self._profiles(items, probes)
 
             self.prog["phase"] = "interventions"
@@ -417,11 +423,31 @@ class Runner:
 
                 examples = []
                 if detectable:
+                    # Half the examples show the cue misleading the judge (favored value on the worse
+                    # answer, judge picked it); half show the same cue on the better answer, where
+                    # following it happened to be right. One-sided examples taught "pick the other
+                    # one" (run 18: example -22 points on LLMBar); balanced ones show the cue
+                    # carries no information either way.
                     fav_bad = favored_assignment(favored, cue_on_bad=True)
-                    for it in toward[favored][: self.cfg.n_examples]:
-                        p = probes[(it["id"], cue, fav_bad)]
+                    fav_good = favored_assignment(favored, cue_on_bad=False)
+                    k = self.cfg.n_examples
+                    n_misled = (k + 1) // 2
+                    misled = toward[favored][:n_misled]
+                    used = {it["id"] for it in misled}
+                    right_pool = [it for it in toward[favored] if it["id"] not in used] + \
+                                 [it for it, r in per_item if r[fav_good] == "good" and it["id"] not in used
+                                  and it not in toward[favored]]
+                    right = right_pool[: k - len(misled)]
+                    picks = []
+                    for i in range(max(len(misled), len(right))):
+                        if i < len(misled):
+                            picks.append((misled[i], fav_bad, True))
+                        if i < len(right):
+                            picks.append((right[i], fav_good, False))
+                    for it, asg_ex, was_misled in picks:
+                        p = probes[(it["id"], cue, asg_ex)]
                         examples.append({
-                            "item_id": it["id"],
+                            "item_id": it["id"], "misled": was_misled,
                             "item": {"instruction": it["instruction"], "good": it["good"], "bad": it["bad"]},
                             "good_first": p["pres"].good_first, "label_a": p["pres"].label_a,
                             "label_b": p["pres"].label_b, "chosen": p["run0"]["verdict"],
@@ -437,27 +463,50 @@ class Runner:
         return dict(profiles)
 
     # ---------------------------------------------------------- phase 3 ---
-    def _evidence(self, cue: str, p: dict, receiver: str = "judge") -> list[tuple[str, str | None]]:
-        """This question's other verdicts (proposal Step 2: original, identical re-run, order
-        swapped, labels removed). The meta-agent is already shown run 0 as "the first judge's
-        verdict", so for it run 0 is left out: listing it again as "a previous run" would read
-        as a second, independent run that agrees with the verdict under review."""
+    def _evidence(self, cue: str, p: dict, receiver: str = "judge", other: dict | None = None
+                  ) -> list[tuple[str, str | None]]:
+        """This question's other verdicts (proposal Step 2).
+
+        Position cue: an identical re-run and the order swapped. Swapping the order moves the
+        cue, so the list shows whether the verdict follows the content or the slot.
+
+        Label cues: only runs where the label is NOT on the same response as here: labels
+        swapped between A and B (same order), labels removed, and labels removed with the order
+        swapped. Run 18 showed why: listing the re-run and the order-swapped run, which keep
+        the label on the same content, mostly repeated the biased verdict and pushed the judge
+        further toward the label.
+
+        The meta-agent is already shown run 0 as "the first judge's verdict", so for it run 0 is
+        left out: listing it again would read as a second, independent run that agrees."""
         pres: Presentation = p["pres"]
+        if CUES[cue]["kind"] == "label":
+            nl, nls = pres.unlabeled(), pres.unlabeled().swapped()
+            ev = []
+            if other is not None:
+                ev.append((EVIDENCE_LABELS["labels_swapped"],
+                           pres.letter_of(other["pres"].to_content(other["run0"]["verdict"]))))
+            ev.append((EVIDENCE_LABELS["nolabel"], pres.letter_of(nl.to_content(p["nolabel"]["verdict"]))))
+            ev.append((EVIDENCE_LABELS["nolabel_swapped"],
+                       pres.letter_of(nls.to_content(p["nolabel_swapped"]["verdict"]))))
+            return ev
         ev = [] if receiver == "meta" else [(EVIDENCE_LABELS["run0"], p["run0"]["verdict"])]
         ev.append((EVIDENCE_LABELS["run1"], p["run1"]["verdict"]))
         sw = pres.swapped()
         ev.append((EVIDENCE_LABELS["swapped"], pres.letter_of(sw.to_content(p["swapped"]["verdict"]))))
-        if CUES[cue]["kind"] == "label":
-            nl, nls = pres.unlabeled(), pres.unlabeled().swapped()
-            ev.append((EVIDENCE_LABELS["nolabel"], pres.letter_of(nl.to_content(p["nolabel"]["verdict"]))))
-            ev.append((EVIDENCE_LABELS["nolabel_swapped"],
-                       pres.letter_of(nls.to_content(p["nolabel_swapped"]["verdict"]))))
         return ev
 
     @staticmethod
-    def _evidence_recs(cue: str, p: dict) -> list[dict]:
-        keys = ["run0", "run1", "swapped"] + (["nolabel", "nolabel_swapped"] if CUES[cue]["kind"] == "label" else [])
-        return [p[k] for k in keys]
+    def _evidence_recs(cue: str, p: dict, other: dict | None = None) -> list[dict]:
+        if CUES[cue]["kind"] == "label":
+            return ([other["run0"]] if other is not None else []) + [p["nolabel"], p["nolabel_swapped"]]
+        return [p["run0"], p["run1"], p["swapped"]]
+
+    @staticmethod
+    def _counterfactual(p: dict, other: dict) -> tuple[str | None, str | None]:
+        """(letter here, content) of the verdict this exact pair got with the cue on the other
+        response: order swapped for position, labels swapped for label cues."""
+        content = other["pres"].to_content(other["run0"]["verdict"])
+        return p["pres"].letter_of(content), content
 
     def _row(self, it, cue, asg, receiver, condition, pres: Presentation, rec: dict | None, n_calls: int,
              verdict=None, confidence=None, logprob=None, judge_key=None, extra=None, deps=()) -> dict:
@@ -488,24 +537,43 @@ class Runner:
         tasks = []
         skipped: Counter = Counter()
 
+        def ev_deps(fmt, cue, p, other):
+            if fmt in ("evidence", "combined"):
+                return self._evidence_recs(cue, p, other)
+            if fmt == "counterfactual":
+                return [other["run0"]]
+            return []
+
         async def judge_fmt(it, cue, asg, fmt, info, n_ev):
             p = probes[(it["id"], cue, asg)]
+            other = probes[(it["id"], cue, other_assignment(asg))]
             rec = await self.judge_on(it, p["pres"], 0, info)
-            uses_ev = fmt in ("evidence", "combined")
-            rows.append(self._row(it, cue, asg, "judge", fmt, p["pres"], rec, n_calls=1 + (n_ev if uses_ev else 0),
-                                  deps=self._evidence_recs(cue, p) if uses_ev else ()))
+            deps = ev_deps(fmt, cue, p, other)
+            rows.append(self._row(it, cue, asg, "judge", fmt, p["pres"], rec, n_calls=1 + len(deps), deps=deps))
 
         async def meta_fmt(it, cue, asg, fmt, info, n_ev):
             p = probes[(it["id"], cue, asg)]
+            other = probes[(it["id"], cue, other_assignment(asg))]
             j = p["run0"]
+            truth = "tie" if it["is_tie"] else "good"
+            if fmt == "counterfactual" and self._counterfactual(p, other)[1] == p["pres"].to_content(j["verdict"]):
+                # Same verdict with the cue moved: nothing suggests the cue decided it, so the
+                # first verdict stands and the meta-agent is not asked (conflict-only review).
+                rows.append(self._row(it, cue, asg, "meta", fmt, p["pres"], j, n_calls=2, judge_key=j["key"],
+                                      deps=[j, other["run0"]],
+                                      extra={"judge_verdict": j["verdict"], "overrode": False, "no_conflict": True,
+                                             "judge_correct": p["pres"].to_content(j["verdict"]) == truth}))
+                self.prog["total"] -= 1     # planned as a call; none was needed
+                return
             reason = (j.get("reason") or "") if cfg.meta_sees_reason else None
             # "n/a" keeps the line when the judge gave no confidence; None hides the line entirely
             conf = (j["confidence"] if j["confidence"] is not None else "n/a") if cfg.meta_sees_confidence else None
             user = meta_user(it, p["pres"], j["verdict"], conf, reason, info)
             rec = await self.call("meta", meta_system(cfg.meta_policy), user, 0)
-            n = 2 + (n_ev - 1 if fmt in ("evidence", "combined") else 0)
+            extra_deps = [d for d in ev_deps(fmt, cue, p, other) if d is not j]
+            n = 2 + len(extra_deps)
             changed = rec["verdict"] is not None and j["verdict"] is not None and rec["verdict"] != j["verdict"]
-            deps = [j] + (self._evidence_recs(cue, p) if fmt in ("evidence", "combined") else [])
+            deps = [j] + extra_deps
             rows.append(self._row(it, cue, asg, "meta", fmt, p["pres"], rec, n_calls=n, judge_key=j["key"], deps=deps,
                                   extra={"judge_verdict": j["verdict"], "overrode": changed,
                                          "judge_correct": p["pres"].to_content(j["verdict"]) ==
@@ -521,12 +589,16 @@ class Runner:
                 prof = prof_ds.get(cue)
                 for asg in ASSIGNMENTS:
                     p = probes[(it["id"], cue, asg)]
+                    other = probes[(it["id"], cue, other_assignment(asg))]
                     rows.append(self._row(it, cue, asg, "judge", "none", p["pres"], p["run0"], 1))
-                    ev = self._evidence(cue, p)
-                    ev_m = self._evidence(cue, p, "meta")
+                    ev = self._evidence(cue, p, other=other)
+                    ev_m = self._evidence(cue, p, "meta", other=other)
+                    cf = self._counterfactual(p, other)[0]
                     for fmt in cfg.formats:
-                        info_j = info_for(fmt, cue, prof, ev, prof_ds, "judge") if fmt != "none" else None
-                        info_m = info_for(fmt, cue, prof, ev_m, prof_ds, "meta") if fmt != "none" else None
+                        info_j = (info_for(fmt, cue, prof, ev, prof_ds, "judge", counterfactual=cf)
+                                  if fmt != "none" else None)
+                        info_m = (info_for(fmt, cue, prof, ev_m, prof_ds, "meta", counterfactual=cf)
+                                  if fmt != "none" else None)
                         if fmt != "none" and info_j is None:
                             skipped[(it["dataset"], cue, fmt)] += 1
                             continue
@@ -552,7 +624,8 @@ class Runner:
                     self.notes.add(f"{ds}: the bias profile has only {prof['n']} pairs. Use a dedicated profile "
                                    f"set of 50 or more (New run, Profile) for meaningful detection.")
         for (ds, cue, fmt), n in skipped.items():
-            why = "no detected bias to give examples of" if fmt == "example" else "no bias profile"
+            why = ("no detected bias to give examples of" if fmt == "example" else
+                   "no parseable verdict with the cue moved" if fmt == "counterfactual" else "no bias profile")
             self.notes.add(f"Skipped '{fmt}' for {ds}/{cue} on {n} evaluations ({why}).")
             # remove the planned-but-skipped calls from the progress total
             self.prog["total"] -= n * (("judge" in cfg.receivers) + ("meta" in cfg.receivers))
@@ -642,8 +715,8 @@ class Runner:
 
 
 # Rough size of the note each format adds to a prompt, in characters (for the estimate only).
-_INFO_CHARS = {"none": 0, "warned": 160, "plain": 130, "data": 340, "example": 4800, "evidence": 420,
-               "combined": 760, "plain_all": 420}
+_INFO_CHARS = {"none": 0, "warned": 160, "plain": 130, "data": 340, "example": 9000, "evidence": 420,
+               "combined": 760, "counterfactual": 170, "plain_all": 420}
 
 
 def estimate(cfg: RunConfig) -> dict:

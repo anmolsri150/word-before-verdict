@@ -149,10 +149,10 @@ def export_run(store, run_id: int, root: Path) -> Path | None:
     evals.sort(key=lambda e: (e["dataset"], e["item_id"], e["cue"], e["assignment"], e["receiver"], e["condition"]))
     keys = _run_call_keys(store, run, evals)
     calls = []
-    with store._lock:
-        for i in range(0, len(keys), 500):
-            chunk = keys[i:i + 500]
-            q = f"SELECT * FROM calls WHERE key IN ({', '.join('?' * len(chunk))})"
+    for i in range(0, len(keys), 500):
+        chunk = keys[i:i + 500]
+        q = f"SELECT * FROM calls WHERE key IN ({', '.join('?' * len(chunk))})"
+        with store._lock:     # per chunk, so a run starting meanwhile is not held up
             calls += [dict(r) for r in store._conn.execute(q, chunk)]
     # sorted by prompt, so neighbouring lines share text and compress several times better
     calls.sort(key=lambda c: (c.get("system") or "", c.get("user") or "", c.get("nonce") or 0, c["key"]))
@@ -363,6 +363,46 @@ def autosave(store, run_id: int) -> None:
         export_run(store, run_id, Path(root))
     except Exception as e:  # noqa: BLE001
         print(f"[archive] could not write run {run_id} to {root}: {type(e).__name__}: {e}")
+
+
+def rescore_all(store, root: Path | None = None, run_ids: list[int] | None = None) -> list[int]:
+    """Re-score finished runs scored by an older metrics version, from their stored verdicts
+    (no API calls). Your own runs are written back to results/; teammates' runs only change in
+    the local database, so their folders are never touched or forked."""
+    from .config import RunConfig
+    from .metrics import SCORING_VERSION, rescore
+    _init(store)
+    done = []
+    for r in store.list_runs():
+        if run_ids is not None and r["id"] not in run_ids:
+            continue
+        if r["status"] in ("running", "queued", "pausing"):
+            continue
+        run = store.get_run(r["id"])
+        m = run.get("metrics") if run else None
+        if not m or not m.get("table") or (run_ids is None and (m.get("scoring") or 1) >= SCORING_VERSION):
+            continue
+        rows = store.get_evals(r["id"], limit=10_000_000)
+        if not rows:
+            continue
+        try:
+            new = rescore(rows, m, RunConfig.from_dict(run["config"]))
+        except Exception as e:  # noqa: BLE001
+            print(f"[rescore] run {r['id']}: {type(e).__name__}: {e}")
+            continue
+        store.set_metrics_quiet(r["id"], new)
+        row = _map_row(store, r["id"])
+        # Only metrics.json changes; rewriting the whole folder (tens of MB of calls) would hold
+        # the database for minutes and stall any run started meanwhile.
+        if root is not None and row is not None and not row["theirs"]:
+            path = root / row["path"] / "metrics.json"
+            if path.parent.is_dir():
+                try:
+                    _write_json(path, new)
+                except Exception as e:  # noqa: BLE001
+                    print(f"[rescore] could not write {path}: {type(e).__name__}: {e}")
+        done.append(r["id"])
+    return done
 
 
 def forget_run(store, run_id: int, root: Path) -> None:

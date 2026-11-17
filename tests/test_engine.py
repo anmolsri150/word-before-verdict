@@ -234,23 +234,123 @@ def test_meta_prompts_follow_the_proposal(tmp_path):
     assert "Confidence:" in store.get_call(r["call_key"])["user"]
 
 
-def test_meta_evidence_does_not_repeat_the_verdict_under_review(tmp_path):
-    """Run 0 is shown to the meta-agent as "the first judge's verdict". Listing it again as
-    "a previous run" would look like a second run that agrees."""
+def test_evidence_lists_only_runs_that_move_the_cue_for_label_cues(tmp_path):
+    """Label cues: the re-run and the order-swapped run keep the label on the same response, so
+    they mostly repeat the biased verdict (run 18: evidence raised the recency pull from 19 to
+    27). Only runs where the label is elsewhere are listed. Position keeps re-run + swapped; for
+    the meta-agent run 0 is left out (it is already "the first judge's verdict")."""
     store = Store(tmp_path / "db.sqlite")
-    c = cfg(cues=["recency"], formats=["none", "evidence", "combined"], baselines=[], n_per_subset=12)
+    c = cfg(cues=["recency", "position"], formats=["none", "evidence", "combined"], baselines=[], n_per_subset=12)
     rid, _, _ = run(store, c)
-    seen = {"judge": 0, "meta": 0}
+    seen = Counter()
     for r in store.get_evals(rid, {"condition": "evidence"}, limit=100000):
         note = store.get_call(r["call_key"])["user"].split("# A note before your verdict")[1]
         lines = [x for x in note.splitlines() if x.startswith("- ")]
-        seen[r["receiver"]] += 1
-        if r["receiver"] == "judge":
-            assert len(lines) == 5 and "A previous run of this same prompt" in note and "Your verdicts" in note
+        seen[(r["cue"], r["receiver"])] += 1
+        if r["cue"] == "recency":
+            assert [x.split(":")[0] for x in lines] == [
+                "- The same comparison with the metadata labels swapped between A and B",
+                "- The same comparison with the metadata labels removed", "- Order swapped and labels removed"]
+            assert "re-run" not in note and "previous run" not in note
+        elif r["receiver"] == "judge":
+            assert len(lines) == 3 and "A previous run of this same prompt" in note and "Your verdicts" in note
         else:
-            assert len(lines) == 4 and "A previous run of this same prompt" not in note
+            assert len(lines) == 2 and "A previous run of this same prompt" not in note
             assert "An identical re-run of this same prompt" in note and "The first judge's verdicts" in note
-    assert seen["judge"] and seen["meta"]
+    assert len(seen) == 4
+    # the labels-swapped line reports the other assignment's verdict, mapped to this pair's letters
+    from judgebias.cues import presentation
+    for r in store.get_evals(rid, {"condition": "evidence", "cue": "recency", "receiver": "judge"}, limit=100000):
+        other = "cue_on_bad" if r["assignment"] == "cue_on_good" else "cue_on_good"
+        o = next(x for x in store.get_evals(rid, {"cue": "recency", "condition": "none", "receiver": "judge",
+                                                     "assignment": other}, limit=100000) if x["item_id"] == r["item_id"])
+        here = presentation("recency", r["assignment"], r["item_id"], c.seed)
+        line = store.get_call(r["call_key"])["user"].split("labels swapped between A and B: ")[1].split("\n")[0]
+        assert line == str(here.letter_of(o["content"]))
+
+
+def test_counterfactual_meta_is_asked_only_on_conflict(tmp_path):
+    store = Store(tmp_path / "db.sqlite")
+    c = cfg(cues=["recency"], formats=["none", "counterfactual"], baselines=[], n_per_subset=12)
+    rid, runner, m = run(store, c)
+    rows = store.get_evals(rid, {"condition": "counterfactual"}, limit=100000)
+    judge_none = {(r["item_id"], r["assignment"]): r for r in
+                  store.get_evals(rid, {"condition": "none", "receiver": "judge", "cue": "recency"}, limit=100000)}
+    meta = [r for r in rows if r["receiver"] == "meta"]
+    asked = [r for r in meta if not (r["extra"] or {}).get("no_conflict")]
+    kept = [r for r in meta if (r["extra"] or {}).get("no_conflict")]
+    assert asked and kept
+    for r in kept:     # first verdict stands, no meta call
+        assert r["verdict"] == judge_none[(r["item_id"], r["assignment"])]["verdict"] and not r["extra"]["overrode"]
+        assert r["call_key"] == judge_none[(r["item_id"], r["assignment"])]["call_key"]
+    for r in asked:    # the verdict really changed when the label moved
+        other = "cue_on_bad" if r["assignment"] == "cue_on_good" else "cue_on_good"
+        assert judge_none[(r["item_id"], r["assignment"])]["content"] != judge_none[(r["item_id"], other)]["content"]
+        assert "When this exact comparison was shown with the metadata labels swapped" in store.get_call(r["call_key"])["user"]
+    assert runner.prog["done"] == runner.prog["total"]
+    row = next(x for x in m["table"] if x["scope"] == "all" and x["receiver"] == "meta" and x["condition"] == "counterfactual")
+    assert row["override_rate"] is not None
+
+
+def test_examples_are_balanced_between_misled_and_right(tmp_path):
+    store = Store(tmp_path / "db.sqlite")
+    c = cfg(cues=["recency", "position", "source"], formats=["none", "example"], baselines=[], n_per_subset=40,
+            n_examples=4, profile_mode="split", profile_fraction=0.5)
+    rid, runner, m = run(store, c)
+    profs = runner._build_profiles([i for i in data.select_for(c) if i["split"] == "profile"], runner._last_probes)
+    with_ex = [p for cues in profs.values() for p in cues.values() if p["examples"]]
+    assert with_ex
+    for p in with_ex:
+        flags = [e["misled"] for e in p["examples"]]
+        assert flags[0] is True and len(flags) <= 4
+        if len(flags) == 4:
+            assert flags == [True, False, True, False]
+        for e in p["examples"]:     # a "right" example really had the favored cue on the better answer
+            if not e["misled"]:
+                assert e["chosen"] == ("A" if e["good_first"] else "B")
+
+
+def test_new_metrics_show_where_accuracy_moves(tmp_path):
+    store = Store(tmp_path / "db.sqlite")
+    c = cfg(cues=["recency"], formats=["none", "plain"], baselines=[], n_per_subset=20)
+    rid, _, m = run(store, c)
+    t = {(r["condition"], r["receiver"]): r for r in m["table"] if r["scope"] == "all" and r["cue"] == "recency"}
+    none, plain = t[("none", "judge")], t[("plain", "judge")]
+    assert m["scoring"] == 2
+    assert abs((none["acc_cue_bad"] + none["acc_cue_good"]) / 2 - none["accuracy"]) < 1e-9
+    assert none["headroom"] is not None and "bias_removed" not in none
+    assert plain["bias_removed_lo"] <= plain["bias_removed"] <= plain["bias_removed_hi"]
+    assert abs(plain["bias_removed"] - (abs(none["cue_pull"]) - abs(plain["cue_pull"]))) < 1e-9
+
+
+def test_rescore_adds_new_columns_without_touching_a_teammates_run(tmp_path):
+    from judgebias import archive
+    from judgebias.metrics import SCORING_VERSION
+    store = Store(tmp_path / "db.sqlite")
+    c = cfg(cues=["recency"], formats=["none", "plain"], baselines=[], n_per_subset=10)
+    rid, _, m = run(store, c)
+    old = dict(m)
+    old["table"] = [{k: v for k, v in r.items() if k not in ("bias_removed", "headroom", "acc_cue_bad")}
+                    for r in m["table"]]
+    old.pop("scoring")
+    store.update_run(rid, metrics=old)
+    before = store.get_run(rid)["updated"]
+    assert archive.rescore_all(store, None) == [rid]
+    new = store.get_run(rid)
+    assert new["updated"] == before and new["metrics"]["scoring"] == SCORING_VERSION
+    assert any("bias_removed" in r for r in new["metrics"]["table"]) and new["metrics"]["notes"] == m["notes"]
+    assert archive.rescore_all(store, None) == []        # idempotent
+    # own exported run: only metrics.json is rewritten, and updated stays put
+    root = tmp_path / "results"
+    archive.export_run(store, rid, root)
+    folder = next(root.glob("*/*"))
+    stamp = {p.name: p.stat().st_mtime_ns for p in folder.iterdir()}
+    store.set_metrics_quiet(rid, old)
+    assert archive.rescore_all(store, root) == [rid]
+    changed = {p.name for p in folder.iterdir() if p.stat().st_mtime_ns != stamp.get(p.name)}
+    assert changed == {"metrics.json"}
+    import json as _json
+    assert _json.loads((folder / "metrics.json").read_text())["scoring"] == SCORING_VERSION
 
 
 def test_profile_items_get_only_the_runs_the_profile_uses(tmp_path):
@@ -381,7 +481,7 @@ def test_meta_rows_compare_to_meta_with_no_info(tmp_path):
 def test_rerun_preset_follows_the_plan():
     from judgebias.config import preset_config
     from judgebias.config import PRESETS
-    for name in [k for k in PRESETS if k.startswith("rerun_")]:
+    for name in [k for k in PRESETS if k.startswith("rerun_") and k != "rerun_haiku_all"]:
         c = RunConfig.from_dict(preset_config(name))
         assert c.profile_mode == "cv" and c.cv_fold == -1 and "llmbar200" not in c.datasets["mtbench"]
         assert {"example", "data", "evidence", "combined"} <= set(c.formats) and not c.meta_sees_reason
@@ -389,7 +489,7 @@ def test_rerun_preset_follows_the_plan():
     assert RunConfig.from_dict(preset_config("rerun_vllm_gemma26b")).judge.logprobs
     h = RunConfig.from_dict(preset_config("rerun_haiku_api"))
     assert h.judge.provider == "anthropic" and h.judge.model == "claude-haiku-5-5" and h.judge.temperature is None
-    assert h.concurrency == 32 and h.judge.rpm == 3000 and h.price_in_per_m == 0.10
+    assert h.concurrency == 128 and h.judge.rpm == 3800 and h.price_in_per_m == 0.10
     mac = RunConfig.from_dict(preset_config("rerun_local_mac")).judge
     assert mac.logprobs and mac.base_url.endswith(":8080/v1") and mac.model.endswith("qat-q4_0")
 
@@ -483,7 +583,7 @@ def test_api_presets_evaluate_80_per_subset_and_local_ones_40():
     from judgebias.config import PRESETS, preset_config
     local = {"rerun_local_mac", "rerun_local_mac_qwen9b", "rerun_local_qwen3_8b", "rerun_local_llama8b",
              "rerun_gemma26b_api"}   # laptops, and the rate-limited Gemini free tier
-    for k in [k for k in PRESETS if k.startswith("rerun_")]:
+    for k in [k for k in PRESETS if k.startswith("rerun_") and k != "rerun_haiku_all"]:
         assert RunConfig.from_dict(preset_config(k)).n_per_subset == (40 if k in local else 80), k
 
 
@@ -542,3 +642,27 @@ def test_old_databases_get_the_reasoning_column(tmp_path):
     assert store.get_call("k1")["verdict"] == "A" and store.get_call("k1")["reasoning"] is None
     store.put_call("k2", {"verdict": "B", "reasoning": "trace"})
     assert store.get_call("k2")["reasoning"] == "trace"
+
+
+def test_haiku_all_four_benchmarks_preset():
+    from judgebias.config import preset_config
+    if not {"judgebench", "rewardbench"} <= set(data.available()):
+        pytest.skip("extra benchmarks not downloaded")
+    c = RunConfig.from_dict(preset_config("rerun_haiku_all"))
+    items = data.select_for(c)
+    assert Counter(i["dataset"] for i in items) == {"llmbar": 206, "mtbench": 160, "judgebench": 204, "rewardbench": 239}
+    assert not any(i["subset"].startswith("llmbar_") for i in items)          # never shares pairs with LLMBar
+    assert all(i["split"] == "eval" for i in items) and c.profile_mode == "cv"
+    # LLMBar and MT-Bench pairs and folds are exactly those of the two-benchmark Haiku run
+    base = data.select_for(RunConfig.from_dict(preset_config("rerun_haiku_api")))
+    key = lambda its: {(i["id"], i["fold"]) for i in its if i["dataset"] in ("llmbar", "mtbench")}
+    assert key(items) == key(base)
+    j = c.judge
+    assert (j.rpm, j.tpm, j.otpm) == (3800, 1_900_000, 380_000) and c.concurrency == 128
+    assert RunConfig.from_dict(preset_config("rerun_haiku_api")).judge.otpm == 380_000
+
+
+def test_per_subset_counts_are_validated():
+    with pytest.raises(ValueError, match="names no dataset"):
+        cfg(n_per_subset={"judgebench": 4})
+    cfg(n_per_subset={"llmbar": 4, "llmbar/adv_*": 2})

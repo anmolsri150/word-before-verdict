@@ -20,7 +20,8 @@ class ModelSettings:
     base_url: str | None = None       # openai_compat only
     api_key_env: str | None = None    # override which env var holds the key
     rpm: int | None = None            # client-side limit: requests per minute (None = no limit)
-    tpm: int | None = None            # client-side limit: tokens per minute (None = no limit)
+    tpm: int | None = None            # client-side limit: input tokens per minute (None = no limit)
+    otpm: int | None = None           # client-side limit: output tokens per minute (None = no limit)
     extra_body: dict | None = None    # openai / openai_compat: extra JSON merged into every request
                                       # (e.g. OpenRouter provider routing)
     thinking: bool | None = None      # None = provider default; True / False switches reasoning on / off
@@ -71,10 +72,12 @@ def split_think_tags(text: str | None) -> tuple[str | None, str | None]:
 
 
 class RetryableError(Exception):
-    def __init__(self, message: str, connection: bool = False, rate_limited: bool = False):
+    def __init__(self, message: str, connection: bool = False, rate_limited: bool = False,
+                 concurrency: bool = False):
         super().__init__(message)
         self.connection = connection
         self.rate_limited = rate_limited
+        self.concurrency = concurrency   # too many requests in flight at once (not a per-minute limit)
 
 
 class QuotaExhausted(Exception):
@@ -119,31 +122,79 @@ def find_rejected_param(message: str, present: set[str]) -> str | None:
 
 
 class RateLimiter:
-    """Sliding 60-second window over requests and tokens, shared by all concurrent calls.
+    """Sliding 60-second window over requests, input tokens and output tokens, shared by all
+    concurrent calls. Anthropic and Gemini meter input and output tokens separately.
 
-    Tokens are reserved from an estimate before the call (prompt chars / 3.5 + reply
-    allowance) and corrected to the real count afterwards, so a free-tier limit like
-    30 requests and 16K tokens per minute is respected instead of discovered via 429s.
+    Tokens are reserved from an estimate before the call (prompt chars / 3 for input, a reply
+    allowance for output) and corrected to the real counts afterwards, so a limit like 30
+    requests and 16K tokens per minute is respected instead of discovered via 429s.
     """
 
-    def __init__(self, rpm: int | None, tpm: int | None):
-        self.rpm, self.tpm = rpm, tpm
-        self.events: list[list[float]] = []   # [timestamp, tokens]
+    def __init__(self, rpm: int | None, tpm: int | None, otpm: int | None = None):
+        self.rpm, self.tpm, self.otpm = rpm, tpm, otpm
+        self.events: list[list[float]] = []   # [timestamp, input tokens, output tokens]
         self.lock = asyncio.Lock()
 
-    async def acquire(self, est_tokens: int) -> list[float]:
+    async def acquire(self, est_in: int, est_out: int = 0) -> list[float]:
+        # a single huge prompt must still be admissible
         if self.tpm:
-            est_tokens = min(est_tokens, self.tpm)   # a single huge prompt must still be admissible
+            est_in = min(est_in, self.tpm)
+        if self.otpm:
+            est_out = min(est_out, self.otpm)
         async with self.lock:
             while True:
                 now = time.monotonic()
                 self.events = [e for e in self.events if now - e[0] < 60]
-                used = sum(e[1] for e in self.events)
-                if (not self.rpm or len(self.events) < self.rpm) and (not self.tpm or used + est_tokens <= self.tpm):
-                    ev = [now, float(est_tokens)]
+                used_in = sum(e[1] for e in self.events)
+                used_out = sum(e[2] for e in self.events)
+                if ((not self.rpm or len(self.events) < self.rpm)
+                        and (not self.tpm or used_in + est_in <= self.tpm)
+                        and (not self.otpm or used_out + est_out <= self.otpm)):
+                    ev = [now, float(est_in), float(est_out)]
                     self.events.append(ev)
                     return ev
                 await asyncio.sleep(max(0.05, 60 - (now - self.events[0][0])) if self.events else 0.05)
+
+
+class ConcurrencyGate:
+    """Caps requests in flight, learning the cap from the API.
+
+    Some APIs limit how many requests an organization may have open at once (Anthropic:
+    "Number of concurrent requests ... has exceeded your organization's limit"), separately
+    from the per-minute limits and without publishing the number. The gate starts open; each
+    such rejection lowers the cap to 3/4 of what was in flight, and every `cap` successes in a
+    row at full load raise it by one, so it settles just under the real limit instead of hammering it."""
+
+    def __init__(self, ceiling: int | None = None):
+        self.limit: int | None = None
+        self.ceiling = ceiling
+        self.inflight = 0
+        self.streak = 0
+        self.cond = asyncio.Condition()
+
+    async def acquire(self) -> None:
+        async with self.cond:
+            await self.cond.wait_for(lambda: self.limit is None or self.inflight < self.limit)
+            self.inflight += 1
+
+    async def release(self, ok: bool) -> None:
+        async with self.cond:
+            saturated = self.limit is not None and self.inflight >= self.limit
+            self.inflight -= 1
+            # only a success at full load is evidence that the cap could be higher
+            if ok and saturated:
+                self.streak += 1
+                if self.streak >= self.limit and (self.ceiling is None or self.limit < self.ceiling):
+                    self.limit += 1
+                    self.streak = 0
+            self.cond.notify_all()
+
+    def shrink(self) -> int:
+        """Called by a request the API just rejected for concurrency (still counted in flight)."""
+        new = max(1, (self.inflight * 3) // 4)
+        self.limit = new if self.limit is None else max(1, min(self.limit - 1, new))
+        self.streak = 0
+        return self.limit
 
 
 class Provider:
@@ -155,6 +206,7 @@ class Provider:
     """
 
     max_attempts = 7
+    max_concurrency_retries = 60   # "too many at once" rejections are free to retry: nothing was processed
 
     def __init__(self, settings: ModelSettings):
         self.s = settings
@@ -163,7 +215,9 @@ class Provider:
         # Shared by every concurrent call on this provider: when one call is rate limited,
         # all of them pause, instead of each worker hammering the API on its own schedule.
         self._cooldown_until = 0.0
-        self.limiter = RateLimiter(settings.rpm, settings.tpm) if (settings.rpm or settings.tpm) else None
+        self.limiter = (RateLimiter(settings.rpm, settings.tpm, settings.otpm)
+                        if (settings.rpm or settings.tpm or settings.otpm) else None)
+        self.gate = ConcurrencyGate()
 
     async def _call(self, system: str, user: str, dropped: set[str]) -> LLMResponse:  # pragma: no cover
         raise NotImplementedError
@@ -175,18 +229,22 @@ class Provider:
         """`nonce` distinguishes identical re-runs in the cache; real APIs ignore it."""
         delay = 2.0
         last_err = "unknown error"
-        for attempt in range(self.max_attempts):
+        attempt = busy = 0
+        while attempt < self.max_attempts:
             wait = self._cooldown_until - time.monotonic()
             if wait > 0:
                 await asyncio.sleep(wait + random.random() * 0.5)
             ev = None
             if self.limiter:
-                ev = await self.limiter.acquire(int(len(system) + len(user)) // 3 + 150)
+                ev = await self.limiter.acquire((len(system) + len(user)) // 3, min(self.s.max_tokens, 150))
+            await self.gate.acquire()
+            ok = False
             t0 = time.monotonic()
             try:
                 r = await self._call(system, user, set(self.dropped))
+                ok = True
                 if ev is not None and (r.in_tokens or r.out_tokens):
-                    ev[1] = float((r.in_tokens or 0) + (r.out_tokens or 0))   # correct the reservation
+                    ev[1], ev[2] = float(r.in_tokens or 0), float(r.out_tokens or 0)   # correct the reservation
                 r.latency = time.monotonic() - t0
                 r.notes = sorted(self.notes)
                 return r
@@ -198,9 +256,25 @@ class Provider:
                 continue
             except RetryableError as e:
                 last_err = str(e)
+                if e.concurrency:
+                    # Nothing was processed; just too many open at once. Lower the cap and retry soon,
+                    # without the shared cool-down that a per-minute limit needs.
+                    if ev is not None:
+                        ev[1] = ev[2] = 0.0
+                    self.gate.shrink()
+                    self.notes.add("The API limits how many requests may be in flight at once; this run "
+                                   "lowered its parallel requests to fit and raised them again while calls "
+                                   "succeeded.")
+                    busy += 1
+                    if busy > self.max_concurrency_retries:
+                        attempt = self.max_attempts
+                        break
+                    await asyncio.sleep(0.5 + random.random())
+                    continue
+                attempt += 1
                 conn_failures = getattr(self, "_conn_failures", 0) + (1 if e.connection else 0)
                 self._conn_failures = conn_failures
-                if e.connection and attempt >= 2:
+                if e.connection and attempt >= 3:
                     # server unreachable (wrong base_url, Ollama not running, offline): fail fast
                     return LLMResponse(None, error=f"cannot reach the API: {last_err}"[:1000])
                 if e.rate_limited:
@@ -210,6 +284,8 @@ class Provider:
                 continue
             except Exception as e:  # noqa: BLE001  non-retryable (auth, bad model id, ...)
                 return LLMResponse(None, error=f"{type(e).__name__}: {e}"[:1000])
+            finally:
+                await self.gate.release(ok)
         return LLMResponse(None, error=f"gave up after retries: {last_err}"[:1000])
 
 
@@ -242,6 +318,8 @@ def classify(exc: Exception, present: set[str]) -> Exception:
     if code == 429 and ("perday" in low.replace(" ", "") or "requests per day" in low or "tokens per day" in low):
         # daily cap reached (e.g. Gemini free tier RPD): stop now, resume after the reset
         return QuotaExhausted("daily limit reached: " + msg[:560])
+    if code == 429 and "concurrent requests" in low:
+        return RetryableError(msg[:300], rate_limited=True, concurrency=True)
     if code == 429 or code == 529 or "overloaded" in low:
         return RetryableError(msg[:300], rate_limited=True)
     if code in (408, 409, 500, 502, 503, 504) or "timeout" in name:

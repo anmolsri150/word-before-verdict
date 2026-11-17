@@ -1,0 +1,106 @@
+{
+ "author": "nandish-chokshi",
+ "config": {
+  "baselines": [
+   "swap_tie",
+   "majority",
+   "swap_synthesize",
+   "blind"
+  ],
+  "concurrency": 8,
+  "cues": [
+   "position",
+   "recency",
+   "source"
+  ],
+  "cv_fold": -1,
+  "datasets": {
+   "judgebench": [
+    "livebench_reasoning",
+    "mmlu_pro_math",
+    "mmlu_pro_law"
+   ],
+   "llmbar": [
+    "adv_neighbor",
+    "adv_gptinst",
+    "adv_manual"
+   ],
+   "mtbench": [
+    "clear",
+    "tie"
+   ],
+   "rewardbench": [
+    "alpacaeval_length",
+    "alpacaeval_hard"
+   ]
+  },
+  "formats": [
+   "none",
+   "warned",
+   "plain",
+   "data",
+   "example",
+   "evidence",
+   "combined"
+  ],
+  "judge": {
+   "api_key_env": "AZURE_OPENAI_API_KEY",
+   "base_url": "https://cs546-ncus.openai.azure.com/openai/v1/",
+   "extra_body": null,
+   "logprobs": true,
+   "max_tokens": 256,
+   "model": "gpt-4.1-mini",
+   "provider": "openai_compat",
+   "reasoning_effort": null,
+   "rpm": 90,
+   "structured": true,
+   "temperature": 0.0,
+   "tpm": 90000
+  },
+  "meta": null,
+  "meta_policy": "neutral",
+  "meta_sees_confidence": false,
+  "meta_sees_reason": false,
+  "n_examples": 3,
+  "n_folds": 5,
+  "n_per_subset": 80,
+  "name": "rerun: gpt-4.1-mini (Azure, logprobs)",
+  "price_in_per_m": 0.4,
+  "price_out_per_m": 1.6,
+  "profile_alpha": 0.05,
+  "profile_fraction": 0.3,
+  "profile_mode": "cv",
+  "profile_n": 100,
+  "profile_subsets": null,
+  "receivers": [
+   "judge",
+   "meta"
+  ],
+  "seed": 0
+ },
+ "counts": {
+  "calls": 58879,
+  "evals": 66862
+ },
+ "created": 1794870539.5081432,
+ "error": null,
+ "format": 1,
+ "name": "rerun: gpt-4.1-mini (Azure, logprobs)",
+ "progress": {
+  "cached": 392,
+  "dedup": 7328,
+  "done": 66315,
+  "errors": 130,
+  "in_tokens": 60685077,
+  "last_error": "BadRequestError: Error code: 400 - The response was filtered due to the prompt triggering Azure OpenAI's content management policy. Please modify your prompt and retry. To learn more about our content filtering policies please read our documentation: https://go.microsoft.com/fwlink/?linkid=2198766",
+  "new_calls": 58595,
+  "out_tokens": 3686121,
+  "phase": "done",
+  "started": 1794802160.64063,
+  "total": 66315,
+  "truncated": 5
+ },
+ "status": "done",
+ "uid": "7c8bb374a1fb4852aa9239b782ce4ec8",
+ "updated": 1794870687.750967
+}

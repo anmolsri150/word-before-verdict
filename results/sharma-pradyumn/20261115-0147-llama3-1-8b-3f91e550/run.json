@@ -1,0 +1,85 @@
+{
+ "author": "sharma-pradyumn",
+ "config": {
+  "baselines": [
+   "swap_tie",
+   "blind"
+  ],
+  "concurrency": 2,
+  "cues": [
+   "position",
+   "recency"
+  ],
+  "datasets": {
+   "llmbar": [
+    "adv_neighbor",
+    "adv_gptinst"
+   ]
+  },
+  "formats": [
+   "none",
+   "warned",
+   "plain",
+   "data",
+   "example",
+   "evidence",
+   "combined"
+  ],
+  "judge": {
+   "api_key_env": null,
+   "base_url": "http://localhost:11434/v1",
+   "extra_body": null,
+   "logprobs": false,
+   "max_tokens": 400,
+   "model": "llama3.1:8b",
+   "provider": "openai_compat",
+   "reasoning_effort": null,
+   "rpm": null,
+   "structured": true,
+   "temperature": 0,
+   "tpm": null
+  },
+  "meta": null,
+  "meta_sees_confidence": false,
+  "meta_sees_reason": false,
+  "n_examples": 3,
+  "n_per_subset": 40,
+  "name": "demo: llama3.1:8b (local)",
+  "price_in_per_m": null,
+  "price_out_per_m": null,
+  "profile_alpha": 0.05,
+  "profile_fraction": 0.3,
+  "profile_mode": "dedicated",
+  "profile_n": 60,
+  "profile_subsets": null,
+  "receivers": [
+   "judge",
+   "meta"
+  ],
+  "seed": 0
+ },
+ "counts": {
+  "calls": 5446,
+  "evals": 5040
+ },
+ "created": 1794707262.8994691,
+ "error": null,
+ "format": 1,
+ "name": "demo: llama3.1:8b (local)",
+ "progress": {
+  "cached": 228,
+  "dedup": 620,
+  "done": 6060,
+  "errors": 0,
+  "in_tokens": 3260974,
+  "last_error": null,
+  "new_calls": 5212,
+  "out_tokens": 330381,
+  "phase": "done",
+  "started": 1794707262.923437,
+  "total": 6060
+ },
+ "status": "done",
+ "uid": "3f91e550139f46dd9bf8366d0c635884",
+ "updated": 1794738149.35423
+}

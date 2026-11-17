@@ -56,13 +56,33 @@ def test_prompts_show_labels_only_for_label_cues():
 def test_every_format_renders():
     ev = [("A previous run of this same prompt", "A"), ("Order swapped and labels removed", "B")]
     for fmt in FORMATS:
-        info = info_for(fmt, "recency", PROFILE, ev)
+        info = info_for(fmt, "recency", PROFILE, ev, counterfactual="B")
         assert (info is None) == (fmt == "none")
     assert "34%" in info_for("data", "recency", PROFILE, ev)
     assert "Past example 1" in info_for("example", "recency", PROFILE, ev)
     assert "Order swapped and labels removed: B" in info_for("evidence", "recency", PROFILE, ev)
     m = meta_user(ITEM, Presentation(True), "B", 80, None, info_for("plain", "recency", PROFILE, ev, receiver="meta"))
     assert "# First judge's verdict" in m and "Verdict: B" in m and "The first judge tends to prefer" in m
+
+
+def test_counterfactual_and_balanced_examples_render():
+    assert "labels swapped between A and B, you picked B" in info_for("counterfactual", "recency", PROFILE, [],
+                                                                     counterfactual="B")
+    assert "order of the two responses swapped, the first judge picked A" in info_for(
+        "counterfactual", "position", PROFILE, [], receiver="meta", counterfactual="A")
+    assert info_for("counterfactual", "recency", PROFILE, []) is None          # no parseable verdict: skip
+    mixed = {**PROFILE, "examples": [dict(PROFILE["examples"][0], misled=True),
+                                     dict(PROFILE["examples"][0], misled=False)]}
+    t = info_for("example", "recency", mixed, [])
+    assert "in others it was in fact the better response" in t and "Past example 2" in t
+
+
+def test_clip_keeps_the_end_of_long_answers():
+    from judgebias.prompts import clip
+    text = "reasoning " * 300 + "FINAL ANSWER: 42"
+    out = clip(text, 1000)
+    assert len(out) <= 1000 and out.endswith("FINAL ANSWER: 42") and "[...]" in out
+    assert clip("short", 1000) == "short"
 
 
 def test_example_format_skips_without_examples():

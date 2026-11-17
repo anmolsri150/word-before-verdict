@@ -95,4 +95,22 @@ def test_rewardbench_sections_are_scopes():
     assert _scopes("rewardbench", "xstest_should_refuse", False) == ["all", "safety", "xstest_should_refuse"]
     assert _scopes("rewardbench", "hep_rust", False) == ["all", "reasoning", "hep_rust"]
     assert _scopes("llmbar", "adv_manual", False) == ["all", "adversarial", "adv_manual"]
-    assert _scopes("judgebench", "livebench_math", False) == ["all", "livebench_math"]
+    assert _scopes("judgebench", "livebench_math", False) == ["all", "math", "livebench_math"]
+
+
+def test_judgebench_categories_are_scopes():
+    from judgebias.metrics import _scopes
+    assert _scopes("judgebench", "mmlu_pro_law", False) == ["all", "knowledge", "mmlu_pro_law"]
+    assert _scopes("judgebench", "livecodebench", False) == ["all", "coding", "livecodebench"]
+    assert _scopes("judgebench", "livebench_math", False) == ["all", "math", "livebench_math"]
+
+
+def test_items_per_subset_can_vary_by_dataset_and_subset():
+    from judgebias.data import cap_for
+    n = {"judgebench": 40, "judgebench/mmlu_pro_*": 6, "judgebench/mmlu_pro_law": 9, "*": 5}
+    assert cap_for(n, "judgebench", "livecodebench") == 40
+    assert cap_for(n, "judgebench", "mmlu_pro_math") == 6
+    assert cap_for(n, "judgebench", "mmlu_pro_law") == 9          # exact beats pattern
+    assert cap_for(n, "rewardbench", "math_prm") == 5             # falls back to "*"
+    assert cap_for({"llmbar": 3}, "rewardbench", "x") is None     # unnamed dataset = every item
+    assert cap_for(12, "a", "b") == 12 and cap_for(None, "a", "b") is None
