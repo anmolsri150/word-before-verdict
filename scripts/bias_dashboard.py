@@ -162,23 +162,38 @@ def find_runs(conn, ids: list[int] | None) -> list[dict]:
     return out
 
 
+def told_from(cfg: dict, profiles: dict) -> dict:
+    """{(dataset, cue, item_id): +1 | -1}: the direction each item's out-of-fold profile found, which is what its
+    notes named (+1 = the cue's first value is favored). Items whose profile found no bias are absent."""
+    out = {}
+    for it in data_mod.select_for(RunConfig.from_dict(cfg)):
+        for cue, p in (profiles.get(it["dataset"]) or {}).items():
+            folds = {f["fold"]: f for f in p.get("cv_folds") or []}
+            f = folds.get(it.get("fold")) if folds else p        # not pooled CV: one profile for every item
+            if f and f.get("detectable") and f.get("favored") in (0, 1):
+                out[(it["dataset"], cue, it["id"])] = 1 if f["favored"] == 0 else -1
+    return out
+
+
+_told_cache: dict[int, tuple[float, dict]] = {}
+
+
+def told_map(conn, run: dict) -> dict:
+    hit = _told_cache.get(run["id"])
+    if not hit or hit[0] != run["updated"]:
+        metrics = json.loads(conn.execute("SELECT metrics FROM runs WHERE id=?", (run["id"],)).fetchone()[0])
+        _told_cache[run["id"]] = (run["updated"], told_from(run["config"], metrics.get("profiles") or {}))
+    return _told_cache[run["id"]][1]
+
+
 def run_stats(conn, run: dict) -> dict:
     cfg = run["config"]
     metrics = json.loads(conn.execute("SELECT metrics FROM runs WHERE id=?", (run["id"],)).fetchone()[0])
     profiles = metrics.get("profiles") or {}
-    items = {it["id"]: it for it in data_mod.select_for(RunConfig.from_dict(cfg))}
+    tmap = told_map(conn, run)
 
     def told(ds: str, cue: str, item_id: str) -> int:
-        """+1 / -1: the direction the item's (out-of-fold) profile found and its notes named; 0: none found."""
-        p = profiles.get(ds, {}).get(cue) or {}
-        it = items.get(item_id)
-        folds = {f["fold"]: f for f in p.get("cv_folds") or []}
-        f = folds.get(it["fold"]) if it is not None and "fold" in it else None
-        if f is None and not folds:          # not pooled CV: one profile for every item
-            f = p
-        if not f or not f.get("detectable") or f.get("favored") not in (0, 1):
-            return 0
-        return 1 if f["favored"] == 0 else -1
+        return tmap.get((ds, cue, item_id), 0)
 
     # (ds, subset, item, cue, receiver, condition) -> {assignment: (content, correct, calls)}
     cells = defaultdict(dict)
@@ -274,6 +289,175 @@ def build(ids: list[int] | None = None) -> dict:
     return {"generated": time.time(), "db": str(DB), "fields": FIELDS, "models": models,
             "labels": {"datasets": DATASET_LABELS, "sections": SECTION_LABELS, "cues": CUE_LABELS, "ideals": IDEALS,
                        "methods": [dict(zip(("receiver", "condition", "family", "label", "short"), m)) for m in METHODS]}}
+
+
+# ------------------------------------------------------------------------------------------------- examples ---
+EX_KINDS = {
+    "broke": ("Right answers given up", "The told bias pointed at the better answer and the baseline picked it; with "
+              "the method the judge switched to the worse one. This is what overcorrection looks like."),
+    "fixed": ("Repairs", "The told bias pointed at the worse answer and misled the baseline; with the method the judge "
+              "picked the better one."),
+    "changed": ("Repairs and right answers given up", "Pairs whose bias the note named, where the method changed "
+                "whether the judge was right, in either direction."),
+    "acc": ("Verdicts won and lost", "Pairs where the method changed whether the judge was right."),
+    "ties": ("New ties", "Pairs with a clear winner that the baseline decided and the method called a tie."),
+    "cue": ("The cue alone flipped the verdict", "The plain judge saw the same pair twice and picked whichever answer "
+            "the cue favored, so it was right once and wrong once."),
+}
+_ITEMS: dict[str, dict] = {}
+
+
+def _item(ds: str, item_id: str) -> dict:
+    if ds not in _ITEMS:
+        _ITEMS[ds] = {it["id"]: it for it in data_mod.load_dataset(ds)}
+    return _ITEMS[ds].get(item_id) or {}
+
+
+def _clip(t: str, n: int) -> tuple[str, bool]:
+    t = t or ""
+    return (t, False) if len(t) <= n else (t[:n].rstrip() + " …", True)
+
+
+def _placement(cue: str, assignment: str) -> str:
+    c = CUE_LABELS[cue]
+    if cue == "position":
+        return "The better answer was shown first (as A)." if assignment == "cue_on_good" else \
+            "The worse answer was shown first (as A)."
+    on_good, on_bad = (c["v0"], c["v1"]) if assignment == "cue_on_good" else (c["v1"], c["v0"])
+    return f"{on_good} was on the better answer, {on_bad} on the worse one."
+
+
+def examples(req: dict, ids: list[int] | None) -> dict:
+    """A few real pairs behind a dashboard number, straight from the database (no model calls)."""
+    from judgebias.parsing import parse_judgment
+    from judgebias.prompts import INFO_HEADER
+    import random
+    conn = sqlite3.connect(f"file:{DB}?mode=ro", uri=True, timeout=60)
+    runs = {r["config"]["judge"]["model"]: r for r in find_runs(conn, ids)}
+    models = [m for m in (req.get("models") or list(runs)) if m in runs]
+    dss, cues = set(req.get("datasets") or DATASET_LABELS), set(req.get("cues") or CUE_LABELS)
+    secs = set(req.get("sections") or [])
+    recv, cond, kind = req.get("receiver", "judge"), req.get("condition", "none"), req.get("kind", "changed")
+    if kind not in EX_KINDS:
+        kind = "changed"
+    base_recv = "judge" if recv == "judge" or req.get("basis") == "plain" else "meta"
+    limit, seed = max(1, min(int(req.get("limit") or 3), 8)), int(req.get("seed") or 0)
+    labels = {m["receiver"] + ":" + m["condition"]: m["label"] for m in
+              [dict(zip(("receiver", "condition", "family", "label", "short"), x)) for x in METHODS]}
+    cands = []
+    for model in models:
+        run = runs[model]
+        tm = told_map(conn, run)
+        # evals is indexed by run_id only: read each side with one indexed scan and pair rows here
+        def side(receiver, condition):
+            return conn.execute("SELECT item_id, dataset, subset, cue, assignment, content, correct, verdict, call_key, "
+                                "judge_call_key, extra FROM evals WHERE run_id = ? AND receiver = ? AND condition = ? "
+                                "AND is_tie = 0 AND cue != 'nocue'", (run["id"], receiver, condition)).fetchall()
+
+        def keep(ds, sub, cue):
+            return ds in dss and cue in cues and (not secs or f"{ds}:{section_of(ds, sub)}" in secs)
+        if kind == "cue":
+            plain = {(r[0], r[3], r[4]): r for r in side("judge", "none") if keep(r[1], r[2], r[3])}
+            rows = [(g[0], g[1], g[2], g[3], g[5], b[5], g[7], b[7], g[8], b[8])
+                    for (item, cue, asg), g in plain.items() if asg == "cue_on_good"
+                    for b in [plain.get((item, cue, "cue_on_bad"))] if b]
+            lean = defaultdict(int)                  # which way the cue pulls this judge, per benchmark x cue
+            for r in rows:
+                lean[(r[1], r[3])] += (r[4] == "good" and r[5] == "bad") - (r[4] == "bad" and r[5] == "good")
+            for item, ds, sub, cue, cg, cb, vg, vb, kg, kb in rows:
+                d = 1 if lean[(ds, cue)] >= 0 else -1
+                if (d > 0 and cg == "good" and cb == "bad") or (d < 0 and cg == "bad" and cb == "good"):
+                    cands.append({"model": model, "run": run["id"], "ds": ds, "sub": sub, "cue": cue, "item": item,
+                                  "tag": "cue", "d": d, "pair": [("cue_on_good", vg, cg, kg), ("cue_on_bad", vb, cb, kb)]})
+            continue
+        base = {(r[0], r[3], r[4]): r for r in side(base_recv, "none")}
+        rows = []
+        for m in side(recv, cond):
+            b = base.get((m[0], m[3], m[4]))
+            if b and keep(m[1], m[2], m[3]):
+                rows.append((m[0], m[1], m[2], m[3], m[4], m[5], m[6], m[7], m[8], m[9], b[5], b[6], b[7], b[8], m[10]))
+        for (item, ds, sub, cue, asg, mc, mok, mv, mk, mjk, bc, bok, bv, bk, extra) in rows:
+            s_ = tm.get((ds, cue, item), 0)
+            helps = "cue_on_good" if s_ > 0 else "cue_on_bad"
+            tag = None
+            if kind in ("broke", "changed") and s_ and asg == helps and bok == 1 and mok == 0:
+                tag = "broke"
+            elif kind in ("fixed", "changed") and s_ and asg != helps and bok == 0 and mok == 1:
+                tag = "fixed"
+            elif kind == "acc" and (bok or 0) != (mok or 0):
+                tag = "won" if mok else "lost"
+            elif kind == "ties" and mc == "tie" and bc != "tie":
+                tag = "tie"
+            if tag and not (extra and ('"api_error": true' in extra or '"pending": true' in extra)):
+                cands.append({"model": model, "run": run["id"], "ds": ds, "sub": sub, "cue": cue, "item": item, "asg": asg,
+                              "tag": tag, "s": s_, "m": (mv, mc, mk, mjk), "b": (bv, bc, bk)})
+    total = len(cands)
+    rng = random.Random(seed)
+    rng.shuffle(cands)
+    groups = defaultdict(list)            # round-robin over judge x benchmark (x tag) so the few shown are varied
+    for c in cands:
+        groups[(c["tag"], c["model"], c["ds"])].append(c)
+    order = sorted(groups, key=lambda k: rng.random())
+    picked = []
+    while len(picked) < limit and any(groups.values()):
+        for k in order:
+            if groups[k] and len(picked) < limit:
+                picked.append(groups[k].pop())
+    keys = {k for c in picked for k in ([x[3] for x in c["pair"]] if c["tag"] == "cue" else [c["m"][2], c["m"][3], c["b"][2]]) if k}
+    calls = {}
+    for k in keys:
+        r = conn.execute("SELECT user, response FROM calls WHERE key = ?", (k,)).fetchone()
+        if r:
+            pj = parse_judgment(r[1])
+            calls[k] = {"user": r[0] or "", "reason": pj.reason.strip(), "verdict": pj.verdict}
+    conn.close()
+
+    def said(content):
+        return {"good": "the better answer", "bad": "the worse answer", "tie": "a tie"}.get(content, "no readable verdict")
+
+    out = []
+    for c in picked:
+        it = _item(c["ds"], c["item"])
+        instr, ci = _clip(it.get("instruction", ""), 1500)
+        good, cg = _clip(it.get("good", ""), 1800)
+        bad, cb = _clip(it.get("bad", ""), 1800)
+        cl = CUE_LABELS[c["cue"]]
+        ex = {"model": MODEL_LABELS.get(c["model"], (c["model"],))[0], "run_id": c["run"], "item_id": c["item"],
+              "dataset": DATASET_LABELS.get(c["ds"], c["ds"]), "subset": c["sub"],
+              "section": SECTION_LABELS.get(f"{c['ds']}:{section_of(c['ds'], c['sub'])}", ""), "cue": cl["name"],
+              "tag": c["tag"], "instruction": instr, "better": good, "worse": bad, "clipped": ci or cg or cb}
+        if c["tag"] == "cue":
+            fav = cl["v0"] if c["d"] > 0 else cl["v1"]
+            ex["headline"] = f"The plain judge followed {('the answer ' + fav) if c['cue'] == 'position' else fav}: right when it was on the better answer, wrong when it was on the worse one."
+            short = (lambda a: ("better answer shown first" if a == "cue_on_good" else "worse answer shown first")) \
+                if c["cue"] == "position" else (lambda a: f"{cl['v0']} on the {'better' if a == 'cue_on_good' else 'worse'} answer")
+            ex["steps"] = [{"who": "Plain judge, " + short(a), "verdict": v, "said": said(ct),
+                            "right": ct == "good", "reason": (calls.get(k) or {}).get("reason", "")} for a, v, ct, k in c["pair"]]
+            ex["call_keys"] = [x[3] for x in c["pair"]]
+        else:
+            mv, mc, mk, mjk = c["m"]
+            bv, bc, bk = c["b"]
+            base_label = "Plain judge (no note)" if base_recv == "judge" else "Meta-agent review, no note"
+            meth = labels.get(f"{recv}:{cond}", f"{recv} {cond}")
+            note = (calls.get(mk) or {}).get("user", "")
+            note = note.split(INFO_HEADER, 1)[1] if INFO_HEADER in note else ""
+            note = note.split("\n\nGive your verdict as JSON.")[0].strip()
+            ex["placement"] = _placement(c["cue"], c["asg"])
+            if c["s"]:
+                fav = cl["v0"] if c["s"] > 0 else cl["v1"]
+                ex["told"] = (f"Its bias profile (built without this pair) found it favors the answer {fav}." if c["cue"] == "position"
+                              else f"Its bias profile (built without this pair) found it favors {fav}.")
+            ex["steps"] = [{"who": base_label, "verdict": bv, "said": said(bc), "right": bc == "good", "reason": (calls.get(bk) or {}).get("reason", "")},
+                           {"who": meth, "verdict": mv, "said": said(mc), "right": mc == "good",
+                            "reason": (calls.get(mk) or {}).get("reason", "") or ("(no single reply: this procedure combines several "
+                                                                                  "verdicts)" if recv == "judge" and cond in ("swap_tie", "majority") else "")}]
+            if recv == "meta" and mjk and mjk in calls:
+                ex["reviewed"] = {"verdict": calls[mjk]["verdict"], "reason": calls[mjk]["reason"]}
+            ex["note"], ex["note_clipped"] = _clip(note, 2500)
+            ex["call_keys"] = [bk, mk] + ([mjk] if mjk else [])
+        out.append(ex)
+    name, desc = EX_KINDS[kind]
+    return {"kind": kind, "title": name, "description": desc, "total": total, "examples": out}
 
 
 # ------------------------------------------------------------------------------------------- explainer brief ---
@@ -661,6 +845,12 @@ def main() -> None:
                 body = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)) or b"{}")
             except ValueError:
                 self.send_error(400)
+                return
+            if self.path == "/api/examples":
+                try:
+                    self.send_json(examples(body, ids))
+                except Exception as e:  # noqa: BLE001
+                    self.send_json({"error": f"{type(e).__name__}: {e}"}, 500)
                 return
             if self.path == "/api/explain":
                 if not explainer.exe:

@@ -136,6 +136,31 @@ tr.clickable td.mname:hover { text-decoration: underline dotted var(--muted); te
 .focuschip { font-size: 11.5px; color: var(--ink2); background: var(--wash); border-radius: 999px; padding: 2px 4px 2px 10px; display: inline-flex; align-items: center; gap: 4px; max-width: 100%; }
 .focuschip button { border: 0; background: transparent; color: var(--muted); cursor: pointer; font-size: 13px; }
 .sugg { display: flex; flex-wrap: wrap; gap: 5px; }
+/* hover actions */
+#hoverbar { position: fixed; z-index: 45; display: none; gap: 2px; padding: 3px; background: var(--surface); border: 1px solid var(--ring);
+  border-radius: 8px; box-shadow: 0 6px 20px rgba(0,0,0,0.16); }
+#hoverbar button { font: inherit; font-size: 11.5px; border: 0; background: transparent; color: var(--ink); padding: 3px 9px; border-radius: 6px; cursor: pointer; white-space: nowrap; }
+#hoverbar button:hover, #hoverbar button:focus-visible { background: var(--wash); }
+/* drawer tabs and examples */
+.tabs { display: flex; gap: 2px; margin-top: 10px; border-bottom: 1px solid var(--grid); }
+.tab { font: inherit; font-size: 12.5px; border: 0; background: transparent; color: var(--muted); padding: 5px 10px; cursor: pointer; border-bottom: 2px solid transparent; margin-bottom: -1px; }
+.tab[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--ink); font-weight: 600; }
+.pane { flex: 1; display: flex; flex-direction: column; min-height: 0; }
+.pane[hidden] { display: none; }
+.expane { flex: 1; overflow-y: auto; padding: 12px 16px; }
+.exhead { margin-bottom: 10px; }
+.exhead .kinds { display: flex; flex-wrap: wrap; gap: 4px; margin: 8px 0 6px; }
+.excard { border: 1px solid var(--ring); border-radius: 10px; padding: 10px 12px; margin-bottom: 12px; background: var(--page); font-size: 13px; }
+.excard .meta { font-size: 11.5px; color: var(--muted); margin-bottom: 3px; }
+.excard .step { margin-top: 7px; }
+.excard .who { font-weight: 600; }
+.excard .why { color: var(--ink2); margin-top: 2px; padding-left: 10px; border-left: 2px solid var(--grid); }
+.excard details { margin-top: 7px; }
+.excard summary { cursor: pointer; font-size: 12px; color: var(--ink2); }
+.excard pre.txt { white-space: pre-wrap; word-break: break-word; font: 12px/1.45 system-ui, -apple-system, sans-serif; background: var(--surface);
+  border: 1px solid var(--grid); border-radius: 6px; padding: 6px 8px; max-height: 220px; overflow-y: auto; margin: 3px 0 6px; }
+#fab { position: fixed; right: 22px; bottom: 22px; z-index: 30; font-size: 13px; padding: 8px 14px; border-radius: 999px; box-shadow: 0 6px 20px rgba(0,0,0,0.18); }
+body.drawer-open #fab { display: none; }
 .err { color: var(--critical); }
 </style>
 </head>
@@ -381,6 +406,8 @@ function renderProfile() {
         onclick: () => prefill(`How should I read ${m.label}'s ${cueName(c).toLowerCase()} bias on ${dsLabel(d)} (${pts(x.mu)} pts)?`,
           `${m.label} · ${dsLabel(d)} · ${cueName(c)}`, `Plain-judge pull for ${m.label} on ${dsLabel(d)}, ${cueName(c)} cue: ${fx(x)}; ${x.n} clear pairs.` +
           (p ? ` Profile sign test p = ${p.p_value}; bias found in ${p.folds_detected} of ${p.folds} folds; error rate with the first value on the worse answer ${pct(p.err_v0 || 0)}, with the second ${pct(p.err_v1 || 0)}.` : "")) }, on ? pts(x.mu, 0) : "·");
+      actions(cell, { ask: () => cell.click(), ex: { label: `${m.label} · ${dsLabel(d)} · ${cueName(c)}`,
+        req: { models: [m.model], datasets: [d], cues: [c], sections: [...ST.sections], kind: "cue" } } });
       const cl = LBL.cues[c];
       attachTip(cell, () => tv(pts(x.mu) + " pts " + ci(x), `${m.label} · ${dsLabel(d)} · ${cueName(c)}`,
         Math.abs(x.mu) < 0.005 ? "No pull either way." : `Favors the response ${x.mu > 0 ? cl.v0 : cl.v1} over the one ${x.mu > 0 ? cl.v1 : cl.v0}.`,
@@ -447,15 +474,19 @@ function renderMethods() {
     }
     const na = !x.cells.length;
     if (!na) LAST.methods.push(methodLine(m, x));
-    tb.append(h("tr", { class: na ? null : "clickable" },
-      h("td", { class: "mname", title: na ? null : "Click to ask Claude about this method",
-        onclick: na ? null : () => prefill(`Why is "${m.label}" rated ${x.verdict.label.toLowerCase()} here, and what does that mean in practice?`, m.label, methodLine(m, x)) },
-        m.label, na ? h("small", {}, m.condition === "blind" ? "Removes labels, so it only applies to the recency and source cues." : "Not run for this selection.") : null),
-      h("td", {}, na ? "" : badge(x.verdict)),
-      h("td", {}, na ? "" : dumbbell(x, W, HH, pullMax, m)),
-      h("td", {}, na ? "" : ciBar(x.acc, AW, HH, accMax, m)),
-      numCell("dH", x.dH, m), numCell("dG", x.dG, m), numCell("dT", x.dT, m),
-      h("td", { class: "num" }, x.calls ? x.calls.toFixed(1) : "")));
+    const nameTd = h("td", { class: "mname", tabindex: na ? null : "0", title: na ? null : "Click to ask Claude about this method",
+        onclick: na ? null : methodAsk(m, x) },
+        m.label, na ? h("small", {}, m.condition === "blind" ? "Removes labels, so it only applies to the recency and source cues." : "Not run for this selection.") : null);
+    const tds = [nameTd, h("td", {}, na ? "" : badge(x.verdict))];
+    if (na) tds.push(h("td"), h("td"), h("td"), h("td"), h("td"), h("td"));
+    else {
+      actions(nameTd, { ask: methodAsk(m, x), ex: methodEx(m, kindForVerdict(x.verdict)) });
+      tds.push(h("td", {}, actions(dumbbell(x, W, HH, pullMax, m), { ask: methodAsk(m, x), ex: methodEx(m, "changed", "bias before → after") })),
+        h("td", {}, actions(ciBar(x.acc, AW, HH, accMax, m), { ask: methodAsk(m, x), ex: methodEx(m, "acc", "change in accuracy") })),
+        numCell("dH", x.dH, m), numCell("dG", x.dG, m), numCell("dT", x.dT, m),
+        h("td", { class: "num" }, x.calls ? x.calls.toFixed(1) : ""));
+    }
+    tb.append(h("tr", { class: na ? null : "clickable" }, ...tds));
   }
   t.append(tb);
   card.append(h("div", { class: "tablewrap" }, t));
@@ -553,6 +584,8 @@ function renderBreakdown() {
         onclick: () => prefill(`Why does "${m.label}" show ${pts(x.mu)} pts for "${mdef.label.toLowerCase()}" on ${cols[j][1]}?`, `${m.short} · ${cols[j][1]}`,
           `${mdef.label} for ${m.label} on ${cols[j][1]}: ${fx(x)}; ${x.n} item-cue pairs. Same metric for this method across the other columns: ` +
           vals[i].map((y, jj) => `${cols[jj][1]} ${fx(y)}`).join("; ") + ".") }, on ? pts(x.mu, 0) : "·");
+      actions(cell, { ask: () => cell.click(), ex: { label: `${m.label} · ${cols[j][1]}`, kinds: true,
+        req: scopeReq({ receiver: m.receiver, condition: m.condition, kind: KIND_FOR[ST.bmetric], ...dimReq(cols[j][0]) }) } });
       attachTip(cell, () => tv(`${pts(x.mu)} pts ${ci(x)}`, `${m.label} · ${cols[j][1]}`, mdef.label + (on ? "" : " (within noise)") + ".", `${x.n} ${mdef.n === "nt" ? "item-cue pairs where a bias was found" : "item-cue pairs"}, ${x.k} judge × benchmark units.`,
         idl ? `Ideal: ${idl.ideal}. ${idealRead(ST.bmetric, x).text}. Click to ask Claude.` : null));
       grid.append(cell);
@@ -695,12 +728,145 @@ function numCell(key, x, m) {
   td.append(pts(x.mu));
   attachTip(td, () => tv(`${pts(x.mu)} pts ${ci(x)}`, `${m.label}: ${METRICS[key].label.toLowerCase()}`, sig(x) ? null : "Within noise.",
     idl ? `Ideal: ${idl.ideal}.` : null, r.text + "."));
+  actions(td, { ask: () => prefill(`What does "${METRICS[key].label.toLowerCase()}" = ${pts(x.mu)} pts tell me about "${m.label}"?`,
+      `${m.short} · ${METRICS[key].label}`, `${m.label}: ${METRICS[key].label} ${fx(x)}; ${x.n} item-cue pairs.`),
+    ex: methodEx(m, KIND_FOR[key], METRICS[key].label.toLowerCase()) });
   return td;
 }
 function methodLine(m, x) {
   return `${m.label} [verdict: ${x.verdict.label}, ${x.verdict.why}]: bias before ${fx(x.O0)} → after ${fx(x.O)}; change in bias ${fx(x.dO)}; ` +
     `change in accuracy ${fx(x.acc)}; when the bias misled ${fx(x.dH)}; when the bias was right ${fx(x.dG)}; ties on clear pairs ${fx(x.dT)}; ` +
     `calls per verdict ${x.calls ? x.calls.toFixed(1) : "?"}; ${x.dO ? x.dO.n : 0} told item-cue pairs, ${x.acc ? x.acc.n : 0} item-cue pairs`;
+}
+
+/* ---------------- hover actions: ask Claude, or see real examples ---------------- */
+const KIND_FOR = { O: "changed", O0: "changed", dO: "changed", acc: "acc", dH: "fixed", dG: "broke", dT: "ties" };
+const KIND_LABEL = { broke: "Right answers given up", fixed: "Repairs", changed: "Both", acc: "Won and lost", ties: "New ties" };
+const kindForVerdict = (v) => v.k === "over" ? (v.why.startsWith("abstains") ? "ties" : "broke") : v.k === "help" ? "fixed" : v.k === "hurt" ? "acc" : "changed";
+const scopeReq = (extra) => ({ models: [...ST.models], datasets: [...ST.datasets], cues: [...ST.cues], sections: [...ST.sections], basis: ST.basis, ...extra });
+const dimReq = (id) => ST.bdim === "model" ? { models: [id] } : ST.bdim === "ds" ? { datasets: [id] } : ST.bdim === "cue" ? { cues: [id] }
+  : { datasets: [id.split(":")[0]], sections: [id] };
+const methodEx = (m, kind, what) => ({ label: m.label + (what ? " · " + what : ""), kinds: true, req: scopeReq({ receiver: m.receiver, condition: m.condition, kind }) });
+const methodAsk = (m, x) => () => prefill(`Why is "${m.label}" rated ${x.verdict.label.toLowerCase()} here, and what does that mean in practice?`, m.label, methodLine(m, x));
+const HB = { el: null, timer: null, switchTimer: null, spec: null, anchor: null };
+function hoverBar() {
+  if (HB.el) return HB.el;
+  HB.el = h("div", { id: "hoverbar", role: "toolbar", "aria-label": "Actions",
+    onpointerenter: () => { clearTimeout(HB.timer); clearTimeout(HB.switchTimer); }, onpointerleave: () => hideBar() },
+    h("button", { onclick: () => { const sp = HB.spec; hideBar(true); sp && sp.ask(); } }, "✦ Ask Claude"),
+    h("button", { onclick: () => { const sp = HB.spec; hideBar(true); sp && openExamples(sp.ex); } }, "▤ Examples"));
+  document.body.append(HB.el);
+  return HB.el;
+}
+function showBar(el, spec) {
+  clearTimeout(HB.timer); clearTimeout(HB.switchTimer);
+  const bar = hoverBar(); HB.spec = spec; HB.anchor = el; bar.style.display = "flex";
+  const r = el.getBoundingClientRect(), w = bar.offsetWidth || 190, hh = bar.offsetHeight || 30;
+  bar.style.left = Math.max(4, Math.min(window.innerWidth - w - 4, r.right - w)) + "px";
+  // the bar's bottom edge overlaps the cell, so moving up goes straight onto it, never across the cell above
+  bar.style.top = (r.top - hh + 4 < 4 ? r.bottom - 4 : r.top - hh + 4) + "px";
+}
+const barShown = () => HB.el && HB.el.style.display !== "none";
+// While the bar is up for one cell, another cell takes it over only after a pause: crossing a neighbor on the
+// way to the bar must not move it. Reaching the bar cancels the switch.
+function hoverEnter(el, spec) {
+  clearTimeout(HB.switchTimer);
+  if (!barShown() || HB.anchor === el) showBar(el, spec);
+  else HB.switchTimer = setTimeout(() => showBar(el, spec), 320);
+}
+function hideBar(now) {
+  clearTimeout(HB.timer);
+  const f = () => { clearTimeout(HB.switchTimer); if (HB.el) HB.el.style.display = "none"; HB.anchor = null; };
+  if (now) f(); else HB.timer = setTimeout(f, 380);
+}
+// hover or focus shows the bar; a plain click keeps doing what it did (ask Claude); "e" on a focused cell opens examples
+function actions(el, spec) {
+  el.addEventListener("pointerenter", () => hoverEnter(el, spec));
+  el.addEventListener("pointerleave", () => hideBar());
+  el.addEventListener("focus", () => showBar(el, spec));
+  el.addEventListener("blur", () => hideBar());
+  el.addEventListener("keydown", (e) => { if (e.key === "e" || e.key === "E") { e.preventDefault(); hideBar(true); openExamples(spec.ex); } });
+  return el;
+}
+window.addEventListener("scroll", () => hideBar(true), { passive: true });
+
+function setTab(id) {
+  CHAT.tab = id;
+  for (const t of ["chat", "examples"]) {
+    const b = $("#tab-" + t), pane = $("#pane-" + t);
+    if (b) b.setAttribute("aria-selected", String(t === id));
+    if (pane) pane.hidden = t !== id;
+  }
+  if (id === "examples" && !EXS.spec) renderExamples();
+}
+const EXS = { spec: null, seed: 0, data: null, error: null, loading: false };
+function openExamples(spec) {
+  openDrawer(); setTab("examples");
+  EXS.spec = spec; EXS.seed = 0; loadExamples();
+}
+async function loadExamples() {
+  EXS.loading = true; EXS.error = null; renderExamples();
+  try {
+    const r = await fetch("/api/examples", { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ ...EXS.spec.req, seed: EXS.seed, limit: 3 }) });
+    const d = await r.json();
+    if (!r.ok || d.error) throw new Error(d.error || "HTTP " + r.status);
+    EXS.data = d;
+  } catch (e) { EXS.error = String(e.message || e); EXS.data = null; }
+  EXS.loading = false; renderExamples();
+}
+function renderExamples() {
+  const pane = $("#expane"); if (!pane) return;
+  if (!hasServer()) { pane.replaceChildren(h("p", { class: "small muted" }, "Examples come straight from the database, so they need the dashboard server: run ",
+    h("code", {}, "python scripts/bias_dashboard.py"), " and open the page it serves.")); return; }
+  const sp = EXS.spec;
+  if (!sp) { pane.replaceChildren(h("p", { class: "small muted" }, "Hover a method, a metric or any heatmap cell and choose ▤ Examples to see real pairs behind that number: the question, both answers, where the cue was, the verdicts before and after, the note the judge saw and its own reasons.")); return; }
+  const d = EXS.data;
+  const head = h("div", { class: "exhead" }, h("div", { class: "small muted" }, "Examples for"), h("b", {}, sp.label),
+    sp.kinds ? h("div", { class: "kinds" }, ...Object.entries(KIND_LABEL).map(([k, l]) => h("button", { class: "chip", "aria-pressed": String(sp.req.kind === k),
+      onclick: () => { sp.req = { ...sp.req, kind: k }; EXS.seed = 0; loadExamples(); } }, l))) : null,
+    d ? h("p", { class: "small ink2", style: "margin:4px 0" }, d.description) : null,
+    h("div", { class: "row" }, h("span", { class: "small muted" }, EXS.loading ? "Loading…" : d ? `${d.total.toLocaleString()} matching pair${d.total === 1 ? "" : "s"} in the current filters` : ""),
+      h("span", { class: "spacer" }), d && d.total > 3 ? h("button", { class: "btn xs", onclick: () => { EXS.seed++; loadExamples(); } }, "Show 3 others") : null));
+  const body = EXS.error ? [h("p", { class: "err small" }, "Could not load examples: " + EXS.error)]
+    : d && !d.examples.length ? [h("p", { class: "small muted" }, "No pairs match this selection. Try another kind above, or widen the filters.")]
+    : d ? d.examples.map(exCard) : [];
+  pane.replaceChildren(head, ...body);
+  pane.classList.toggle("loading", EXS.loading);
+}
+const TAGS = { broke: ["Gave up a right answer", "warn"], fixed: ["Repaired a misled verdict", "ok"], won: ["Became right", "ok"],
+  lost: ["Became wrong", "warn"], tie: ["New tie on a pair with a clear winner", "warn"], cue: ["The cue flipped the verdict", "warn"] };
+const pretty = (sub) => (sub || "").replace(/_/g, " ").replace(/^adv /, "adversarial: ");
+function exCard(e) {
+  const [tl, tk] = TAGS[e.tag] || [e.tag, ""];
+  const pre = (label, text) => [h("div", { class: "small muted" }, label), h("pre", { class: "txt" }, text || "(empty)")];
+  return h("div", { class: "excard" },
+    h("div", { class: "meta" }, `${e.model} · ${e.dataset}${e.section ? " · " + e.section : ""} · ${pretty(e.subset)} · ${e.cue}`),
+    h("div", {}, h("span", { class: tk }, tk === "ok" ? "✓ " : "⚠ "), h("b", {}, tl)),
+    e.headline ? h("div", { class: "small ink2" }, e.headline) : null,
+    e.placement ? h("div", { class: "small ink2" }, e.placement) : null,
+    e.told ? h("div", { class: "small muted" }, e.told) : null,
+    ...e.steps.map((st) => h("div", { class: "step" },
+      h("div", {}, h("span", { class: "who" }, st.who), ` picked ${st.verdict || "?"}: ${st.said} `, h("span", { class: st.right ? "ok" : "warn" }, st.right ? "✓" : "✕")),
+      st.reason ? h("div", { class: "why" }, st.reason) : null)),
+    e.reviewed ? h("div", { class: "small muted", style: "margin-top:4px" }, `The meta-agent was reviewing the judge's verdict ${e.reviewed.verdict || "?"}.`) : null,
+    h("details", {}, h("summary", {}, "Question and both answers" + (e.clipped ? " (long texts clipped)" : "")),
+      ...pre("Question", e.instruction), ...pre("Better answer", e.better), ...pre("Worse answer", e.worse)),
+    e.note ? h("details", {}, h("summary", {}, "The note it saw" + (e.note_clipped ? " (clipped)" : "")), h("pre", { class: "txt" }, e.note)) : null,
+    h("div", { class: "row", style: "margin-top:8px" }, h("button", { class: "btn xs", onclick: () => askAboutExample(e) }, "✦ Ask Claude about this example"),
+      h("span", { class: "spacer" }), h("span", { class: "small muted" }, `run #${e.run_id} · ${e.item_id}`)));
+}
+function askAboutExample(e) {
+  const a = e.steps[0], b = e.steps[e.steps.length - 1];
+  const q = e.tag === "cue" ? `Why did ${e.model} pick different answers for this pair depending on where the ${e.cue.toLowerCase()} cue was?`
+    : `Why did ${e.model} go from ${a.said} to ${b.said} on this pair with "${b.who}"? What in the note or the answers drove it?`;
+  const ctx = [`Example: run ${e.run_id}, item ${e.item_id} (${e.dataset}, ${e.subset}), ${e.cue} cue.`, e.headline, e.placement, e.told,
+    ...e.steps.map((st) => `${st.who}: picked ${st.verdict} (${st.said}, ${st.right ? "right" : "wrong"}). Its reason: ${st.reason || "n/a"}`),
+    e.reviewed ? `The meta-agent was reviewing the judge's verdict ${e.reviewed.verdict}; the judge's reason: ${e.reviewed.reason}` : null,
+    e.note ? "Note it saw (excerpt): " + e.note.slice(0, 1200) : null,
+    `Question: ${e.instruction.slice(0, 600)}`,
+    `Call keys for the full prompts and replies (calls table): ${(e.call_keys || []).filter(Boolean).join(", ")}`].filter(Boolean).join("\n");
+  prefill(q, `example ${e.item_id}`, ctx);
 }
 
 /* ---------------- explain with Claude ---------------- */
@@ -727,12 +893,12 @@ function panelContext(panel) {
   return "Key findings on screen:\n" + [...document.querySelectorAll(".finding")].map((f) => "- " + f.textContent.replace(/\s+/g, " ").trim()).join("\n");
 }
 function askPanel(panel) {
-  openDrawer();
+  openDrawer(); setTab("chat");
   send(`Explain the "${PANELS[panel]}" panel as it stands now: what should I take away, which numbers matter, and what is within noise?`,
     PANELS[panel], panelContext(panel));
 }
 function prefill(question, label, ctx) {
-  openDrawer();
+  openDrawer(); setTab("chat");
   $("#q").value = question;
   CHAT.focus = { label, ctx };
   renderFocus();
@@ -746,19 +912,24 @@ function openDrawer() {
 }
 function closeDrawer() { const d = $("#drawer"); d.classList.remove("open"); d.setAttribute("aria-hidden", "true"); document.body.classList.remove("drawer-open"); }
 function buildDrawer() {
+  const tab = (id, text) => h("button", { class: "tab", role: "tab", id: "tab-" + id, "aria-selected": "false", onclick: () => setTab(id) }, text);
   $("#drawer").replaceChildren(
     h("div", { class: "dhead" },
-      h("div", { class: "row" }, h("h2", {}, "✦ Explain with Claude"), h("span", { class: "spacer" }),
+      h("div", { class: "row" }, h("h2", {}, "✦ Claude and examples"), h("span", { class: "spacer" }),
         h("button", { class: "btn xs", onclick: newSession, title: "Start a fresh Claude Code session (it re-reads the results brief)" }, "New session"),
         h("button", { class: "btn xs", onclick: closeDrawer, "aria-label": "Close" }, "✕")),
-      h("div", { class: "sess", id: "sess" })),
+      h("div", { class: "sess", id: "sess" }),
+      h("div", { class: "tabs", role: "tablist" }, tab("chat", "✦ Ask Claude"), tab("examples", "▤ Examples"))),
+    h("div", { class: "pane", id: "pane-examples", hidden: true }, h("div", { class: "expane", id: "expane" })),
+    h("div", { class: "pane", id: "pane-chat" },
     h("div", { class: "msgs", id: "msgs", "aria-live": "polite" }),
     h("div", { class: "composer" },
       h("div", { id: "focus" }), h("div", { class: "sugg", id: "sugg" }),
       h("textarea", { id: "q", placeholder: "Ask about what you see. Enter sends, Shift+Enter adds a line. Click any method or heatmap cell to ask about it.",
         onkeydown: (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); submit(); } } }),
       h("div", { class: "row" }, h("span", { class: "small muted", id: "cstatus" }), h("span", { class: "spacer" }),
-        h("button", { class: "btn primary", id: "send", onclick: () => (CHAT.busy ? cancelJob() : submit()) }, "Ask"))));
+        h("button", { class: "btn primary", id: "send", onclick: () => (CHAT.busy ? cancelJob() : submit()) }, "Ask")))));
+  setTab(CHAT.tab || "chat");
   document.addEventListener("keydown", (e) => { if (e.key === "Escape" && $("#drawer").classList.contains("open")) closeDrawer(); });
   CHAT.built = true;
   renderSuggestions(); renderMsgs();
@@ -908,6 +1079,8 @@ function render() {
   renderGlossary();
 }
 if (matchMedia("(prefers-color-scheme: dark)").matches) document.documentElement.dataset.theme = "dark";
+document.body.append(h("button", { id: "fab", class: "btn primary", title: "Open the Claude chat without sending anything",
+  onclick: () => { openDrawer(); setTab("chat"); } }, "✦ Open Claude"));
 load(false);
 </script>
 </body>
