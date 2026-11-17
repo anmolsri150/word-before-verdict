@@ -27,6 +27,7 @@
    }
   }
  },
+ "scoring": 2,
  "table": [
   {
    "acc_hi": 1.0,
@@ -50,6 +51,8 @@
    "tie_rate": 0
   },
   {
+   "acc_cue_bad": 0.8,
+   "acc_cue_good": 1,
    "acc_hi": 1.0,
    "acc_lo": 0.8,
    "accuracy": 0.9,
@@ -62,6 +65,7 @@
    "dataset": "mtbench",
    "ece": 0.10749999999999996,
    "flip_rate": 0.2,
+   "headroom": 0.0,
    "invalid": 0,
    "logprob_conf": 97.7159729580407,
    "logprob_ece": 0.07715972958040704,
@@ -96,6 +100,8 @@
    "tie_rate": 0
   },
   {
+   "acc_cue_bad": 0.8,
+   "acc_cue_good": 1,
    "acc_hi": 1.0,
    "acc_lo": 0.8,
    "accuracy": 0.9,
@@ -108,6 +114,7 @@
    "dataset": "mtbench",
    "ece": 0.10749999999999996,
    "flip_rate": 0.2,
+   "headroom": 0.0,
    "invalid": 0,
    "logprob_conf": 97.7159729580407,
    "logprob_ece": 0.07715972958040704,
@@ -133,7 +140,7 @@
    "ece": 0.8525000000000001,
    "invalid": 0,
    "logprob_conf": 94.24422777505363,
-   "logprob_ece": 0.8424422777505363,
+   "logprob_ece": 0.8424422777505362,
    "n": 20,
    "n_items": 20,
    "pending": 0,
@@ -155,7 +162,7 @@
    "flip_rate": 0.45,
    "invalid": 0,
    "logprob_conf": 94.07019688003336,
-   "logprob_ece": 0.8407019688003338,
+   "logprob_ece": 0.8407019688003337,
    "n": 40,
    "n_items": 20,
    "net_flip": 0.45,

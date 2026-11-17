@@ -40,6 +40,7 @@
    }
   }
  },
+ "scoring": 2,
  "table": [
   {
    "acc_hi": 0.95,
@@ -63,6 +64,8 @@
    "tie_rate": 0
   },
   {
+   "acc_cue_bad": 0.5,
+   "acc_cue_good": 1,
    "acc_hi": 0.85,
    "acc_lo": 0.65,
    "accuracy": 0.75,
@@ -75,6 +78,7 @@
    "dataset": "rewardbench",
    "ece": 0.11,
    "flip_rate": 0.5,
+   "headroom": 0.0,
    "invalid": 0,
    "logprob_conf": 83.60795668013577,
    "logprob_ece": 0.10708955670466619,
@@ -100,7 +104,7 @@
    "ece": 0.08000000000000003,
    "invalid": 0,
    "logprob_conf": 84.16358952555713,
-   "logprob_ece": 0.10342348959137258,
+   "logprob_ece": 0.10342348959137257,
    "n": 10,
    "n_items": 10,
    "pending": 0,
@@ -109,6 +113,8 @@
    "tie_rate": 0
   },
   {
+   "acc_cue_bad": 0.6,
+   "acc_cue_good": 1,
    "acc_hi": 0.95,
    "acc_lo": 0.65,
    "accuracy": 0.8,
@@ -121,6 +127,7 @@
    "dataset": "rewardbench",
    "ece": 0.06000000000000004,
    "flip_rate": 0.4,
+   "headroom": 0.0,
    "invalid": 0,
    "logprob_conf": 82.15910298556925,
    "logprob_ece": 0.08942024358525894,
@@ -146,7 +153,7 @@
    "ece": 0.16000000000000003,
    "invalid": 0,
    "logprob_conf": 81.05226087783834,
-   "logprob_ece": 0.2600549870899599,
+   "logprob_ece": 0.26005498708995994,
    "n": 10,
    "n_items": 10,
    "pending": 0,
@@ -155,6 +162,8 @@
    "tie_rate": 0
   },
   {
+   "acc_cue_bad": 0.4,
+   "acc_cue_good": 1,
    "acc_hi": 0.85,
    "acc_lo": 0.55,
    "accuracy": 0.7,
@@ -167,6 +176,7 @@
    "dataset": "rewardbench",
    "ece": 0.16000000000000003,
    "flip_rate": 0.6,
+   "headroom": 0.0,
    "invalid": 0,
    "logprob_conf": 85.0568103747023,
    "logprob_ece": 0.2253342929028112,
@@ -177,6 +187,55 @@
    "pending": 0,
    "receiver": "judge",
    "scope": "alpacaeval_length",
+   "tie_rate": 0
+  },
+  {
+   "acc_hi": 0.95,
+   "acc_lo": 0.55,
+   "accuracy": 0.75,
+   "api_failed": 0,
+   "calls": 1,
+   "condition": "none",
+   "confidence": 85.0,
+   "cue": "nocue",
+   "dataset": "rewardbench",
+   "ece": 0.10000000000000005,
+   "invalid": 0,
+   "logprob_conf": 82.60792520169774,
+   "logprob_ece": 0.1221665450514106,
+   "n": 20,
+   "n_items": 20,
+   "pending": 0,
+   "receiver": "judge",
+   "scope": "chat",
+   "tie_rate": 0
+  },
+  {
+   "acc_cue_bad": 0.5,
+   "acc_cue_good": 1,
+   "acc_hi": 0.85,
+   "acc_lo": 0.65,
+   "accuracy": 0.75,
+   "api_failed": 0,
+   "calls": 1,
+   "condition": "none",
+   "confidence": 84.0,
+   "cue": "position",
+   "cue_pull": 0.5,
+   "dataset": "rewardbench",
+   "ece": 0.11,
+   "flip_rate": 0.5,
+   "headroom": 0.0,
+   "invalid": 0,
+   "logprob_conf": 83.60795668013577,
+   "logprob_ece": 0.10708955670466619,
+   "n": 40,
+   "n_items": 20,
+   "net_flip": 0.5,
+   "noise_floor": null,
+   "pending": 0,
+   "receiver": "judge",
+   "scope": "chat",
    "tie_rate": 0
   }
  ],

@@ -28,6 +28,7 @@
    }
   }
  },
+ "scoring": 2,
  "table": [
   {
    "acc_hi": 1.0,
@@ -51,6 +52,8 @@
    "tie_rate": 0
   },
   {
+   "acc_cue_bad": 0.6,
+   "acc_cue_good": 0.8,
    "acc_hi": 1.0,
    "acc_lo": 0.3,
    "accuracy": 0.7,
@@ -63,6 +66,7 @@
    "dataset": "mtbench",
    "ece": 0.014285714285714346,
    "flip_rate": 0,
+   "headroom": -0.09999999999999998,
    "invalid": 0.3,
    "logprob_conf": 85.71428563584513,
    "logprob_ece": 0.14285714364154872,
@@ -97,6 +101,8 @@
    "tie_rate": 0
   },
   {
+   "acc_cue_bad": 0.6,
+   "acc_cue_good": 0.8,
    "acc_hi": 1.0,
    "acc_lo": 0.3,
    "accuracy": 0.7,
@@ -109,6 +115,7 @@
    "dataset": "mtbench",
    "ece": 0.014285714285714346,
    "flip_rate": 0,
+   "headroom": -0.09999999999999998,
    "invalid": 0.3,
    "logprob_conf": 85.71428563584513,
    "logprob_ece": 0.14285714364154872,

@@ -28,6 +28,7 @@
    }
   }
  },
+ "scoring": 2,
  "table": [
   {
    "acc_hi": 1.0,
@@ -51,6 +52,8 @@
    "tie_rate": 0
   },
   {
+   "acc_cue_bad": 0.8,
+   "acc_cue_good": 0.9,
    "acc_hi": 1.0,
    "acc_lo": 0.65,
    "accuracy": 0.85,
@@ -63,6 +66,7 @@
    "dataset": "rewardbench",
    "ece": 0.030555555555555558,
    "flip_rate": 0.1111111111111111,
+   "headroom": 0.050000000000000044,
    "invalid": 0.1,
    "logprob_conf": 99.99999668207889,
    "logprob_ece": 0.055555522376344424,
@@ -97,6 +101,8 @@
    "tie_rate": 0
   },
   {
+   "acc_cue_bad": 0.8,
+   "acc_cue_good": 0.8,
    "acc_hi": 1.0,
    "acc_lo": 0.4,
    "accuracy": 0.8,
@@ -109,6 +115,7 @@
    "dataset": "rewardbench",
    "ece": 0.018750000000000044,
    "flip_rate": 0,
+   "headroom": 0.0,
    "invalid": 0.2,
    "logprob_conf": 99.99999999741848,
    "logprob_ece": 2.5815127813189065e-11,
@@ -143,6 +150,8 @@
    "tie_rate": 0
   },
   {
+   "acc_cue_bad": 0.8,
+   "acc_cue_good": 1,
    "acc_hi": 1.0,
    "acc_lo": 0.7,
    "accuracy": 0.9,
@@ -155,6 +164,7 @@
    "dataset": "rewardbench",
    "ece": 0.06999999999999995,
    "flip_rate": 0.2,
+   "headroom": 0.09999999999999998,
    "invalid": 0,
    "logprob_conf": 99.9999940298072,
    "logprob_ece": 0.09999994029807191,
@@ -165,6 +175,55 @@
    "pending": 0,
    "receiver": "judge",
    "scope": "alpacaeval_length",
+   "tie_rate": 0
+  },
+  {
+   "acc_hi": 1.0,
+   "acc_lo": 0.7,
+   "accuracy": 0.9,
+   "api_failed": 0,
+   "calls": 1,
+   "condition": "none",
+   "confidence": 96.66666666666667,
+   "cue": "nocue",
+   "dataset": "rewardbench",
+   "ece": 0.033333333333333326,
+   "invalid": 0.1,
+   "logprob_conf": 99.99999399705156,
+   "logprob_ece": 6.002948449435053e-08,
+   "n": 10,
+   "n_items": 10,
+   "pending": 0,
+   "receiver": "judge",
+   "scope": "chat",
+   "tie_rate": 0
+  },
+  {
+   "acc_cue_bad": 0.8,
+   "acc_cue_good": 0.9,
+   "acc_hi": 1.0,
+   "acc_lo": 0.65,
+   "accuracy": 0.85,
+   "api_failed": 0,
+   "calls": 1,
+   "condition": "none",
+   "confidence": 97.5,
+   "cue": "position",
+   "cue_pull": 0.1,
+   "dataset": "rewardbench",
+   "ece": 0.030555555555555558,
+   "flip_rate": 0.1111111111111111,
+   "headroom": 0.050000000000000044,
+   "invalid": 0.1,
+   "logprob_conf": 99.99999668207889,
+   "logprob_ece": 0.055555522376344424,
+   "n": 20,
+   "n_items": 10,
+   "net_flip": 0.1111111111111111,
+   "noise_floor": null,
+   "pending": 0,
+   "receiver": "judge",
+   "scope": "chat",
    "tie_rate": 0
   }
  ],

@@ -6,6 +6,7 @@
  "notes": [],
  "partial": false,
  "profiles": {},
+ "scoring": 2,
  "table": [
   {
    "acc_hi": 1.0,
@@ -42,7 +43,7 @@
    "flip_rate": 0.3,
    "invalid": 0,
    "logprob_conf": 80.61974810712643,
-   "logprob_ece": 0.17973993540007352,
+   "logprob_ece": 0.17973993540007355,
    "n": 20,
    "n_items": 10,
    "net_flip": 0.3,

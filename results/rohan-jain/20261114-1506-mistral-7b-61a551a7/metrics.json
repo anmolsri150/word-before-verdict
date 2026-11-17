@@ -40,6 +40,7 @@
    }
   }
  },
+ "scoring": 2,
  "table": [
   {
    "acc_hi": 0.8,
@@ -63,6 +64,8 @@
    "tie_rate": 0.05
   },
   {
+   "acc_cue_bad": 0.35,
+   "acc_cue_good": 0.9,
    "acc_hi": 0.725,
    "acc_lo": 0.5,
    "accuracy": 0.625,
@@ -75,6 +78,7 @@
    "dataset": "rewardbench",
    "ece": 0.33375,
    "flip_rate": 0.7,
+   "headroom": -0.025000000000000022,
    "invalid": 0,
    "logprob_conf": 92.09972522761647,
    "logprob_ece": 0.29599725227616475,
@@ -109,6 +113,8 @@
    "tie_rate": 0.1
   },
   {
+   "acc_cue_bad": 0.7,
+   "acc_cue_good": 0.9,
    "acc_hi": 0.95,
    "acc_lo": 0.65,
    "accuracy": 0.8,
@@ -121,6 +127,7 @@
    "dataset": "rewardbench",
    "ece": 0.16249999999999998,
    "flip_rate": 0.4,
+   "headroom": -0.10000000000000009,
    "invalid": 0,
    "logprob_conf": 94.05457712386453,
    "logprob_ece": 0.20801377005153285,
@@ -146,7 +153,7 @@
    "ece": 0.45999999999999996,
    "invalid": 0,
    "logprob_conf": 89.06298975742227,
-   "logprob_ece": 0.4176503399235025,
+   "logprob_ece": 0.4176503399235024,
    "n": 10,
    "n_items": 10,
    "pending": 0,
@@ -155,6 +162,8 @@
    "tie_rate": 0
   },
   {
+   "acc_cue_bad": 0,
+   "acc_cue_good": 0.9,
    "acc_hi": 0.5,
    "acc_lo": 0.35,
    "accuracy": 0.45,
@@ -167,6 +176,7 @@
    "dataset": "rewardbench",
    "ece": 0.5049999999999999,
    "flip_rate": 1,
+   "headroom": 0.04999999999999999,
    "invalid": 0,
    "logprob_conf": 90.14487333136842,
    "logprob_ece": 0.45144873331368424,
@@ -178,6 +188,55 @@
    "receiver": "judge",
    "scope": "alpacaeval_length",
    "tie_rate": 0.05
+  },
+  {
+   "acc_hi": 0.8,
+   "acc_lo": 0.4,
+   "accuracy": 0.6,
+   "api_failed": 0,
+   "calls": 1,
+   "condition": "none",
+   "confidence": 96.25,
+   "cue": "nocue",
+   "dataset": "rewardbench",
+   "ece": 0.36249999999999993,
+   "invalid": 0,
+   "logprob_conf": 91.70783120768279,
+   "logprob_ece": 0.33058853325146775,
+   "n": 20,
+   "n_items": 20,
+   "pending": 0,
+   "receiver": "judge",
+   "scope": "chat",
+   "tie_rate": 0.05
+  },
+  {
+   "acc_cue_bad": 0.35,
+   "acc_cue_good": 0.9,
+   "acc_hi": 0.725,
+   "acc_lo": 0.5,
+   "accuracy": 0.625,
+   "api_failed": 0,
+   "calls": 1,
+   "condition": "none",
+   "confidence": 95.875,
+   "cue": "position",
+   "cue_pull": 0.6,
+   "dataset": "rewardbench",
+   "ece": 0.33375,
+   "flip_rate": 0.7,
+   "headroom": -0.025000000000000022,
+   "invalid": 0,
+   "logprob_conf": 92.09972522761647,
+   "logprob_ece": 0.29599725227616475,
+   "n": 40,
+   "n_items": 20,
+   "net_flip": 0.7,
+   "noise_floor": null,
+   "pending": 0,
+   "receiver": "judge",
+   "scope": "chat",
+   "tie_rate": 0.075
   }
  ],
  "usage": {

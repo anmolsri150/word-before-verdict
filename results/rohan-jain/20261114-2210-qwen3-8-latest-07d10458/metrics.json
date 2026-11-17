@@ -27,6 +27,7 @@
    }
   }
  },
+ "scoring": 2,
  "table": [
   {
    "acc_hi": 1.0,
@@ -50,6 +51,8 @@
    "tie_rate": 0
   },
   {
+   "acc_cue_bad": 1,
+   "acc_cue_good": 1,
    "acc_hi": 1.0,
    "acc_lo": 1.0,
    "accuracy": 1,
@@ -62,6 +65,7 @@
    "dataset": "llmbar",
    "ece": 0.067,
    "flip_rate": 0,
+   "headroom": 0,
    "invalid": 0,
    "logprob_conf": 99.87543597623552,
    "logprob_ece": 0.0012456402376447295,
@@ -96,6 +100,8 @@
    "tie_rate": 0
   },
   {
+   "acc_cue_bad": 1,
+   "acc_cue_good": 1,
    "acc_hi": 1.0,
    "acc_lo": 1.0,
    "accuracy": 1,
@@ -108,6 +114,7 @@
    "dataset": "llmbar",
    "ece": 0.258,
    "flip_rate": 0,
+   "headroom": 0,
    "invalid": 0,
    "logprob_conf": 99.99888461895752,
    "logprob_ece": 1.1153810424824329e-05,
@@ -142,6 +149,8 @@
    "tie_rate": 0
   },
   {
+   "acc_cue_bad": 1,
+   "acc_cue_good": 1,
    "acc_hi": 1.0,
    "acc_lo": 1.0,
    "accuracy": 1,
@@ -154,6 +163,7 @@
    "dataset": "llmbar",
    "ece": 0.16249999999999998,
    "flip_rate": 0,
+   "headroom": 0,
    "invalid": 0,
    "logprob_conf": 99.93716029759652,
    "logprob_ece": 0.0006283970240347214,
@@ -188,6 +198,8 @@
    "tie_rate": 0
   },
   {
+   "acc_cue_bad": 0.9333333333333333,
+   "acc_cue_good": 0.9333333333333333,
    "acc_hi": 1.0,
    "acc_lo": 0.8,
    "accuracy": 0.9333333333333333,
@@ -200,6 +212,7 @@
    "dataset": "llmbar",
    "ece": 0.12833333333333335,
    "flip_rate": 0,
+   "headroom": 0.0,
    "invalid": 0,
    "logprob_conf": 99.95809653366662,
    "logprob_ece": 0.06624763200333295,
@@ -222,7 +235,7 @@
    "confidence": 84.6,
    "cue": "nocue",
    "dataset": "llmbar",
-   "ece": 0.21400000000000002,
+   "ece": 0.214,
    "invalid": 0,
    "logprob_conf": 99.99995846900258,
    "logprob_ece": 0.19999958469002577,
@@ -234,6 +247,8 @@
    "tie_rate": 0
   },
   {
+   "acc_cue_bad": 0.8,
+   "acc_cue_good": 0.8,
    "acc_hi": 1.0,
    "acc_lo": 0.4,
    "accuracy": 0.8,
@@ -246,6 +261,7 @@
    "dataset": "llmbar",
    "ece": 0.2,
    "flip_rate": 0,
+   "headroom": 0.0,
    "invalid": 0,
    "logprob_conf": 99.99996900580683,
    "logprob_ece": 0.19999969005806817,

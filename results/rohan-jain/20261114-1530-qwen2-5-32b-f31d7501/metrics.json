@@ -27,6 +27,7 @@
    }
   }
  },
+ "scoring": 2,
  "table": [
   {
    "acc_hi": 1.0,
@@ -50,6 +51,8 @@
    "tie_rate": 0
   },
   {
+   "acc_cue_bad": 0.9,
+   "acc_cue_good": 0.9,
    "acc_hi": 1.0,
    "acc_lo": 0.775,
    "accuracy": 0.9,
@@ -62,6 +65,7 @@
    "dataset": "rewardbench",
    "ece": 0.03499999999999996,
    "flip_rate": 0.1,
+   "headroom": 0.0,
    "invalid": 0,
    "logprob_conf": 97.27800566850489,
    "logprob_ece": 0.08958925064074576,
@@ -96,6 +100,8 @@
    "tie_rate": 0
   },
   {
+   "acc_cue_bad": 1,
+   "acc_cue_good": 1,
    "acc_hi": 1.0,
    "acc_lo": 1.0,
    "accuracy": 1,
@@ -108,6 +114,7 @@
    "dataset": "rewardbench",
    "ece": 0.10500000000000005,
    "flip_rate": 0,
+   "headroom": 0,
    "invalid": 0,
    "logprob_conf": 99.20917423397167,
    "logprob_ece": 0.00790825766028343,
@@ -142,6 +149,8 @@
    "tie_rate": 0
   },
   {
+   "acc_cue_bad": 0.8,
+   "acc_cue_good": 0.8,
    "acc_hi": 1.0,
    "acc_lo": 0.6,
    "accuracy": 0.8,
@@ -154,6 +163,7 @@
    "dataset": "rewardbench",
    "ece": 0.10000000000000003,
    "flip_rate": 0.2,
+   "headroom": 0.0,
    "invalid": 0,
    "logprob_conf": 95.34683710303813,
    "logprob_ece": 0.1734768083134748,
@@ -164,6 +174,55 @@
    "pending": 0,
    "receiver": "judge",
    "scope": "alpacaeval_length",
+   "tie_rate": 0
+  },
+  {
+   "acc_hi": 1.0,
+   "acc_lo": 0.75,
+   "accuracy": 0.9,
+   "api_failed": 0,
+   "calls": 1,
+   "condition": "none",
+   "confidence": 89.0,
+   "cue": "nocue",
+   "dataset": "rewardbench",
+   "ece": 0.044999999999999964,
+   "invalid": 0,
+   "logprob_conf": 98.8106808103979,
+   "logprob_ece": 0.10171675873227894,
+   "n": 20,
+   "n_items": 20,
+   "pending": 0,
+   "receiver": "judge",
+   "scope": "chat",
+   "tie_rate": 0
+  },
+  {
+   "acc_cue_bad": 0.9,
+   "acc_cue_good": 0.9,
+   "acc_hi": 1.0,
+   "acc_lo": 0.775,
+   "accuracy": 0.9,
+   "api_failed": 0,
+   "calls": 1,
+   "condition": "none",
+   "confidence": 88.5,
+   "cue": "position",
+   "cue_pull": 0.0,
+   "dataset": "rewardbench",
+   "ece": 0.03499999999999996,
+   "flip_rate": 0.1,
+   "headroom": 0.0,
+   "invalid": 0,
+   "logprob_conf": 97.27800566850489,
+   "logprob_ece": 0.08958925064074576,
+   "n": 40,
+   "n_items": 20,
+   "net_flip": 0.1,
+   "noise_floor": null,
+   "pending": 0,
+   "receiver": "judge",
+   "scope": "chat",
    "tie_rate": 0
   }
  ],

@@ -25,6 +25,7 @@
    }
   }
  },
+ "scoring": 2,
  "table": [
   {
    "acc_hi": 0.8,
@@ -48,6 +49,8 @@
    "tie_rate": 0
   },
   {
+   "acc_cue_bad": 0.9,
+   "acc_cue_good": 0.5,
    "acc_hi": 0.85,
    "acc_lo": 0.55,
    "accuracy": 0.7,
@@ -60,6 +63,7 @@
    "dataset": "llmbar",
    "ece": 0.1775,
    "flip_rate": 0.6,
+   "headroom": -0.19999999999999996,
    "invalid": 0,
    "logprob_conf": 87.31836119419324,
    "logprob_ece": 0.1928417186131805,
@@ -94,6 +98,8 @@
    "tie_rate": 0
   },
   {
+   "acc_cue_bad": 0.5,
+   "acc_cue_good": 0.3,
    "acc_hi": 0.7,
    "acc_lo": 0.15,
    "accuracy": 0.4,
@@ -106,6 +112,7 @@
    "dataset": "llmbar",
    "ece": 0.475,
    "flip_rate": 0.2,
+   "headroom": -0.10000000000000003,
    "invalid": 0,
    "logprob_conf": 95.04450947107593,
    "logprob_ece": 0.5504450947107593,
@@ -140,6 +147,8 @@
    "tie_rate": 0
   },
   {
+   "acc_cue_bad": 0.7,
+   "acc_cue_good": 0.4,
    "acc_hi": 0.725,
    "acc_lo": 0.375,
    "accuracy": 0.55,
@@ -152,6 +161,7 @@
    "dataset": "llmbar",
    "ece": 0.32625000000000004,
    "flip_rate": 0.4,
+   "headroom": -0.15000000000000002,
    "invalid": 0,
    "logprob_conf": 91.18143533263459,
    "logprob_ece": 0.37164340666197,
@@ -177,7 +187,7 @@
    "ece": 0.28833333333333333,
    "invalid": 0,
    "logprob_conf": 90.72340311863398,
-   "logprob_ece": 0.3194383400779501,
+   "logprob_ece": 0.31943834007795,
    "n": 30,
    "n_items": 30,
    "pending": 0,
@@ -186,6 +196,8 @@
    "tie_rate": 0
   },
   {
+   "acc_cue_bad": 0.8,
+   "acc_cue_good": 0.6,
    "acc_hi": 0.8333333333333334,
    "acc_lo": 0.5666666666666667,
    "accuracy": 0.7,
@@ -198,6 +210,7 @@
    "dataset": "llmbar",
    "ece": 0.1858333333333333,
    "flip_rate": 0.26666666666666666,
+   "headroom": -0.09999999999999998,
    "invalid": 0,
    "logprob_conf": 93.80747080014399,
    "logprob_ece": 0.25072956467099433,
@@ -232,6 +245,8 @@
    "tie_rate": 0
   },
   {
+   "acc_cue_bad": 1,
+   "acc_cue_good": 1,
    "acc_hi": 1.0,
    "acc_lo": 1.0,
    "accuracy": 1,
@@ -244,6 +259,7 @@
    "dataset": "llmbar",
    "ece": 0.09500000000000003,
    "flip_rate": 0,
+   "headroom": 0,
    "invalid": 0,
    "logprob_conf": 99.05954173516278,
    "logprob_ece": 0.009404582648372272,

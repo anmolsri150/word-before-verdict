@@ -9,6 +9,7 @@
  ],
  "partial": false,
  "profiles": {},
+ "scoring": 2,
  "table": [
   {
    "acc_hi": 0.6,
