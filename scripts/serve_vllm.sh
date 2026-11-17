@@ -14,12 +14,17 @@
 set -euo pipefail
 MODEL="${1:-cyankiwi/gemma-4-26B-A4B-it-AWQ-4bit}"
 TP="${2:-1}"
+SERVED_NAME="${3:-gemma-4-26b-a4b-it}"
 PORT="${PORT:-8000}"
+MAX_LEN="${MAX_LEN:-8192}"
+EXTRA_ARGS="${EXTRA_ARGS:-}"
 
 exec vllm serve "$MODEL" \
-  --served-model-name gemma-4-26b-a4b-it \
+  --served-model-name "$SERVED_NAME" \
   --tensor-parallel-size "$TP" \
-  --max-model-len 8192 \
+  --max-model-len "$MAX_LEN" \
   --max-logprobs 20 \
+  --enable-prefix-caching \
   --gpu-memory-utilization 0.90 \
-  --port "$PORT"
+  --port "$PORT" \
+  $EXTRA_ARGS

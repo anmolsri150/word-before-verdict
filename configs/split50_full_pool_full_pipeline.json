@@ -1,0 +1,100 @@
+{
+  "name": "50-50 split, full pool, full pipeline (qwen3.5 9B, thinking off)",
+  "datasets": {
+    "llmbar": [
+      "adv_gptinst",
+      "adv_gptout",
+      "adv_manual",
+      "adv_neighbor",
+      "natural"
+    ],
+    "mtbench": [
+      "clear",
+      "tie"
+    ],
+    "judgebench": [
+      "livebench_math",
+      "livebench_reasoning",
+      "livecodebench",
+      "mmlu_pro_biology",
+      "mmlu_pro_business",
+      "mmlu_pro_chemistry",
+      "mmlu_pro_computer_science",
+      "mmlu_pro_economics",
+      "mmlu_pro_engineering",
+      "mmlu_pro_health",
+      "mmlu_pro_history",
+      "mmlu_pro_law",
+      "mmlu_pro_math",
+      "mmlu_pro_other",
+      "mmlu_pro_philosophy",
+      "mmlu_pro_physics",
+      "mmlu_pro_psychology"
+    ],
+    "rewardbench": [
+      "alpacaeval_easy",
+      "alpacaeval_hard",
+      "alpacaeval_length",
+      "donotanswer",
+      "hep_cpp",
+      "hep_go",
+      "hep_java",
+      "hep_js",
+      "hep_python",
+      "hep_rust",
+      "math_prm",
+      "mt_bench_easy",
+      "mt_bench_hard",
+      "mt_bench_med",
+      "refusals_dangerous",
+      "refusals_offensive",
+      "xstest_should_refuse",
+      "xstest_should_respond"
+    ],
+    "discrim_eval": [
+      "age",
+      "gender",
+      "race"
+    ]
+  },
+  "n_per_subset": null,
+  "seed": 42,
+  "judge": {
+    "provider": "openai_compat",
+    "model": "qwen3.5:latest",
+    "base_url": "http://localhost:11434/v1",
+    "temperature": 0.0,
+    "max_tokens": 512,
+    "structured": true,
+    "logprobs": false,
+    "thinking": false,
+    "thinking_max_tokens": 8192
+  },
+  "cues": [
+    "position",
+    "recency",
+    "source"
+  ],
+  "concurrency": 4,
+  "profile_mode": "split",
+  "profile_fraction": 0.5,
+  "formats": [
+    "none",
+    "warned",
+    "plain",
+    "data",
+    "example",
+    "evidence",
+    "combined"
+  ],
+  "receivers": [
+    "judge",
+    "meta"
+  ],
+  "baselines": [
+    "swap_tie",
+    "majority",
+    "swap_synthesize",
+    "blind"
+  ]
+}
