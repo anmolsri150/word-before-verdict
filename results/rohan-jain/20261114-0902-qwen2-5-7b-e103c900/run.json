@@ -1,0 +1,77 @@
+{
+ "author": "rohan-jain",
+ "config": {
+  "baselines": [],
+  "concurrency": 8,
+  "cues": [
+   "position"
+  ],
+  "cv_fold": 0,
+  "datasets": {
+   "llmbar": [
+    "adv_neighbor",
+    "adv_gptinst",
+    "natural"
+   ]
+  },
+  "formats": [
+   "none"
+  ],
+  "judge": {
+   "api_key_env": null,
+   "base_url": "http://localhost:11434/v1",
+   "extra_body": null,
+   "logprobs": true,
+   "max_tokens": 1024,
+   "model": "qwen2.5:7b",
+   "provider": "openai_compat",
+   "reasoning_effort": null,
+   "rpm": null,
+   "structured": true,
+   "temperature": 0.0,
+   "tpm": null
+  },
+  "meta": null,
+  "meta_sees_confidence": false,
+  "meta_sees_reason": false,
+  "n_examples": 3,
+  "n_folds": 5,
+  "n_per_subset": 30,
+  "name": "stage1_qwen2-5-7b_llmbar",
+  "price_in_per_m": null,
+  "price_out_per_m": null,
+  "profile_alpha": 0.05,
+  "profile_fraction": 0.5,
+  "profile_mode": "split",
+  "profile_n": 60,
+  "profile_subsets": null,
+  "receivers": [
+   "judge"
+  ],
+  "seed": 42
+ },
+ "counts": {
+  "calls": 360,
+  "evals": 135
+ },
+ "created": 1794646964.5071318,
+ "error": null,
+ "format": 1,
+ "name": "stage1_qwen2-5-7b_llmbar",
+ "progress": {
+  "cached": 0,
+  "dedup": 180,
+  "done": 540,
+  "errors": 0,
+  "in_tokens": 169072,
+  "last_error": null,
+  "new_calls": 360,
+  "out_tokens": 17874,
+  "phase": "done",
+  "started": 1794646964.5127249,
+  "total": 540
+ },
+ "status": "done",
+ "uid": "e103c900e6934dff9d9fb0f9b3edc849",
+ "updated": 1794647320.0209222
+}

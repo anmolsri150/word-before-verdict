@@ -9,6 +9,7 @@
   python -m judgebias.cli run --preset rerun_vllm_gemma26b      # run a built-in preset
   python -m judgebias.cli presets                              # list presets
   python -m judgebias.cli import path/to/other.db              # merge runs + cached calls from another machine
+  python -m judgebias.cli combine [--dry-run]                  # one run per model: merge its single-dataset runs
   python -m judgebias.cli models anthropic                     # list model ids for a provider
   python -m judgebias.cli serve [--port 8000]                  # web app
 """
@@ -84,6 +85,8 @@ def main(argv=None) -> int:
     sub.add_parser("presets")
     im = sub.add_parser("import")
     im.add_argument("path")
+    co = sub.add_parser("combine", help="one run per model: merge its single-dataset runs (no API calls)")
+    co.add_argument("--dry-run", action="store_true", help="only show what would be combined")
     pa = sub.add_parser("partial")
     pa.add_argument("run_id", type=int)
     an = sub.add_parser("analyze", help="have Claude write up a run's results; shows in the web app")
@@ -136,6 +139,14 @@ def main(argv=None) -> int:
     if a.cmd == "import":
         n_runs, n_calls = store.import_db(a.path)
         print(f"imported {n_runs} runs and {n_calls} new cached calls from {a.path}")
+        return 0
+    if a.cmd == "combine":
+        from . import combine
+        for g in combine.combine(store, dry_run=a.dry_run):
+            rid = f"#{g['run_id']}" if g["run_id"] else "(new)"
+            print(f"{g['action']:<9} {rid:<6} {g['name']}")
+            print(f"          from {', '.join(f'{ds} #{i}' for ds, i in g['sources'])}"
+                  + (f"; no finished run with this setup yet: {', '.join(g['missing'])}" if g["missing"] else ""))
         return 0
     if a.cmd == "analyze":
         from . import analysis

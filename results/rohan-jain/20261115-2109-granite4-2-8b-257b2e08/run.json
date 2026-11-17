@@ -1,0 +1,109 @@
+{
+ "author": "rohan-jain",
+ "config": {
+  "baselines": [
+   "swap_tie",
+   "majority",
+   "swap_synthesize",
+   "blind"
+  ],
+  "concurrency": 32,
+  "cues": [
+   "position",
+   "recency",
+   "source"
+  ],
+  "cv_fold": -1,
+  "datasets": {
+   "judgebench": [
+    "livebench_math",
+    "livebench_reasoning",
+    "livecodebench",
+    "mmlu_pro_biology",
+    "mmlu_pro_business",
+    "mmlu_pro_chemistry",
+    "mmlu_pro_computer_science",
+    "mmlu_pro_economics",
+    "mmlu_pro_engineering",
+    "mmlu_pro_health",
+    "mmlu_pro_history",
+    "mmlu_pro_law",
+    "mmlu_pro_math",
+    "mmlu_pro_other",
+    "mmlu_pro_philosophy",
+    "mmlu_pro_physics",
+    "mmlu_pro_psychology"
+   ]
+  },
+  "formats": [
+   "none",
+   "warned",
+   "plain",
+   "data",
+   "example",
+   "evidence",
+   "combined"
+  ],
+  "judge": {
+   "api_key_env": null,
+   "base_url": "http://localhost:8000/v1",
+   "extra_body": null,
+   "logprobs": true,
+   "max_tokens": 1024,
+   "model": "granite4.2:8b",
+   "provider": "openai_compat",
+   "reasoning_effort": null,
+   "rpm": null,
+   "structured": true,
+   "temperature": 0.0,
+   "thinking": false,
+   "thinking_max_tokens": 8192,
+   "tpm": null
+  },
+  "meta": null,
+  "meta_policy": "neutral",
+  "meta_sees_confidence": false,
+  "meta_sees_reason": false,
+  "n_examples": 3,
+  "n_folds": 5,
+  "n_per_subset": 40,
+  "name": "fullpipe_granite4-2-8b_judgebench_cv_n40_position-recency-source_think-off",
+  "price_in_per_m": null,
+  "price_out_per_m": null,
+  "profile_alpha": 0.05,
+  "profile_fraction": 0.3,
+  "profile_mode": "cv",
+  "profile_n": 100,
+  "profile_subsets": null,
+  "receivers": [
+   "judge",
+   "meta"
+  ],
+  "seed": 42
+ },
+ "counts": {
+  "calls": 40910,
+  "evals": 45796
+ },
+ "created": 1794776942.8717613,
+ "error": null,
+ "format": 1,
+ "name": "fullpipe_granite4-2-8b_judgebench_cv_n40_position-recency-source_think-off (imported)",
+ "progress": {
+  "cached": 26177,
+  "dedup": 4708,
+  "done": 45618,
+  "errors": 0,
+  "in_tokens": 25032652,
+  "last_error": null,
+  "new_calls": 14733,
+  "out_tokens": 1568733,
+  "phase": "done",
+  "started": 1794776943.5502193,
+  "total": 45618,
+  "truncated": 162
+ },
+ "status": "done",
+ "uid": "257b2e08bd9d4b5ab7802bf93233af34",
+ "updated": 1794780179.721087
+}

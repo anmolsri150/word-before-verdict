@@ -1,0 +1,94 @@
+{
+ "author": "rohan-jain",
+ "config": {
+  "baselines": [
+   "swap_tie",
+   "majority",
+   "swap_synthesize",
+   "blind"
+  ],
+  "concurrency": 48,
+  "cues": [
+   "position",
+   "recency",
+   "source"
+  ],
+  "cv_fold": -1,
+  "datasets": {
+   "mtbench": [
+    "clear",
+    "tie"
+   ]
+  },
+  "formats": [
+   "none",
+   "warned",
+   "plain",
+   "data",
+   "example",
+   "evidence",
+   "combined"
+  ],
+  "judge": {
+   "api_key_env": null,
+   "base_url": "http://localhost:8000/v1",
+   "extra_body": null,
+   "logprobs": true,
+   "max_tokens": 1024,
+   "model": "ministral-3:14b",
+   "provider": "openai_compat",
+   "reasoning_effort": null,
+   "rpm": null,
+   "structured": true,
+   "temperature": 0.0,
+   "thinking": false,
+   "thinking_max_tokens": 8192,
+   "tpm": null
+  },
+  "meta": null,
+  "meta_policy": "neutral",
+  "meta_sees_confidence": false,
+  "meta_sees_reason": false,
+  "n_examples": 3,
+  "n_folds": 5,
+  "n_per_subset": 40,
+  "name": "fullpipe_ministral-3-14b_mtbench_cv_n40_position-recency-source_think-off",
+  "price_in_per_m": null,
+  "price_out_per_m": null,
+  "profile_alpha": 0.05,
+  "profile_fraction": 0.3,
+  "profile_mode": "cv",
+  "profile_n": 100,
+  "profile_subsets": null,
+  "receivers": [
+   "judge",
+   "meta"
+  ],
+  "seed": 42
+ },
+ "counts": {
+  "calls": 6937,
+  "evals": 7920
+ },
+ "created": 1794762342.4922903,
+ "error": null,
+ "format": 1,
+ "name": "fullpipe_ministral-3-14b_mtbench_cv_n40_position-recency-source_think-off (imported)",
+ "progress": {
+  "cached": 0,
+  "dedup": 948,
+  "done": 7885,
+  "errors": 0,
+  "in_tokens": 6584458,
+  "last_error": null,
+  "new_calls": 6937,
+  "out_tokens": 570197,
+  "phase": "done",
+  "started": 1794762343.0508468,
+  "total": 7885,
+  "truncated": 7
+ },
+ "status": "done",
+ "uid": "056ab3b64c96408b9ddc9617c95200e9",
+ "updated": 1794762919.8953316
+}

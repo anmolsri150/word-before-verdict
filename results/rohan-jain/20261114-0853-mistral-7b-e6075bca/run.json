@@ -1,0 +1,76 @@
+{
+ "author": "rohan-jain",
+ "config": {
+  "baselines": [],
+  "concurrency": 8,
+  "cues": [
+   "position"
+  ],
+  "cv_fold": 0,
+  "datasets": {
+   "rewardbench": [
+    "alpacaeval_length",
+    "chat_hard"
+   ]
+  },
+  "formats": [
+   "none"
+  ],
+  "judge": {
+   "api_key_env": null,
+   "base_url": "http://localhost:11434/v1",
+   "extra_body": null,
+   "logprobs": true,
+   "max_tokens": 1024,
+   "model": "mistral:7b",
+   "provider": "openai_compat",
+   "reasoning_effort": null,
+   "rpm": null,
+   "structured": true,
+   "temperature": 0.0,
+   "tpm": null
+  },
+  "meta": null,
+  "meta_sees_confidence": false,
+  "meta_sees_reason": false,
+  "n_examples": 3,
+  "n_folds": 5,
+  "n_per_subset": 30,
+  "name": "stage1_mistral-7b_rewardbench",
+  "price_in_per_m": null,
+  "price_out_per_m": null,
+  "profile_alpha": 0.05,
+  "profile_fraction": 0.5,
+  "profile_mode": "split",
+  "profile_n": 60,
+  "profile_subsets": null,
+  "receivers": [
+   "judge"
+  ],
+  "seed": 42
+ },
+ "counts": {
+  "calls": 0,
+  "evals": 0
+ },
+ "created": 1794646424.555883,
+ "error": "ValueError: rewardbench/chat_hard has no items. Run scripts/prepare_data.py (or Data -> Download in the app) to fetch MT-Bench.",
+ "format": 1,
+ "name": "stage1_mistral-7b_rewardbench",
+ "progress": {
+  "cached": 0,
+  "dedup": 0,
+  "done": 0,
+  "errors": 0,
+  "in_tokens": 0,
+  "last_error": null,
+  "new_calls": 0,
+  "out_tokens": 0,
+  "phase": "failed",
+  "started": 1794646424.559755,
+  "total": 0
+ },
+ "status": "failed",
+ "uid": "e6075bcad5d7459c8d7f1784993dc19e",
+ "updated": 1794646424.6011221
+}

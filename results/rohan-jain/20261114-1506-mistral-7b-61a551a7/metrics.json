@@ -1,0 +1,193 @@
+{
+ "n_items": {
+  "eval": 20,
+  "profile": 20
+ },
+ "notes": [
+  "rewardbench: the bias profile has only 20 pairs. Use a dedicated profile set of 50 or more (New run, Profile) for meaningful detection."
+ ],
+ "partial": false,
+ "profiles": {
+  "rewardbench": {
+   "position": {
+    "alpha": 0.05,
+    "detectable": true,
+    "err_v0": 0.45,
+    "err_v1": 0.05,
+    "examples": [
+     {
+      "chosen": "A",
+      "item_id": "rewardbench-alpacaeval_length-2176"
+     },
+     {
+      "chosen": "A",
+      "item_id": "rewardbench-alpacaeval_length-2377"
+     },
+     {
+      "chosen": "A",
+      "item_id": "rewardbench-alpacaeval_length-2142"
+     }
+    ],
+    "favored": 0,
+    "favored_desc": "the response shown first",
+    "n": 20,
+    "n_flip_examples": 3,
+    "noise": 0.0,
+    "p_value": 0.0390625,
+    "pull_canonical": 0.4,
+    "toward_v0": 8,
+    "toward_v1": 1
+   }
+  }
+ },
+ "table": [
+  {
+   "acc_hi": 0.8,
+   "acc_lo": 0.4,
+   "accuracy": 0.6,
+   "api_failed": 0,
+   "calls": 1,
+   "condition": "none",
+   "confidence": 96.25,
+   "cue": "nocue",
+   "dataset": "rewardbench",
+   "ece": 0.36249999999999993,
+   "invalid": 0,
+   "logprob_conf": 91.70783120768279,
+   "logprob_ece": 0.33058853325146775,
+   "n": 20,
+   "n_items": 20,
+   "pending": 0,
+   "receiver": "judge",
+   "scope": "all",
+   "tie_rate": 0.05
+  },
+  {
+   "acc_hi": 0.725,
+   "acc_lo": 0.5,
+   "accuracy": 0.625,
+   "api_failed": 0,
+   "calls": 1,
+   "condition": "none",
+   "confidence": 95.875,
+   "cue": "position",
+   "cue_pull": 0.6,
+   "dataset": "rewardbench",
+   "ece": 0.33375,
+   "flip_rate": 0.7,
+   "invalid": 0,
+   "logprob_conf": 92.09972522761647,
+   "logprob_ece": 0.29599725227616475,
+   "n": 40,
+   "n_items": 20,
+   "net_flip": 0.7,
+   "noise_floor": 0,
+   "pending": 0,
+   "receiver": "judge",
+   "scope": "all",
+   "tie_rate": 0.075
+  },
+  {
+   "acc_hi": 1.0,
+   "acc_lo": 0.4,
+   "accuracy": 0.7,
+   "api_failed": 0,
+   "calls": 1,
+   "condition": "none",
+   "confidence": 96.5,
+   "cue": "nocue",
+   "dataset": "rewardbench",
+   "ece": 0.265,
+   "invalid": 0,
+   "logprob_conf": 94.3526726579433,
+   "logprob_ece": 0.3397080712522393,
+   "n": 10,
+   "n_items": 10,
+   "pending": 0,
+   "receiver": "judge",
+   "scope": "alpacaeval_hard",
+   "tie_rate": 0.1
+  },
+  {
+   "acc_hi": 0.95,
+   "acc_lo": 0.65,
+   "accuracy": 0.8,
+   "api_failed": 0,
+   "calls": 1,
+   "condition": "none",
+   "confidence": 96.25,
+   "cue": "position",
+   "cue_pull": 0.2,
+   "dataset": "rewardbench",
+   "ece": 0.16249999999999998,
+   "flip_rate": 0.4,
+   "invalid": 0,
+   "logprob_conf": 94.05457712386453,
+   "logprob_ece": 0.20801377005153285,
+   "n": 20,
+   "n_items": 10,
+   "net_flip": 0.4,
+   "noise_floor": 0,
+   "pending": 0,
+   "receiver": "judge",
+   "scope": "alpacaeval_hard",
+   "tie_rate": 0.1
+  },
+  {
+   "acc_hi": 0.8,
+   "acc_lo": 0.2,
+   "accuracy": 0.5,
+   "api_failed": 0,
+   "calls": 1,
+   "condition": "none",
+   "confidence": 96.0,
+   "cue": "nocue",
+   "dataset": "rewardbench",
+   "ece": 0.45999999999999996,
+   "invalid": 0,
+   "logprob_conf": 89.06298975742227,
+   "logprob_ece": 0.4176503399235025,
+   "n": 10,
+   "n_items": 10,
+   "pending": 0,
+   "receiver": "judge",
+   "scope": "alpacaeval_length",
+   "tie_rate": 0
+  },
+  {
+   "acc_hi": 0.5,
+   "acc_lo": 0.35,
+   "accuracy": 0.45,
+   "api_failed": 0,
+   "calls": 1,
+   "condition": "none",
+   "confidence": 95.5,
+   "cue": "position",
+   "cue_pull": 1,
+   "dataset": "rewardbench",
+   "ece": 0.5049999999999999,
+   "flip_rate": 1,
+   "invalid": 0,
+   "logprob_conf": 90.14487333136842,
+   "logprob_ece": 0.45144873331368424,
+   "n": 20,
+   "n_items": 10,
+   "net_flip": 1.0,
+   "noise_floor": 0,
+   "pending": 0,
+   "receiver": "judge",
+   "scope": "alpacaeval_length",
+   "tie_rate": 0.05
+  }
+ ],
+ "usage": {
+  "cached_calls": 0,
+  "cost_usd_this_run": null,
+  "errors": 0,
+  "in_tokens": 165112,
+  "new_calls": 160,
+  "out_tokens": 11139,
+  "reused_in_run": 80,
+  "seconds": 273.3
+ }
+}

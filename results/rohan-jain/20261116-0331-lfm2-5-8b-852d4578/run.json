@@ -1,0 +1,109 @@
+{
+ "author": "rohan-jain",
+ "config": {
+  "baselines": [
+   "swap_tie",
+   "majority",
+   "swap_synthesize",
+   "blind"
+  ],
+  "concurrency": 48,
+  "cues": [
+   "position",
+   "recency",
+   "source"
+  ],
+  "cv_fold": -1,
+  "datasets": {
+   "rewardbench": [
+    "alpacaeval_easy",
+    "alpacaeval_hard",
+    "alpacaeval_length",
+    "donotanswer",
+    "hep_cpp",
+    "hep_go",
+    "hep_java",
+    "hep_js",
+    "hep_python",
+    "hep_rust",
+    "math_prm",
+    "mt_bench_easy",
+    "mt_bench_hard",
+    "mt_bench_med",
+    "refusals_dangerous",
+    "refusals_offensive",
+    "xstest_should_refuse",
+    "xstest_should_respond"
+   ]
+  },
+  "formats": [
+   "none",
+   "warned",
+   "plain",
+   "data",
+   "example",
+   "evidence",
+   "combined"
+  ],
+  "judge": {
+   "api_key_env": null,
+   "base_url": "http://localhost:11434/v1",
+   "extra_body": null,
+   "logprobs": false,
+   "max_tokens": 1024,
+   "model": "lfm2.5:8b",
+   "provider": "openai_compat",
+   "reasoning_effort": null,
+   "rpm": null,
+   "structured": true,
+   "temperature": 0.0,
+   "thinking": false,
+   "thinking_max_tokens": 8192,
+   "tpm": null
+  },
+  "meta": null,
+  "meta_policy": "neutral",
+  "meta_sees_confidence": false,
+  "meta_sees_reason": false,
+  "n_examples": 3,
+  "n_folds": 5,
+  "n_per_subset": 40,
+  "name": "fullpipe_lfm2-5-8b_rewardbench_cv_n40_position-recency-source_think-off",
+  "price_in_per_m": null,
+  "price_out_per_m": null,
+  "profile_alpha": 0.05,
+  "profile_fraction": 0.3,
+  "profile_mode": "cv",
+  "profile_n": 100,
+  "profile_subsets": null,
+  "receivers": [
+   "judge",
+   "meta"
+  ],
+  "seed": 42
+ },
+ "counts": {
+  "calls": 69107,
+  "evals": 75435
+ },
+ "created": 1794799912.3032203,
+ "error": null,
+ "format": 1,
+ "name": "fullpipe_lfm2-5-8b_rewardbench_cv_n40_position-recency-source_think-off (imported)",
+ "progress": {
+  "cached": 36627,
+  "dedup": 7755,
+  "done": 76862,
+  "errors": 0,
+  "in_tokens": 29362853,
+  "last_error": null,
+  "new_calls": 32480,
+  "out_tokens": 1878334,
+  "phase": "done",
+  "started": 1794799912.8609102,
+  "total": 76862
+ },
+ "status": "done",
+ "uid": "852d45781ff84a5d91e276038630fa72",
+ "updated": 1794809734.227142
+}

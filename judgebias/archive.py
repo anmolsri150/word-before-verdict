@@ -123,8 +123,8 @@ def export_run(store, run_id: int, root: Path) -> Path | None:
     """Write (or rewrite) one run's folder. Returns the folder, or None if there was nothing to do."""
     _init(store)
     run = store.get_run(run_id)
-    if not run:
-        return None
+    if not run or (run.get("config") or {}).get("combined"):
+        return None                           # combined runs are views of runs that are exported themselves
     me = author(root.parent)
     row = _map_row(store, run_id)
     forked_from = None

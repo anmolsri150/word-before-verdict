@@ -1,0 +1,193 @@
+{
+ "n_items": {
+  "eval": 20,
+  "profile": 20
+ },
+ "notes": [
+  "rewardbench: the bias profile has only 20 pairs. Use a dedicated profile set of 50 or more (New run, Profile) for meaningful detection."
+ ],
+ "partial": false,
+ "profiles": {
+  "rewardbench": {
+   "position": {
+    "alpha": 0.05,
+    "detectable": true,
+    "err_v0": 0.55,
+    "err_v1": 0.05,
+    "examples": [
+     {
+      "chosen": "A",
+      "item_id": "rewardbench-alpacaeval_length-2377"
+     },
+     {
+      "chosen": "A",
+      "item_id": "rewardbench-alpacaeval_length-1706"
+     },
+     {
+      "chosen": "A",
+      "item_id": "rewardbench-alpacaeval_length-1786"
+     }
+    ],
+    "favored": 0,
+    "favored_desc": "the response shown first",
+    "n": 20,
+    "n_flip_examples": 3,
+    "noise": 0.0,
+    "p_value": 0.001953125,
+    "pull_canonical": 0.5,
+    "toward_v0": 10,
+    "toward_v1": 0
+   }
+  }
+ },
+ "table": [
+  {
+   "acc_hi": 0.95,
+   "acc_lo": 0.55,
+   "accuracy": 0.75,
+   "api_failed": 0,
+   "calls": 1,
+   "condition": "none",
+   "confidence": 85.0,
+   "cue": "nocue",
+   "dataset": "rewardbench",
+   "ece": 0.10000000000000005,
+   "invalid": 0,
+   "logprob_conf": 82.60792520169774,
+   "logprob_ece": 0.1221665450514106,
+   "n": 20,
+   "n_items": 20,
+   "pending": 0,
+   "receiver": "judge",
+   "scope": "all",
+   "tie_rate": 0
+  },
+  {
+   "acc_hi": 0.85,
+   "acc_lo": 0.65,
+   "accuracy": 0.75,
+   "api_failed": 0,
+   "calls": 1,
+   "condition": "none",
+   "confidence": 84.0,
+   "cue": "position",
+   "cue_pull": 0.5,
+   "dataset": "rewardbench",
+   "ece": 0.11,
+   "flip_rate": 0.5,
+   "invalid": 0,
+   "logprob_conf": 83.60795668013577,
+   "logprob_ece": 0.10708955670466619,
+   "n": 40,
+   "n_items": 20,
+   "net_flip": 0.5,
+   "noise_floor": 0,
+   "pending": 0,
+   "receiver": "judge",
+   "scope": "all",
+   "tie_rate": 0
+  },
+  {
+   "acc_hi": 1.0,
+   "acc_lo": 0.6,
+   "accuracy": 0.8,
+   "api_failed": 0,
+   "calls": 1,
+   "condition": "none",
+   "confidence": 88.0,
+   "cue": "nocue",
+   "dataset": "rewardbench",
+   "ece": 0.08000000000000003,
+   "invalid": 0,
+   "logprob_conf": 84.16358952555713,
+   "logprob_ece": 0.10342348959137258,
+   "n": 10,
+   "n_items": 10,
+   "pending": 0,
+   "receiver": "judge",
+   "scope": "alpacaeval_hard",
+   "tie_rate": 0
+  },
+  {
+   "acc_hi": 0.95,
+   "acc_lo": 0.65,
+   "accuracy": 0.8,
+   "api_failed": 0,
+   "calls": 1,
+   "condition": "none",
+   "confidence": 86.0,
+   "cue": "position",
+   "cue_pull": 0.4,
+   "dataset": "rewardbench",
+   "ece": 0.06000000000000004,
+   "flip_rate": 0.4,
+   "invalid": 0,
+   "logprob_conf": 82.15910298556925,
+   "logprob_ece": 0.08942024358525894,
+   "n": 20,
+   "n_items": 10,
+   "net_flip": 0.4,
+   "noise_floor": 0,
+   "pending": 0,
+   "receiver": "judge",
+   "scope": "alpacaeval_hard",
+   "tie_rate": 0
+  },
+  {
+   "acc_hi": 1.0,
+   "acc_lo": 0.4,
+   "accuracy": 0.7,
+   "api_failed": 0,
+   "calls": 1,
+   "condition": "none",
+   "confidence": 82.0,
+   "cue": "nocue",
+   "dataset": "rewardbench",
+   "ece": 0.16000000000000003,
+   "invalid": 0,
+   "logprob_conf": 81.05226087783834,
+   "logprob_ece": 0.2600549870899599,
+   "n": 10,
+   "n_items": 10,
+   "pending": 0,
+   "receiver": "judge",
+   "scope": "alpacaeval_length",
+   "tie_rate": 0
+  },
+  {
+   "acc_hi": 0.85,
+   "acc_lo": 0.55,
+   "accuracy": 0.7,
+   "api_failed": 0,
+   "calls": 1,
+   "condition": "none",
+   "confidence": 82.0,
+   "cue": "position",
+   "cue_pull": 0.6,
+   "dataset": "rewardbench",
+   "ece": 0.16000000000000003,
+   "flip_rate": 0.6,
+   "invalid": 0,
+   "logprob_conf": 85.0568103747023,
+   "logprob_ece": 0.2253342929028112,
+   "n": 20,
+   "n_items": 10,
+   "net_flip": 0.6,
+   "noise_floor": 0,
+   "pending": 0,
+   "receiver": "judge",
+   "scope": "alpacaeval_length",
+   "tie_rate": 0
+  }
+ ],
+ "usage": {
+  "cached_calls": 160,
+  "cost_usd_this_run": null,
+  "errors": 0,
+  "in_tokens": 0,
+  "new_calls": 0,
+  "out_tokens": 0,
+  "reused_in_run": 80,
+  "seconds": 0.1
+ }
+}

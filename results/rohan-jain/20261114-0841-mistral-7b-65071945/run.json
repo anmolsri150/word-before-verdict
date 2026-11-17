@@ -1,0 +1,77 @@
+{
+ "author": "rohan-jain",
+ "config": {
+  "baselines": [],
+  "concurrency": 8,
+  "cues": [
+   "position"
+  ],
+  "cv_fold": 0,
+  "datasets": {
+   "judgebench": [
+    "livebench_reasoning",
+    "mmlu_pro_math",
+    "mmlu_pro_law"
+   ]
+  },
+  "formats": [
+   "none"
+  ],
+  "judge": {
+   "api_key_env": null,
+   "base_url": "http://localhost:11434/v1",
+   "extra_body": null,
+   "logprobs": true,
+   "max_tokens": 1024,
+   "model": "mistral:7b",
+   "provider": "openai_compat",
+   "reasoning_effort": null,
+   "rpm": null,
+   "structured": true,
+   "temperature": 0.0,
+   "tpm": null
+  },
+  "meta": null,
+  "meta_sees_confidence": false,
+  "meta_sees_reason": false,
+  "n_examples": 3,
+  "n_folds": 5,
+  "n_per_subset": 30,
+  "name": "stage1_mistral-7b_judgebench",
+  "price_in_per_m": null,
+  "price_out_per_m": null,
+  "profile_alpha": 0.05,
+  "profile_fraction": 0.5,
+  "profile_mode": "split",
+  "profile_n": 60,
+  "profile_subsets": null,
+  "receivers": [
+   "judge"
+  ],
+  "seed": 42
+ },
+ "counts": {
+  "calls": 296,
+  "evals": 111
+ },
+ "created": 1794645719.3863108,
+ "error": null,
+ "format": 1,
+ "name": "stage1_mistral-7b_judgebench",
+ "progress": {
+  "cached": 0,
+  "dedup": 148,
+  "done": 444,
+  "errors": 0,
+  "in_tokens": 506096,
+  "last_error": null,
+  "new_calls": 296,
+  "out_tokens": 25767,
+  "phase": "done",
+  "started": 1794645719.389472,
+  "total": 444
+ },
+ "status": "done",
+ "uid": "650719454d58412783f26d7ea9aedcda",
+ "updated": 1794646422.544887
+}

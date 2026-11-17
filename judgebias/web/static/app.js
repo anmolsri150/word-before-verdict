@@ -321,8 +321,8 @@ function paintRun(first) {
   $("#view").innerHTML = `
     <div class="run-head"><div><h1>${esc(run.name)} <span class="id">#${run.id}</span></h1></div><span class="pill ${run.status}" style="margin-top:8px"><span class="dot"></span>${esc(run.status)}</span><span class="spacer"></span>
       ${run.active ? `<button class="primary" onclick="runAction(${id},'pause')" title="Stop sending calls and show results so far. Resume finishes it later without re-sending finished calls.">Pause and show results</button>`
-        : `<button class="${run.status === "done" ? "" : "primary"}" onclick="runAction(${id},'resume')">${run.status === "done" ? "Re-run from cache" : "Resume"}</button>`}
-      ${!run.active && run.status !== "done" ? `<button onclick="runAction(${id},'partial')" title="Rebuild results from finished calls only. No API calls.">Show partial results</button>` : ""}
+        : c.combined ? "" : `<button class="${run.status === "done" ? "" : "primary"}" onclick="runAction(${id},'resume')">${run.status === "done" ? "Re-run from cache" : "Resume"}</button>`}
+      ${!run.active && run.status !== "done" && !c.combined ? `<button onclick="runAction(${id},'partial')" title="Rebuild results from finished calls only. No API calls.">Show partial results</button>` : ""}
       <a class="btn" href="#/new/${id}">Clone</a>
       ${run.metrics ? `<button onclick="exportMenu(${id})">Export</button>` : ""}
       ${run.active ? "" : `<button class="danger quiet" onclick="runAction(${id},'delete')">Delete</button>`}</div>
@@ -336,7 +336,7 @@ function paintRun(first) {
   if (run.metrics) renderResults(first);
 }
 function paintLive(first) {
-  const run = RUN, p = run.progress || {}, f = frac(run), el = $("#live"); if (!el) return;
+  const run = RUN, p = run.progress || {}, f = frac(run), el = $("#live"), c = run.config || {}; if (!el) return;
   const now = Date.now() / 1000;
   if (run.active && rate.t && now - rate.t >= 4) { const r = ((p.done || 0) - rate.done) / (now - rate.t) * 60; rate.perMin = rate.perMin == null ? r : rate.perMin * 0.6 + r * 0.4; rate.t = now; rate.done = p.done || 0; }
   if (!rate.t) { rate.t = now; rate.done = p.done || 0; }
@@ -359,6 +359,7 @@ function paintLive(first) {
       ${run.metrics?.usage?.cost_usd_this_run != null ? kpi(run.metrics.usage.cost_usd_this_run, "cost of new calls ($)", "", "", { dec: 2 }) : ""}</div>
     ${run.error ? `<div class="note err">${esc(run.error)}</div>` : ""}${p.last_error && run.status !== "done" ? `<div class="note err small">Last call error: ${esc(p.last_error)}</div>` : ""}
     ${run.metrics?.legacy || run.metrics?.legacy_profile ? `<div class="note info"><b>Scored by an older version.</b> Judge-side accuracy, ties and flips are comparable. Meta-agent intervals and the bias test are missing or different, and the meta-agent saw the judge's confidence and reason. Clone the run to recompute; unchanged prompts come from the cache.</div>` : ""}
+    ${c.combined ? `<div class="note info"><b>Combined run.</b> ${c.combined.runs.map((s) => `${esc(s.dataset)} <a href="#/run/${s.run_id}">#${s.run_id}</a>`).join(", ")}. Nothing was re-run: each dataset's numbers are its own run's. Pick a benchmark with the Dataset filter below.${c.combined.missing?.length ? ` No finished run with this setup yet: ${esc(c.combined.missing.join(", "))}.` : ""}</div>` : ""}
     ${run.metrics?.partial ? `<div class="note"><b>Partial results.</b> ${(run.metrics.coverage * 100).toFixed(0)}% of planned calls are done. The numbers below use only verdicts whose calls all finished. Resume to complete the run; finished calls are never re-sent.</div>` : ""}
     ${notes.length ? `<details class="notes" style="margin-top:12px" ${notes.length <= 2 ? "open" : ""}><summary>${notes.length} note${notes.length > 1 ? "s" : ""} from the pipeline</summary>${notes.map((n) => `<div class="note">${esc(n)}</div>`).join("")}</details>` : ""}`;
   $$("[data-to]", el).forEach(countUp);
