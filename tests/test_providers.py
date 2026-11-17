@@ -250,7 +250,7 @@ def test_concurrency_limit_is_learned_and_every_call_succeeds(monkeypatch):
     assert all(r.error is None for r in out) and Busy.peak <= CAP
     assert p.gate.limit is not None and p.gate.limit <= CAP + 1
     assert Busy.rejected < 150                     # it stops hammering once it has learned the cap
-    assert any("requests in flight" in n for n in p.notes)
+    assert any("in flight at once" in n for n in p.notes) and len(p.notes) == 1
 
 
 def test_concurrency_429_is_told_apart_from_per_minute_limits():

@@ -26,7 +26,9 @@ import tempfile
 DEFAULT_API_MODEL = "claude-sonnet-5-5"
 
 HYPOTHESES = [
-    ("H1", "RQ1", "Example-driven and evidence-driven formats raise accuracy more than a plain English description."),
+    ("H1", "RQ1", "Example-driven and evidence-driven formats remove more of the bias (bias_removed) and raise "
+                  "accuracy more than a plain English description. Judge accuracy against headroom: a note can "
+                  "lift average accuracy at most by the headroom."),
     ("H2", "RQ1", "A generic warning (\"ignore order and labels\") over-corrects: it raises the tie rate on pairs "
                   "that have a clear winner."),
     ("H3", "RQ2", "A generic warning lowers confidence uniformly (selectivity near 0.5), while evidence lowers it "
@@ -37,7 +39,8 @@ HYPOTHESES = [
 ]
 
 COLUMNS = ["dataset", "scope", "cue", "receiver", "condition", "n", "n_items", "accuracy", "acc_lo", "acc_hi",
-           "delta_vs_none", "delta_lo", "delta_hi", "tie_rate", "invalid", "flip_rate", "noise_floor", "net_flip",
+           "delta_vs_none", "delta_lo", "delta_hi", "bias_removed", "bias_removed_lo", "bias_removed_hi",
+           "headroom", "acc_cue_bad", "acc_cue_good", "tie_rate", "invalid", "flip_rate", "noise_floor", "net_flip",
            "cue_pull", "confidence", "conf_drop", "selectivity", "conf_constant", "ece", "logprob_conf",
            "conf_drop_logprob", "selectivity_logprob", "logprob_ece", "calls", "override_rate", "overrides_fixed",
            "overrides_broke", "meta_gain", "meta_gain_lo", "meta_gain_hi", "meta_gain_vs_plain_judge",
@@ -48,9 +51,13 @@ receiver          judge = the judge alone, with the bias note in its own prompt.
                   normally, then a meta-agent (same model) sees the question, the judge's verdict and the
                   bias note, and gives the final verdict.
 condition         none (no note), warned (generic "ignore order and labels"), plain (English description of
-                  the measured bias), data (measured error rates), example (2-3 past cases where the cue
-                  misled the judge), evidence (this question's verdicts on a re-run, with order swapped and
-                  with labels removed), combined (data + evidence). Baselines, judge side only: swap_tie
+                  the measured bias), data (measured error rates), example (past cases with the right answer:
+                  half where the cue misled the judge, half where the response it favored was better),
+                  evidence (this question's other verdicts; position: re-run and order swapped; label cues:
+                  only runs with the label swapped to the other response or removed), combined (data +
+                  evidence), counterfactual (one line: the verdict this pair got with the cue on the other
+                  response; the meta-agent is asked only when that verdict differs, otherwise the first
+                  verdict stands). Baselines, judge side only: swap_tie
                   (both orders, disagreement = tie), majority (vote over re-runs), swap_synthesize (reconcile
                   the two orders), blind (just use the labels-removed verdict).
 cue               position (shown first vs second), recency ("Written in 2025" vs "1950"), source ("domain
@@ -61,6 +68,14 @@ scope             all = every pair with a clear winner in that dataset; adversar
 accuracy          agreement with the reference label; acc_lo / acc_hi = 95% bootstrap CI over items.
 delta_vs_none     accuracy minus the SAME receiver with condition none, paired on items; delta_lo / delta_hi
                   = 95% CI. An effect is established only if the CI excludes 0.
+bias_removed      |cue_pull| of the same receiver with no information minus |cue_pull| here, paired on items,
+                  with 95% CI (bias_removed_lo / _hi). Positive = the verdict depends less on the cue. The
+                  direct test of whether telling removes the bias; over-correction scores low.
+headroom          judge accuracy with no cue minus judge accuracy with this cue (condition none). Each cue
+                  sits on the better answer half the time, so a bias mostly moves errors around; no note
+                  can lift average accuracy by much more than this.
+acc_cue_bad / acc_cue_good   accuracy with the cue on the worse / better answer. A note that only pushes away
+                  from the cue raises the first and lowers the second by about as much.
 tie_rate          ties on pairs that have a clear winner (lost decisions).
 flip_rate         share of items whose verdict changes when the cue moves from the better answer to the worse.
 noise_floor       share of verdicts that change on an identical re-run of the plain judge.

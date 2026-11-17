@@ -10,7 +10,7 @@ from .prompts import FORMATS, META_POLICIES
 from .providers import ModelSettings
 
 BASELINES = ("swap_tie", "majority", "swap_synthesize", "blind")
-DEFAULT_FORMATS = ("none", "warned", "plain", "data", "example", "evidence", "combined")
+DEFAULT_FORMATS = ("none", "warned", "plain", "data", "example", "evidence", "combined", "counterfactual")
 RECEIVERS = ("judge", "meta")
 
 DEFAULT_SUBSETS = {
@@ -43,7 +43,7 @@ class RunConfig:
     formats: list[str] = field(default_factory=lambda: list(DEFAULT_FORMATS))
     receivers: list[str] = field(default_factory=lambda: list(RECEIVERS))
     baselines: list[str] = field(default_factory=lambda: list(BASELINES))
-    n_examples: int = 3
+    n_examples: int = 4                    # half misled by the cue, half where its favorite was right
     concurrency: int = 8
     price_in_per_m: float | None = None    # optional $ per 1M input tokens, for cost display
     price_out_per_m: float | None = None
@@ -165,10 +165,10 @@ _RERUN_DESIGN = dict(
     profile_alpha=0.05,
     seed=0,
     cues=["position", "recency", "source"],
-    formats=["none", "warned", "plain", "data", "example", "evidence", "combined"],
+    formats=list(DEFAULT_FORMATS),
     receivers=["judge", "meta"],
     baselines=["swap_tie", "majority", "swap_synthesize", "blind"],
-    n_examples=3,
+    n_examples=4,
     meta_sees_reason=False,
     meta_sees_confidence=False,
 )

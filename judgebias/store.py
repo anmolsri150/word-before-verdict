@@ -82,6 +82,13 @@ class Store:
             self._conn.execute(f"UPDATE runs SET {cols} WHERE id=?", (*fields.values(), run_id))
             self._conn.commit()
 
+    def set_metrics_quiet(self, run_id: int, metrics: dict) -> None:
+        """Replace a finished run's metrics without touching `updated` (a re-score is not a change
+        to the run: it must not make a teammate's run look edited here)."""
+        with self._lock:
+            self._conn.execute("UPDATE runs SET metrics=? WHERE id=?", (json.dumps(metrics), run_id))
+            self._conn.commit()
+
     def get_run(self, run_id: int) -> dict | None:
         with self._lock:
             r = self._conn.execute("SELECT * FROM runs WHERE id=?", (run_id,)).fetchone()

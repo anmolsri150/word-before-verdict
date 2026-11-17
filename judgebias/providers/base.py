@@ -239,10 +239,10 @@ class Provider:
                     # without the shared cool-down that a per-minute limit needs.
                     if ev is not None:
                         ev[1] = ev[2] = 0.0
-                    cap = self.gate.shrink()
-                    self.notes = {n for n in self.notes if not n.startswith("The API limits requests in flight")}
-                    self.notes.add(f"The API limits requests in flight at once; this run adapted down to about "
-                                   f"{cap} (it rises again while calls succeed).")
+                    self.gate.shrink()
+                    self.notes.add("The API limits how many requests may be in flight at once; this run "
+                                   "lowered its parallel requests to fit and raised them again while calls "
+                                   "succeeded.")
                     busy += 1
                     if busy > self.max_concurrency_retries:
                         attempt = self.max_attempts

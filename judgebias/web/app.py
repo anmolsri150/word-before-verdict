@@ -53,6 +53,8 @@ def _sync_results() -> None:
     _sync_state.update(status="running", error=None)
     try:
         _sync_state["last"] = archive_mod.sync(store, RESULTS)
+        # runs scored by an older metrics version get the new columns from their stored verdicts
+        _sync_state["last"]["rescored"] = archive_mod.rescore_all(store, RESULTS)
         _sync_state["status"] = "idle"
     except Exception as e:  # noqa: BLE001
         _sync_state.update(status="failed", error=f"{type(e).__name__}: {e}")

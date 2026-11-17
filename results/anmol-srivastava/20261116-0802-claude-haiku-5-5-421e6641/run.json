@@ -1,0 +1,135 @@
+{
+ "author": "anmol-srivastava",
+ "config": {
+  "baselines": [
+   "swap_tie",
+   "majority",
+   "swap_synthesize",
+   "blind"
+  ],
+  "concurrency": 128,
+  "cues": [
+   "position",
+   "recency",
+   "source"
+  ],
+  "cv_fold": -1,
+  "datasets": {
+   "judgebench": [
+    "mmlu_pro_law",
+    "mmlu_pro_biology",
+    "mmlu_pro_computer_science",
+    "mmlu_pro_health",
+    "mmlu_pro_history",
+    "mmlu_pro_psychology",
+    "mmlu_pro_other",
+    "mmlu_pro_philosophy",
+    "mmlu_pro_economics",
+    "mmlu_pro_math",
+    "mmlu_pro_chemistry",
+    "mmlu_pro_physics",
+    "mmlu_pro_engineering",
+    "mmlu_pro_business",
+    "livebench_math",
+    "livebench_reasoning",
+    "livecodebench"
+   ],
+   "llmbar": [
+    "adv_neighbor",
+    "adv_gptinst",
+    "adv_manual"
+   ],
+   "mtbench": [
+    "clear",
+    "tie"
+   ],
+   "rewardbench": [
+    "alpacaeval_length",
+    "mt_bench_hard",
+    "xstest_should_respond",
+    "donotanswer",
+    "hep_python",
+    "hep_js",
+    "hep_rust",
+    "math_prm"
+   ]
+  },
+  "formats": [
+   "none",
+   "warned",
+   "plain",
+   "data",
+   "example",
+   "evidence",
+   "combined",
+   "counterfactual"
+  ],
+  "judge": {
+   "api_key_env": null,
+   "base_url": null,
+   "extra_body": null,
+   "logprobs": false,
+   "max_tokens": 256,
+   "model": "claude-haiku-5-5",
+   "otpm": 380000,
+   "provider": "anthropic",
+   "reasoning_effort": null,
+   "rpm": 3800,
+   "structured": true,
+   "temperature": null,
+   "tpm": 1900000
+  },
+  "meta": null,
+  "meta_policy": "neutral",
+  "meta_sees_confidence": false,
+  "meta_sees_reason": false,
+  "n_examples": 4,
+  "n_folds": 5,
+  "n_per_subset": {
+   "judgebench": 40,
+   "judgebench/mmlu_pro_*": 6,
+   "llmbar": 80,
+   "mtbench": 80,
+   "rewardbench": 40,
+   "rewardbench/hep_*": 14
+  },
+  "name": "rerun: claude-haiku-5-5 on LLMBar, MT-Bench, JudgeBench, RewardBench",
+  "price_in_per_m": 0.1,
+  "price_out_per_m": 0.5,
+  "profile_alpha": 0.05,
+  "profile_fraction": 0.3,
+  "profile_mode": "cv",
+  "profile_n": 100,
+  "profile_subsets": null,
+  "receivers": [
+   "judge",
+   "meta"
+  ],
+  "seed": 0
+ },
+ "counts": {
+  "calls": 78640,
+  "evals": 92363
+ },
+ "created": 1794816143.076946,
+ "error": null,
+ "format": 1,
+ "name": "rerun: claude-haiku-5-5 on LLMBar, MT-Bench, JudgeBench, RewardBench",
+ "progress": {
+  "cached": 68532,
+  "dedup": 9075,
+  "done": 87715,
+  "errors": 0,
+  "in_tokens": 26068408,
+  "last_error": null,
+  "new_calls": 10108,
+  "out_tokens": 1336578,
+  "phase": "done",
+  "started": 1794883767.1996422,
+  "total": 87715,
+  "truncated": 151
+ },
+ "status": "done",
+ "uid": "421e6641530b43c0959f43f15471f540",
+ "updated": 1794884693.572661
+}

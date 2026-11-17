@@ -95,6 +95,8 @@ def main(argv=None) -> int:
                     help="only print the brief, to pipe or paste into any Claude")
     an.add_argument("--save", metavar="FILE", help="store a reply you already have ('-' reads stdin)")
     sub.add_parser("sync", help="after a git pull: load teammates' runs from results/, and write yours there")
+    rs = sub.add_parser("rescore", help="recompute metrics from stored verdicts (no API calls)")
+    rs.add_argument("run_ids", nargs="*", type=int, help="runs to re-score (default: every run scored by an older version)")
     m = sub.add_parser("models")
     m.add_argument("provider")
     m.add_argument("--base-url")
@@ -132,6 +134,12 @@ def main(argv=None) -> int:
         out = archive.sync(store, results)
         print(f"results/: loaded {out['runs']} new runs, refreshed {out['updated']}, {out['analyses']} new analyses; "
               f"wrote {out['exported']} local runs. Commit results/ to share them.")
+        return 0
+    if a.cmd == "rescore":
+        from . import archive
+        done = archive.rescore_all(store, results, a.run_ids or None)
+        print(f"re-scored {len(done)} runs{': ' + ', '.join(map(str, done)) if done else ''}. Your own runs were "
+              "rewritten in results/; teammates' runs changed only in the local database.")
         return 0
     if a.cmd == "import":
         n_runs, n_calls = store.import_db(a.path)

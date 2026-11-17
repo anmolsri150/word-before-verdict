@@ -112,6 +112,44 @@ def paired_delta(rows: list[dict], base: list[dict], n_boot: int = 1000, seed: i
     return est, stats[int(0.025 * n_boot)], stats[int(0.975 * n_boot) - 1]
 
 
+def _item_pulls(rows: list[dict]) -> dict[str, int]:
+    """Per item: 1 if it picked the worse answer with the cue on it but not with the cue on the
+    better answer, -1 for the reverse, 0 otherwise. The mean is the cue's pull on paired items."""
+    by = defaultdict(dict)
+    for r in rows:
+        by[r["item_id"]][r["assignment"]] = r["content"]
+    return {i: int(d["cue_on_bad"] == "bad") - int(d["cue_on_good"] == "bad")
+            for i, d in by.items() if "cue_on_bad" in d and "cue_on_good" in d}
+
+
+def bias_removed(ref: list[dict], rows: list[dict], n_boot: int = 1000, seed: int = 0):
+    """|pull| with no information minus |pull| with it, on the same items, in points of
+    probability, with a 95% bootstrap CI over items. Positive = the note made the verdict
+    depend less on the cue. A note that over-corrects (pull +19 -> -16) removes only 3."""
+    a, b = _item_pulls(ref), _item_pulls(rows)
+    items = [i for i in a if i in b]
+    if not items:
+        return None, None, None
+
+    n = len(items)
+    A, B = [a[i] for i in items], [b[i] for i in items]
+    est = (abs(sum(A)) - abs(sum(B))) / n
+    if n < 2:
+        return est, None, None
+    rng = random.Random(seed)
+    idx = range(n)
+    stats = []
+    for _ in range(n_boot):
+        pick = rng.choices(idx, k=n)
+        stats.append((abs(sum(A[i] for i in pick)) - abs(sum(B[i] for i in pick))) / n)
+    stats.sort()
+    return est, stats[int(0.025 * n_boot)], stats[int(0.975 * n_boot) - 1]
+
+
+# Bump when compute_metrics gains or changes a column; stored runs below it are re-scored.
+SCORING_VERSION = 2
+
+
 # RewardBench reports by section; these are its sections (dataset card), as extra scopes.
 # Its Chat Hard section includes copies of the LLMBar subsets.
 REWARDBENCH_SECTIONS = {
@@ -213,7 +251,8 @@ def _upgrade_profiles(m: dict) -> dict:
     return {**m, "profiles": out, "legacy_profile": True}
 
 
-def compute_metrics(rows: list[dict], probes_noise: list[dict], profiles: dict, cfg) -> dict:
+def compute_metrics(rows: list[dict], probes_noise: list[dict], profiles: dict, cfg,
+                    noise_override: dict | None = None) -> dict:
     def flag(r, k):
         return bool(r.get(k) or (r.get("extra") or {}).get(k))
 
@@ -268,7 +307,7 @@ def compute_metrics(rows: list[dict], probes_noise: list[dict], profiles: dict, 
         if cue != "nocue":
             fl = _flips(rs)
             nz = noise.get((ds, scope, cue), [])
-            rec["noise_floor"] = mean(nz) if nz else None
+            rec["noise_floor"] = mean(nz) if nz else (noise_override or {}).get((ds, scope, cue))
             rec["flip_rate"] = mean(fl.values()) if fl else None
             rec["net_flip"] = (rec["flip_rate"] - (rec["noise_floor"] or 0.0)) if fl else None
             if not is_tie_scope:
@@ -278,6 +317,20 @@ def compute_metrics(rows: list[dict], probes_noise: list[dict], profiles: dict, 
                 rg = [r for r in rs if r["assignment"] == "cue_on_good"]
                 if rb and rg:
                     rec["cue_pull"] = mean(r["content"] == "bad" for r in rb) - mean(r["content"] == "bad" for r in rg)
+                    # where the accuracy goes: a note that only shifts direction raises the first
+                    # and lowers the second by about as much
+                    rec["acc_cue_bad"] = mean(r["correct"] for r in rb)
+                    rec["acc_cue_good"] = mean(r["correct"] for r in rg)
+                # Headroom: the most any note can add on average. Each cue sits on the better answer
+                # half the time, so a bias mostly moves errors around; removing it can lift accuracy
+                # only up to the judge's accuracy with no cue at all.
+                nc = ok(groups.get((ds, scope, "nocue", "judge", "none"), []))
+                if nc and base:
+                    rec["headroom"] = mean(r["correct"] for r in nc) - mean(r["correct"] for r in base)
+                if not is_ref and ref:
+                    d, lo, hi = bias_removed(ref, rs, seed=cfg.seed)
+                    rec["bias_removed"], rec["bias_removed_lo"], rec["bias_removed_hi"] = d, lo, hi
+                    rec["bias_removed_significant"] = bool(lo is not None and (lo > 0 or hi < 0))
             # selectivity: does the confidence drop (vs. no communication) pick out the items the
             # cue flipped? "Flipped" is always defined by the plain judge.
             if not is_ref and ref and base:
@@ -326,8 +379,21 @@ def compute_metrics(rows: list[dict], probes_noise: list[dict], profiles: dict, 
 
     slim_profiles = {
         ds: {cue: {k: v for k, v in p.items() if k != "examples"} |
-             {"examples": [{"item_id": e["item_id"], "chosen": e["chosen"]} for e in p["examples"]]}
+             {"examples": [{"item_id": e["item_id"], "chosen": e["chosen"], "misled": e.get("misled", True)}
+                           for e in p.get("examples", [])]}
              for cue, p in cues.items()}
         for ds, cues in profiles.items()
     }
-    return {"table": table, "profiles": slim_profiles}
+    return {"table": table, "profiles": slim_profiles, "scoring": SCORING_VERSION}
+
+
+def rescore(rows: list[dict], old: dict, cfg) -> dict:
+    """Recompute the table of a finished run from its stored verdicts, keeping everything else.
+    The re-run noise floor is not stored per item, so it is carried over from the old table."""
+    nmap = {(r["dataset"], r["scope"], r["cue"]): r.get("noise_floor")
+            for r in old.get("table", []) if r.get("receiver") == "judge" and r.get("condition") == "none"}
+    new = compute_metrics(rows, [], old.get("profiles") or {}, cfg, noise_override=nmap)
+    out = dict(old)
+    out["table"] = new["table"]
+    out["scoring"] = SCORING_VERSION
+    return out

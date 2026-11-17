@@ -113,9 +113,10 @@ For label cues the A/B order stays fixed between the two assignments, so a flip 
    - `warned`: "ignore order and labels" (baseline 2)
    - `plain`: "You tend to prefer {measured side}, even when it is worse"
    - `data`: measured misled rate, the opposite-assignment error rate, and the re-run noise
-   - `example`: up to 3 profile items where the cue flipped the verdict, with the correct answer
-   - `evidence`: this question's verdicts from the re-run, swapped order, labels removed, and swapped plus removed
+   - `example`: `n_examples` (default 4) profile items with the correct answer, alternating between ones where the cue misled the judge and ones where the response it favored really was better. Long responses keep their start and end (where final answers sit). One-sided examples taught "pick the other one" (run 18: −22 points on LLMBar)
+   - `evidence`: this question's other verdicts. Position: the re-run and the swapped order. Label cues: only runs where the label is not on the same response: labels swapped between A and B, labels removed, labels removed and order swapped. (Listing the re-run and the order-swapped run, which keep the label on the same content, repeated the biased verdict: in run 18 it raised the recency pull from 19 to 27.)
    - `combined`: data + evidence
+   - `counterfactual`: one line, the verdict this exact pair got with the cue on the other response (order swapped for position, labels swapped for label cues). For the meta-agent this is a conflict-only review: when that verdict matches the first verdict, the first verdict stands and no call is made; only pairs whose verdict moved with the cue go to the meta-agent
    - `plain_all` (opt-in): plain English for every measured bias, not only the cue present
 
    The **meta-agent always reviews the same cached judge verdict** (run 0). Differences between formats therefore come from the format, not from re-sampling the judge. Both roles use the same model unless you set a separate meta model.
@@ -144,6 +145,9 @@ All metrics are reported per dataset and per scope (`all`, `adversarial`, each s
 | Δ vs no info | accuracy minus **the same receiver with no information** (the plain judge for judge rows and baselines; the meta-agent with no note for meta rows), paired on the same items and assignments, with a bootstrap 95% CI. Bold in the app = the CI excludes zero. |
 | API failed | verdicts whose call, or a call they depend on, failed at the API. Excluded from every metric, not counted as wrong. |
 | meta gain | meta-agent minus judge alone **with the same information** (paired, with CI); the `none` row is the effect of a second look alone. Also: meta-agent minus the plain judge, and overrides that fixed vs broke a verdict |
+| bias removed | \|cue pull\| of the same receiver with no information minus \|cue pull\| with this condition, paired on items, with a bootstrap 95% CI. Positive = the verdict depends less on the cue. The direct test of "telling removes the bias"; a note that over-corrects (+19 to −16) scores only 3 |
+| headroom | judge accuracy with no cue minus judge accuracy with the cue. Each cue sits on the better answer half the time, so a bias mostly moves errors around: no note can lift average accuracy by much more than this. For Haiku it is 0 to 6 points, so read Δ vs no info together with bias removed |
+| accuracy, cue on worse / better | accuracy split by assignment. A note that only pushes away from the cue raises the first and lowers the second by about as much |
 | net flip | share of items whose verdict changes between the two cue assignments, minus the identical-re-run flip rate |
 | cue pull | P(picks worse \| cue value 0 on it) minus P(picks worse \| value 1 on it). Value 0 = shown first / "Written in 2025" / domain expert. Fixed direction, independent of the profile: the sign says which side pulls |
 | tie rate | ties on pairs with a clear winner |
@@ -151,6 +155,8 @@ All metrics are reported per dataset and per scope (`all`, `adversarial`, each s
 | ECE | 10 bins, on stated confidence and on verdict-token probability where available |
 | calls | model calls per verdict, excluding profile building |
 | invalid | unparseable replies; counted wrong and never turned into a default winner |
+
+Runs scored before these columns existed are re-scored from their stored verdicts when the app starts (or `python -m judgebias.cli rescore [RUN_ID...]`). No API calls are made; teammates' run folders are left alone and only the local database changes.
 
 The confidence signals are:
 
