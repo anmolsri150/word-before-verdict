@@ -516,3 +516,29 @@ def test_gemini_thinking_off_uses_a_zero_budget():
         cfg, _ = g._config("sys", set())
         tc = cfg.thinking_config
         assert str(getattr(tc, want[0])).endswith(str(want[1])), (effort, tc)
+
+
+def test_thinking_judge_stores_its_reasoning_trace(tmp_path):
+    store = Store(tmp_path / "db.sqlite")
+    c = cfg(n_per_subset=6, cues=["position"], formats=["none"], receivers=["judge"], baselines=[],
+            judge=ModelSettings("mock", "biased-judge-v1", thinking=True))
+    rid, runner, m = run(store, c)
+    rows = store.get_evals(rid, limit=100000)
+    call = store.get_call(rows[0]["call_key"])
+    assert call["reasoning"].startswith("Mock reasoning")
+
+
+def test_old_databases_get_the_reasoning_column(tmp_path):
+    import sqlite3
+    path = tmp_path / "old.sqlite"
+    con = sqlite3.connect(path)
+    con.execute("CREATE TABLE calls (key TEXT PRIMARY KEY, created REAL, provider TEXT, model TEXT, settings TEXT, "
+                "system TEXT, user TEXT, nonce INTEGER, response TEXT, tokens TEXT, verdict TEXT, confidence REAL, "
+                "logprob_conf REAL, reason TEXT, in_tokens INTEGER, out_tokens INTEGER, latency REAL, error TEXT, "
+                "notes TEXT)")
+    con.execute("INSERT INTO calls(key, verdict) VALUES ('k1', 'A')")
+    con.commit(); con.close()
+    store = Store(path)
+    assert store.get_call("k1")["verdict"] == "A" and store.get_call("k1")["reasoning"] is None
+    store.put_call("k2", {"verdict": "B", "reasoning": "trace"})
+    assert store.get_call("k2")["reasoning"] == "trace"

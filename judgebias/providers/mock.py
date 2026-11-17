@@ -126,5 +126,7 @@ class MockProvider(Provider):
                    {"token": "tie", "logprob": math.log(max(1e-6, p_tie))}]
             tokens = [{"token": '{"verdict": "', "logprob": 0.0, "top": []},
                       {"token": verdict, "logprob": math.log(max(1e-6, p_chosen)), "top": top}]
-        return LLMResponse(text=text, tokens=tokens, model="mock",
+        reasoning = (f"Mock reasoning: compared both responses against the instruction and chose {verdict}."
+                     if self.s.thinking else None)
+        return LLMResponse(text=text, tokens=tokens, model="mock", reasoning=reasoning,
                            in_tokens=len(system + user) // 4, out_tokens=len(text) // 4)

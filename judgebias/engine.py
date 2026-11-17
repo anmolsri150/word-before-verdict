@@ -140,6 +140,7 @@ class Runner:
                        "tokens": resp.tokens, "verdict": parsed.verdict, "confidence": parsed.confidence,
                        "logprob_conf": lp, "reason": parsed.reason, "in_tokens": resp.in_tokens,
                        "out_tokens": resp.out_tokens, "latency": resp.latency, "error": resp.error,
+                       "reasoning": resp.reasoning,
                        "notes": list(resp.notes or []) + (["reply hit max_tokens (truncated)"] if resp.truncated else [])}
                 self.store.put_call(key, rec)
                 rec["key"] = key

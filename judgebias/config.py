@@ -70,9 +70,11 @@ class RunConfig:
         if self.profile_mode == "dedicated" and not self.profile_n:
             raise ValueError("profile_mode 'dedicated' needs profile_n (pairs per dataset)")
         if self.profile_mode == "cv":
+            if self.cv_fold == "all":
+                self.cv_fold = -1
             if self.n_folds < 2:
                 raise ValueError("n_folds must be at least 2")
-            if not (-1 <= self.cv_fold < self.n_folds):
+            if not (isinstance(self.cv_fold, int) and -1 <= self.cv_fold < self.n_folds):
                 raise ValueError(f"cv_fold must be between 0 and {self.n_folds - 1}, or -1 for all folds")
         if self.meta_policy not in META_POLICIES:
             raise ValueError(f"meta_policy must be one of {', '.join(META_POLICIES)}")

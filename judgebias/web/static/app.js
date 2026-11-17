@@ -163,6 +163,8 @@ function modelBlock(prefix, s) {
     <div><label class="f">Base URL (openai_compat only)</label><input type="text" id="${prefix}-base_url" value="${esc(s.base_url || "")}" placeholder="http://localhost:11434/v1"></div>
     <div><label class="f">Temperature (blank = provider default)</label><input type="number" step="0.1" id="${prefix}-temperature" value="${s.temperature ?? ""}"></div>
     <div><label class="f">Max output tokens</label><input type="number" id="${prefix}-max_tokens" value="${s.max_tokens}"></div>
+    <div><label class="f">Thinking</label><select id="${prefix}-thinking">${[["", "provider default"], ["on", "on (reasoning stored, output limit raised)"], ["off", "off"]].map(([v, l]) => `<option value="${v}" ${v === (s.thinking === true ? "on" : s.thinking === false ? "off" : "") ? "selected" : ""}>${l}</option>`).join("")}</select></div>
+    <div><label class="f">Output token limit while thinking</label><input type="number" id="${prefix}-thinking_max_tokens" value="${s.thinking_max_tokens ?? 8192}"></div>
     <div><label class="f">Reasoning / thinking effort</label><select id="${prefix}-reasoning_effort">${["", "minimal", "low", "medium", "high"].map((e) => `<option value="${e}" ${e === (s.reasoning_effort || "") ? "selected" : ""}>${e || "provider default (off for Claude)"}</option>`).join("")}</select></div>
     <div><label class="f">Rate limit: requests / tokens per minute</label><div class="row" style="flex-wrap:nowrap"><input type="number" id="${prefix}-rpm" value="${s.rpm ?? ""}" placeholder="rpm"><input type="number" id="${prefix}-tpm" value="${s.tpm ?? ""}" placeholder="tpm"></div></div>
     <div style="align-self:end"><label class="toggle"><input type="checkbox" id="${prefix}-structured" ${s.structured ? "checked" : ""}> Native JSON output</label>
@@ -181,7 +183,9 @@ function readModel(prefix) {
     temperature: t === "" ? null : +t, max_tokens: +v("max_tokens") || 1024, reasoning_effort: v("reasoning_effort") || null,
     structured: $(`#${prefix}-structured`).checked, logprobs: $(`#${prefix}-logprobs`).checked,
     rpm: v("rpm") === "" ? null : +v("rpm"), tpm: v("tpm") === "" ? null : +v("tpm"),
-    api_key_env: v("api_key_env").trim() || null, extra_body: extra };
+    api_key_env: v("api_key_env").trim() || null, extra_body: extra,
+    thinking: v("thinking") === "on" ? true : v("thinking") === "off" ? false : null,
+    thinking_max_tokens: +v("thinking_max_tokens") || 8192 };
 }
 function keyHint(prefix) {
   const p = $(`#${prefix}-provider`).value; const ok = META.keys[p];

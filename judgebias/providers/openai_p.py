@@ -5,7 +5,7 @@ from __future__ import annotations
 import os
 
 from ..parsing import JUDGE_SCHEMA
-from .base import LLMResponse, ModelSettings, Provider, classify
+from .base import LLMResponse, ModelSettings, Provider, classify, split_think_tags
 
 
 class OpenAIProvider(Provider):
@@ -28,15 +28,18 @@ class OpenAIProvider(Provider):
         tok_param = "max_tokens" if self.compat else "max_completion_tokens"
         if tok_param in dropped:
             tok_param = "max_tokens"
-        kw[tok_param] = s.max_tokens
+        kw[tok_param] = s.effective_max_tokens()
         if s.temperature is not None and "temperature" not in dropped:
             kw["temperature"] = s.temperature
         if s.logprobs and "logprobs" not in dropped:
             kw["logprobs"] = True
             if "top_logprobs" not in dropped:
                 kw["top_logprobs"] = 5
-        if s.reasoning_effort and "reasoning_effort" not in dropped:
-            kw["reasoning_effort"] = s.reasoning_effort
+        # thinking off: reasoning_effort "none" (Ollama turns thinking off with it; its `think` field is ignored on
+        # this endpoint). thinking on: the chosen effort, or the server default, which thinks for thinking models.
+        effort = "none" if s.thinking is False else s.reasoning_effort
+        if effort and "reasoning_effort" not in dropped:
+            kw["reasoning_effort"] = effort
         if s.structured and "response_format" not in dropped:
             kw["response_format"] = {"type": "json_schema", "json_schema": {
                 "name": "verdict", "schema": JUDGE_SCHEMA, "strict": True}}
@@ -57,9 +60,19 @@ class OpenAIProvider(Provider):
                        "top": [{"token": a.token, "logprob": a.logprob} for a in (t.top_logprobs or [])]}
                       for t in ch.logprobs.content]
         u = r.usage
+        extra = getattr(ch.message, "model_extra", None) or {}
+        # Ollama and OpenRouter return the trace as `reasoning`, vLLM and DeepSeek as `reasoning_content`
+        reasoning = extra.get("reasoning") or extra.get("reasoning_content")
+        text, inline = split_think_tags(ch.message.content)
+        if self.s.thinking is False and (reasoning or inline):
+            # e.g. gpt-oss: it cannot turn reasoning off and ignores reasoning_effort "none", so a small output
+            # budget gets spent on reasoning and the verdict is cut off
+            self.notes.add(f"{self.s.model} reasons even with thinking off (it ignores reasoning_effort 'none'); "
+                           f"give it thinking on, or raise max_tokens, or its replies get cut off before the verdict")
         return LLMResponse(
-            text=ch.message.content, tokens=tokens, model=r.model, truncated=ch.finish_reason == "length",
+            text=text, tokens=tokens, model=r.model, truncated=ch.finish_reason == "length",
             in_tokens=getattr(u, "prompt_tokens", 0) or 0, out_tokens=getattr(u, "completion_tokens", 0) or 0,
+            reasoning=(reasoning or inline) or None,
         )
 
     async def list_models(self) -> list[str]:
