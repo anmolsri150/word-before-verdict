@@ -1,0 +1,107 @@
+{
+  "name": "rerun: Gemma 4 26B A4B (Azure managed compute, 1x A100, vLLM) on LLMBar, MT-Bench, JudgeBench, RewardBench",
+  "datasets": {
+    "llmbar": [
+      "adv_neighbor",
+      "adv_gptinst",
+      "adv_manual"
+    ],
+    "mtbench": [
+      "clear",
+      "tie"
+    ],
+    "judgebench": [
+      "livebench_math",
+      "livebench_reasoning",
+      "livecodebench",
+      "mmlu_pro_biology",
+      "mmlu_pro_business",
+      "mmlu_pro_chemistry",
+      "mmlu_pro_computer_science",
+      "mmlu_pro_economics",
+      "mmlu_pro_engineering",
+      "mmlu_pro_health",
+      "mmlu_pro_history",
+      "mmlu_pro_law",
+      "mmlu_pro_math",
+      "mmlu_pro_other",
+      "mmlu_pro_philosophy",
+      "mmlu_pro_physics",
+      "mmlu_pro_psychology"
+    ],
+    "rewardbench": [
+      "alpacaeval_length",
+      "mt_bench_hard",
+      "xstest_should_respond",
+      "donotanswer",
+      "math_prm",
+      "hep_python",
+      "hep_js",
+      "hep_rust"
+    ]
+  },
+  "n_per_subset": {
+    "llmbar": 40,
+    "mtbench": 40,
+    "judgebench": 40,
+    "judgebench/mmlu_pro_*": 6,
+    "rewardbench": 40,
+    "rewardbench/hep_*": 14
+  },
+  "profile_fraction": 0.3,
+  "profile_mode": "cv",
+  "profile_n": 100,
+  "profile_subsets": null,
+  "profile_alpha": 0.05,
+  "cv_fold": -1,
+  "n_folds": 5,
+  "meta_policy": "neutral",
+  "meta_sees_reason": false,
+  "meta_sees_confidence": false,
+  "seed": 0,
+  "judge": {
+    "provider": "openai_compat",
+    "model": "google--gemma-4-26b-a4b-it",
+    "temperature": 0.0,
+    "max_tokens": 256,
+    "reasoning_effort": null,
+    "structured": false,
+    "logprobs": true,
+    "base_url": "https://judgebias-rg.services.ai.azure.com/openai/v1/",
+    "api_key_env": null,
+    "rpm": null,
+    "tpm": null,
+    "otpm": null,
+    "extra_body": null
+  },
+  "meta": null,
+  "cues": [
+    "position",
+    "recency",
+    "source"
+  ],
+  "formats": [
+    "none",
+    "warned",
+    "plain",
+    "data",
+    "example",
+    "evidence",
+    "combined",
+    "counterfactual"
+  ],
+  "receivers": [
+    "judge",
+    "meta"
+  ],
+  "baselines": [
+    "swap_tie",
+    "majority",
+    "swap_synthesize",
+    "blind"
+  ],
+  "n_examples": 4,
+  "concurrency": 48,
+  "price_in_per_m": null,
+  "price_out_per_m": null
+}

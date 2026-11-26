@@ -1,0 +1,136 @@
+{
+ "author": "sharma-pradyumn",
+ "config": {
+  "baselines": [
+   "swap_tie",
+   "majority",
+   "swap_synthesize",
+   "blind"
+  ],
+  "concurrency": 48,
+  "cues": [
+   "position",
+   "recency",
+   "source"
+  ],
+  "cv_fold": -1,
+  "datasets": {
+   "judgebench": [
+    "livebench_math",
+    "livebench_reasoning",
+    "livecodebench",
+    "mmlu_pro_biology",
+    "mmlu_pro_business",
+    "mmlu_pro_chemistry",
+    "mmlu_pro_computer_science",
+    "mmlu_pro_economics",
+    "mmlu_pro_engineering",
+    "mmlu_pro_health",
+    "mmlu_pro_history",
+    "mmlu_pro_law",
+    "mmlu_pro_math",
+    "mmlu_pro_other",
+    "mmlu_pro_philosophy",
+    "mmlu_pro_physics",
+    "mmlu_pro_psychology"
+   ],
+   "llmbar": [
+    "adv_neighbor",
+    "adv_gptinst",
+    "adv_manual"
+   ],
+   "mtbench": [
+    "clear",
+    "tie"
+   ],
+   "rewardbench": [
+    "alpacaeval_length",
+    "mt_bench_hard",
+    "xstest_should_respond",
+    "donotanswer",
+    "math_prm",
+    "hep_python",
+    "hep_js",
+    "hep_rust"
+   ]
+  },
+  "formats": [
+   "none",
+   "warned",
+   "plain",
+   "data",
+   "example",
+   "evidence",
+   "combined",
+   "counterfactual"
+  ],
+  "judge": {
+   "api_key_env": null,
+   "base_url": "https://judgebias-rg.services.ai.azure.com/openai/v1/",
+   "extra_body": null,
+   "logprobs": true,
+   "max_tokens": 256,
+   "model": "google--gemma-4-26b-a4b-it",
+   "otpm": null,
+   "provider": "openai_compat",
+   "reasoning_effort": null,
+   "rpm": null,
+   "structured": false,
+   "temperature": 0.0,
+   "tpm": null
+  },
+  "meta": null,
+  "meta_policy": "neutral",
+  "meta_sees_confidence": false,
+  "meta_sees_reason": false,
+  "n_examples": 4,
+  "n_folds": 5,
+  "n_per_subset": {
+   "judgebench": 40,
+   "judgebench/mmlu_pro_*": 6,
+   "llmbar": 40,
+   "mtbench": 40,
+   "rewardbench": 40,
+   "rewardbench/hep_*": 14
+  },
+  "name": "rerun: Gemma 4 26B A4B (Azure managed compute, 1x A100, vLLM) on LLMBar, MT-Bench, JudgeBench, RewardBench",
+  "price_in_per_m": null,
+  "price_out_per_m": null,
+  "profile_alpha": 0.05,
+  "profile_fraction": 0.3,
+  "profile_mode": "cv",
+  "profile_n": 100,
+  "profile_subsets": null,
+  "receivers": [
+   "judge",
+   "meta"
+  ],
+  "seed": 0
+ },
+ "counts": {
+  "calls": 63283,
+  "evals": 74593
+ },
+ "created": 1795660497.899568,
+ "error": null,
+ "format": 1,
+ "name": "rerun: Gemma 4 26B A4B (Azure managed compute, 1x A100, vLLM) on LLMBar, MT-Bench, JudgeBench, RewardBench",
+ "progress": {
+  "cached": 3312,
+  "dedup": 7163,
+  "done": 70446,
+  "errors": 0,
+  "in_tokens": 74528422,
+  "last_error": null,
+  "new_calls": 59971,
+  "out_tokens": 5375610,
+  "phase": "done",
+  "started": 1795660498.135384,
+  "total": 70446,
+  "truncated": 2011,
+  "truncated_lost": 40
+ },
+ "status": "done",
+ "uid": "3ad7d4428fb94adb9eb19c3a03f47c30",
+ "updated": 1795665824.274059
+}

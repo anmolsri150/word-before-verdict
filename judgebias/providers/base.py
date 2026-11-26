@@ -283,7 +283,9 @@ def classify(exc: Exception, present: set[str]) -> Exception:
     low = msg.lower()
     name = type(exc).__name__.lower()
     if "connection" in name or "connecterror" in name:
-        return RetryableError(msg[:300] or type(exc).__name__, connection=True)
+        cause = exc.__cause__
+        why = f" [cause: {type(cause).__name__}: {str(cause)[:200]}]" if cause is not None else ""
+        return RetryableError((msg[:300] or type(exc).__name__) + why, connection=True)
     # dropped mid-response (httpx ReadError etc.): transient, retry normally
     if any(n in name for n in ("readerror", "writeerror", "protocolerror", "networkerror", "pooltimeout")):
         return RetryableError(msg[:300] or type(exc).__name__)
