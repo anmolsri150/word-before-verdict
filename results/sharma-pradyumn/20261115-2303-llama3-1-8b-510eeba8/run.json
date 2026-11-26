@@ -1,0 +1,96 @@
+{
+ "author": "sharma-pradyumn",
+ "config": {
+  "baselines": [
+   "swap_tie",
+   "majority",
+   "swap_synthesize",
+   "blind"
+  ],
+  "concurrency": 4,
+  "cues": [
+   "position",
+   "recency",
+   "source"
+  ],
+  "cv_fold": -1,
+  "datasets": {
+   "llmbar": [
+    "adv_neighbor",
+    "adv_gptinst",
+    "adv_manual"
+   ],
+   "mtbench": [
+    "clear",
+    "tie"
+   ]
+  },
+  "formats": [
+   "none",
+   "warned",
+   "plain",
+   "data",
+   "example",
+   "evidence",
+   "combined"
+  ],
+  "judge": {
+   "api_key_env": null,
+   "base_url": "http://localhost:11434/v1",
+   "extra_body": null,
+   "logprobs": true,
+   "max_tokens": 256,
+   "model": "llama3.1:8b",
+   "provider": "openai_compat",
+   "reasoning_effort": null,
+   "rpm": null,
+   "structured": true,
+   "temperature": 0,
+   "tpm": null
+  },
+  "meta": null,
+  "meta_policy": "neutral",
+  "meta_sees_confidence": false,
+  "meta_sees_reason": false,
+  "n_examples": 3,
+  "n_folds": 5,
+  "n_per_subset": 40,
+  "name": "rerun: llama3.1:8b (Ollama)",
+  "price_in_per_m": null,
+  "price_out_per_m": null,
+  "profile_alpha": 0.05,
+  "profile_fraction": 0.3,
+  "profile_mode": "cv",
+  "profile_n": 100,
+  "profile_subsets": null,
+  "receivers": [
+   "judge",
+   "meta"
+  ],
+  "seed": 0
+ },
+ "counts": {
+  "calls": 18821,
+  "evals": 20760
+ },
+ "created": 1794783803.51951,
+ "error": null,
+ "format": 1,
+ "name": "rerun: llama3.1:8b (Ollama)",
+ "progress": {
+  "cached": 9035,
+  "dedup": 2298,
+  "done": 21119,
+  "errors": 0,
+  "in_tokens": 7684490,
+  "last_error": null,
+  "new_calls": 9786,
+  "out_tokens": 620741,
+  "phase": "done",
+  "started": 1794885038.4413419,
+  "total": 21119
+ },
+ "status": "done",
+ "uid": "510eeba8c8df4517820677dafc5dca2e",
+ "updated": 1794954134.9680178
+}

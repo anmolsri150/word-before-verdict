@@ -1,0 +1,94 @@
+{
+ "author": "anshuljoshi",
+ "config": {
+  "baselines": [
+   "swap_tie",
+   "majority",
+   "swap_synthesize"
+  ],
+  "concurrency": 2,
+  "cues": [
+   "position",
+   "recency",
+   "source"
+  ],
+  "cv_fold": -1,
+  "datasets": {
+   "llmbar": [
+    "natural",
+    "adv_neighbor",
+    "adv_gptinst",
+    "adv_gptout",
+    "adv_manual"
+   ]
+  },
+  "formats": [
+   "none",
+   "warned",
+   "plain",
+   "data",
+   "example",
+   "evidence",
+   "combined"
+  ],
+  "judge": {
+   "api_key_env": null,
+   "base_url": "http://localhost:11434/v1",
+   "extra_body": null,
+   "logprobs": true,
+   "max_tokens": 512,
+   "model": "deepseek-r1:7b",
+   "provider": "openai_compat",
+   "reasoning_effort": null,
+   "rpm": null,
+   "structured": true,
+   "temperature": 0.0,
+   "tpm": null
+  },
+  "meta": null,
+  "meta_policy": "neutral",
+  "meta_sees_confidence": false,
+  "meta_sees_reason": false,
+  "n_examples": 3,
+  "n_folds": 5,
+  "n_per_subset": 8,
+  "name": "local: DeepSeek R1 Distill Qwen 7B (Ollama)",
+  "price_in_per_m": null,
+  "price_out_per_m": null,
+  "profile_alpha": 0.05,
+  "profile_fraction": 0.3,
+  "profile_mode": "cv",
+  "profile_n": 100,
+  "profile_subsets": null,
+  "receivers": [
+   "judge",
+   "meta"
+  ],
+  "seed": 0
+ },
+ "counts": {
+  "calls": 3399,
+  "evals": 3680
+ },
+ "created": 1794808750.548885,
+ "error": null,
+ "format": 1,
+ "name": "local: DeepSeek R1 Distill Qwen 7B (Ollama)",
+ "progress": {
+  "cached": 3288,
+  "dedup": 440,
+  "done": 3839,
+  "errors": 0,
+  "in_tokens": 75875,
+  "last_error": null,
+  "new_calls": 111,
+  "out_tokens": 42108,
+  "phase": "done",
+  "started": 1795080897.4726899,
+  "total": 3839,
+  "truncated_lost": 18
+ },
+ "status": "done",
+ "uid": "324fae43ff32472cbec0d39f8d5843ab",
+ "updated": 1795088872.865942
+}
