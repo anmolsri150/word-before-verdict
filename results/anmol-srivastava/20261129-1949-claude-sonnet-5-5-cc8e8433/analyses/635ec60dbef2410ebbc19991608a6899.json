@@ -1,0 +1,105 @@
+{
+ "author": "anmol-srivastava",
+ "created": 1795982087.411106,
+ "data": {
+  "caveats": [
+   "This run used only one dataset, LLMBar (n = 206 items, all from adversarial subsets, so the 'all' and 'adversarial' rows are identical). The results say nothing about MT-Bench or about agreement with human preferences.",
+   "No judge-side notes and no baselines were run. On the meta side only none and data were run. As a result, meta_gain cannot be computed for the data note, and H1-H3 cannot be tested.",
+   "The judge showed no detected bias for either cue, with headroom of 0 and 2.4 points. Any bias the notes 'remove' here is bias the meta-agent introduced.",
+   "The meta-agent (Haiku) is a weaker model than the judge (Sonnet), and it did not see the judge's reason or confidence. The harm may come from the capability gap and the missing context, not from the meta-agent design itself.",
+   "The position and recency meta/data rows have exactly the same accuracy and CI: 67.7% [61.9, 73.1]. This could be a coincidence, but it is worth checking for a pipeline or row-merging bug.",
+   "The source cue was not run, so the label-cue half of H5 is only half covered.",
+   "The position plain and example notes were sent only for items in the 1 of 5 folds where position bias was detected. Those conditions were not reported in this run anyway."
+  ],
+  "findings": [
+   {
+    "cue": "all",
+    "detail": "With no note, Haiku's final verdicts scored 59.5% on position [54.1, 65.3] and 57.3% on recency [51.9, 62.6], against Sonnet's 88.8% and 86.4%. meta_gain was -29.4 and -29.1 points, and both CIs exclude 0 (n = 206 items). Haiku overrode 32.8% and 37.1% of verdicts. Of those overrides, 7 fixed a wrong verdict and 128 broke a right one on position; 16 fixed and 136 broke on recency.",
+    "direction": "hurts",
+    "rq": "RQ3",
+    "title": "A weaker meta-agent ruins a strong judge"
+   },
+   {
+    "cue": "recency",
+    "detail": "The judge's recency cue_pull was 1.0%, with a flip rate of 4.9%. Haiku's was 36.4%, with a flip rate of 36.9% and net_flip of 35.7%. Haiku's accuracy was 38.8% when '2025' was on the worse answer and 75.7% when it was on the better one; the judge's was 86.9% and 85.9%. Position pull also rose, from 3.9% for the judge to 11.2% for Haiku, with net_flip rising from 7.3% to 28.6%.",
+    "direction": "hurts",
+    "rq": "RQ3",
+    "title": "The meta-agent brings a recency bias the judge didn't have"
+   },
+   {
+    "cue": "all",
+    "detail": "Compared with the meta-agent without a note, the data note raised accuracy by +10.4 points on recency [5.8, 15.0] and +8.3 points on position [4.9, 12.1], reaching 67.7% for both. On recency, cue_pull fell from 36.4% to 15.5% (bias_removed 20.9 points [13.6, 27.2]). On position, bias_removed was 5.3 points [-1.9, 13.6], which is inconclusive.",
+    "direction": "helps",
+    "rq": "RQ1",
+    "title": "The data note partly repairs the meta-agent"
+   },
+   {
+    "cue": "all",
+    "detail": "Against Sonnet alone, the judge + Haiku pipeline with the data note was -21.1 points on position and -18.7 points on recency. Haiku still broke 96 and 84 correct verdicts, while fixing only 9 and 7.",
+    "direction": "hurts",
+    "rq": "RQ3",
+    "title": "Even with the note, the pipeline stays well below the plain judge"
+   },
+   {
+    "cue": "all",
+    "detail": "The profile did not detect either bias. Position: followed first 12 times vs second 4 times, p = 0.077. Recency: 6 vs 4, p = 0.754. Re-run noise was 0.5% and 1.2%. Headroom was 0.0 points for position and 2.4 points for recency. The judge's accuracy was 88.8% with no cue, 88.8% under position and 86.4% under recency.",
+    "direction": "neutral",
+    "rq": "RQ1",
+    "title": "Sonnet shows no detectable bias on LLMBar, so there is nothing for a note to fix"
+   },
+   {
+    "cue": "all",
+    "detail": "Haiku's ECE was 0.191 and 0.195 with no note, and 0.166 and 0.188 with the data note. The judge's was 0.076 and 0.059. Haiku's stated confidence was about 75 while its accuracy was about 57-68%. With the data note, selectivity was 0.516 on position and 0.529 on recency, which is close to uniform hedging.",
+    "direction": "hurts",
+    "rq": "RQ2",
+    "title": "The meta-agent is overconfident and its hedging is not selective"
+   }
+  ],
+  "headline": "On LLMBar, having Haiku 5.5 review Sonnet 5.5's verdicts cut accuracy by about 29 points: 88.8% to 59.5% on position and 86.4% to 57.3% on recency. Haiku broke far more correct verdicts than it fixed, and it brought in a strong recency bias that Sonnet did not have.",
+  "hypotheses": [
+   {
+    "evidence": "No plain, example or evidence conditions were run, and no judge-side notes were run at all. The bias profile also shows nothing for a note to remove. Position headroom was 0.0 points, err_v0 13.1% vs err_v1 9.2%, p = 0.077, not detected. Recency headroom was 2.4 points, p = 0.754, not detected. The only note tested was 'data' on the meta-agent. Its recency bias_removed was 20.9 points [13.6, 27.2], but that is Haiku's own bias being removed, not the judge's. Its position bias_removed was 5.3 points [-1.9, 13.6], which is inconclusive.",
+    "id": "H1",
+    "strength": "weak",
+    "verdict": "inconclusive"
+   },
+   {
+    "evidence": "The 'warned' condition was not run. For reference, the meta-agent's tie rate stayed low: 1.0% with no note and 0.7% with the data note on position, n = 206 items.",
+    "id": "H2",
+    "strength": "weak",
+    "verdict": "inconclusive"
+   },
+   {
+    "evidence": "The 'warned' and 'evidence' conditions were not run. For the meta-agent with the data note, confidence varied (conf_constant false). Selectivity was 0.516 on position and 0.529 on recency, both close to uniform hedging, but no CI is reported. The confidence drops were small: 0.1 points on position and 4.2 points on recency. There are no logprobs for this run.",
+    "id": "H3",
+    "strength": "weak",
+    "verdict": "inconclusive"
+   },
+   {
+    "evidence": "With no note, meta_gain was -29.4 points [-34.7, -24.0] on position and -29.1 points [-34.7, -23.5] on recency, n = 206 items. With the data note, the full pipeline against the plain judge was -21.1 points on position and -18.7 points on recency (no CI reported). meta_gain for the data note itself cannot be computed because the judge never received the data note. Haiku's overrides broke far more correct verdicts than they fixed: 128 vs 7 and 136 vs 16 with no note, 96 vs 9 and 84 vs 7 with the data note.",
+    "id": "H4",
+    "strength": "strong",
+    "verdict": "contradicted"
+   },
+   {
+    "evidence": "The meta-agent did not help on either cue, and it hurt both by the same amount: -29.4 points on position vs -29.1 points on recency, with overlapping CIs. The source cue was not run. The data note recovered a little more on recency (+10.4 points [5.8, 15.0]) than on position (+8.3 points [4.9, 12.1]), but those CIs overlap. The judge showed no detected bias on either cue, so the meta-agent had nothing to correct.",
+    "id": "H5",
+    "strength": "weak",
+    "verdict": "inconclusive"
+   }
+  ],
+  "next_steps": [
+   "Run all the judge-side conditions (warned, plain, data, example, evidence, counterfactual, plus the baselines) on the same items. This gives meta_gain per note and makes H1-H3 testable.",
+   "Use a meta-agent at least as strong as the judge (Sonnet reviewing Sonnet), and show it the judge's reason and confidence. This separates the effect of the capability gap from the effect of the meta-agent setup.",
+   "Try the counterfactual condition, or a 'defer unless strong evidence' meta-agent prompt. Either limits how many overrides Haiku can make, since 85-95% of its overrides broke correct verdicts.",
+   "Check whether the meta-agent sees the injected cue. Test a version that receives the question with the labels removed, to confirm the recency pull comes from the label.",
+   "Add the source cue, and add MT-Bench or a weaker judge where the bias profile actually detects a bias, so the notes have bias to remove.",
+   "Investigate why the meta/data rows for position and recency are identical."
+  ],
+  "summary": "Sonnet 5.5 judging alone was accurate and barely biased on LLMBar: 88.8% with no cue, cue_pull 3.9% for position and 1.0% for recency, and neither bias was detected in the profile (p = 0.077 and p = 0.754). Adding Haiku 5.5 as a meta-agent with no note made things much worse. meta_gain was -29.4 points [-34.7, -24.0] on position and -29.1 points [-34.7, -23.5] on recency, n = 206 items. Haiku changed 33-37% of verdicts, and almost every change was harmful: on position 7 fixes against 128 breaks, on recency 16 against 136. Haiku also brought its own label bias: its recency cue_pull was 36.4%, against 1.0% for the judge. Giving Haiku the 'data' note recovered 8.3 points on position [4.9, 12.1] and 10.4 points on recency [5.8, 15.0], and removed 20.9 points of recency pull [13.6, 27.2]. Even so, the full pipeline stayed 21.1 and 18.7 points below the plain judge. The run only included the none and data conditions on the meta side, so H1-H3 cannot be tested here."
+ },
+ "model": null,
+ "source": "claude_code",
+ "text": "{\n  \"headline\": \"On LLMBar, having Haiku 5.5 review Sonnet 5.5's verdicts cut accuracy by about 29 points: 88.8% to 59.5% on position and 86.4% to 57.3% on recency. Haiku broke far more correct verdicts than it fixed, and it brought in a strong recency bias that Sonnet did not have.\",\n  \"summary\": \"Sonnet 5.5 judging alone was accurate and barely biased on LLMBar: 88.8% with no cue, cue_pull 3.9% for position and 1.0% for recency, and neither bias was detected in the profile (p = 0.077 and p = 0.754). Adding Haiku 5.5 as a meta-agent with no note made things much worse. meta_gain was -29.4 points [-34.7, -24.0] on position and -29.1 points [-34.7, -23.5] on recency, n = 206 items. Haiku changed 33-37% of verdicts, and almost every change was harmful: on position 7 fixes against 128 breaks, on recency 16 against 136. Haiku also brought its own label bias: its recency cue_pull was 36.4%, against 1.0% for the judge. Giving Haiku the 'data' note recovered 8.3 points on position [4.9, 12.1] and 10.4 points on recency [5.8, 15.0], and removed 20.9 points of recency pull [13.6, 27.2]. Even so, the full pipeline stayed 21.1 and 18.7 points below the plain judge. The run only included the none and data conditions on the meta side, so H1-H3 cannot be tested here.\",\n  \"hypotheses\": [\n    {\"id\": \"H1\", \"verdict\": \"inconclusive\", \"evidence\": \"No plain, example or evidence conditions were run, and no judge-side notes were run at all. The bias profile also shows nothing for a note to remove. Position headroom was 0.0 points, err_v0 13.1% vs err_v1 9.2%, p = 0.077, not detected. Recency headroom was 2.4 points, p = 0.754, not detected. The only note tested was 'data' on the meta-agent. Its recency bias_removed was 20.9 points [13.6, 27.2], but that is Haiku's own bias being removed, not the judge's. Its position bias_removed was 5.3 points [-1.9, 13.6], which is inconclusive.\", \"strength\": \"weak\"},\n    {\"id\": \"H2\", \"verdict\": \"inconclusive\", \"evidence\": \"The 'warned' condition was not run. For reference, the meta-agent's tie rate stayed low: 1.0% with no note and 0.7% with the data note on position, n = 206 items.\", \"strength\": \"weak\"},\n    {\"id\": \"H3\", \"verdict\": \"inconclusive\", \"evidence\": \"The 'warned' and 'evidence' conditions were not run. For the meta-agent with the data note, confidence varied (conf_constant false). Selectivity was 0.516 on position and 0.529 on recency, both close to uniform hedging, but no CI is reported. The confidence drops were small: 0.1 points on position and 4.2 points on recency. There are no logprobs for this run.\", \"strength\": \"weak\"},\n    {\"id\": \"H4\", \"verdict\": \"contradicted\", \"evidence\": \"With no note, meta_gain was -29.4 points [-34.7, -24.0] on position and -29.1 points [-34.7, -23.5] on recency, n = 206 items. With the data note, the full pipeline against the plain judge was -21.1 points on position and -18.7 points on recency (no CI reported). meta_gain for the data note itself cannot be computed because the judge never received the data note. Haiku's overrides broke far more correct verdicts than they fixed: 128 vs 7 and 136 vs 16 with no note, 96 vs 9 and 84 vs 7 with the data note.\", \"strength\": \"strong\"},\n    {\"id\": \"H5\", \"verdict\": \"inconclusive\", \"evidence\": \"The meta-agent did not help on either cue, and it hurt both by the same amount: -29.4 points on position vs -29.1 points on recency, with overlapping CIs. The source cue was not run. The data note recovered a little more on recency (+10.4 points [5.8, 15.0]) than on position (+8.3 points [4.9, 12.1]), but those CIs overlap. The judge showed no detected bias on either cue, so the meta-agent had nothing to correct.\", \"strength\": \"weak\"}\n  ],\n  \"findings\": [\n    {\"title\": \"A weaker meta-agent ruins a strong judge\", \"detail\": \"With no note, Haiku's final verdicts scored 59.5% on position [54.1, 65.3] and 57.3% on recency [51.9, 62.6], against Sonnet's 88.8% and 86.4%. meta_gain was -29.4 and -29.1 points, and both CIs exclude 0 (n = 206 items). Haiku overrode 32.8% and 37.1% of verdicts. Of those overrides, 7 fixed a wrong verdict and 128 broke a right one on position; 16 fixed and 136 broke on recency.\", \"rq\": \"RQ3\", \"cue\": \"all\", \"direction\": \"hurts\"},\n    {\"title\": \"The meta-agent brings a recency bias the judge didn't have\", \"detail\": \"The judge's recency cue_pull was 1.0%, with a flip rate of 4.9%. Haiku's was 36.4%, with a flip rate of 36.9% and net_flip of 35.7%. Haiku's accuracy was 38.8% when '2025' was on the worse answer and 75.7% when it was on the better one; the judge's was 86.9% and 85.9%. Position pull also rose, from 3.9% for the judge to 11.2% for Haiku, with net_flip rising from 7.3% to 28.6%.\", \"rq\": \"RQ3\", \"cue\": \"recency\", \"direction\": \"hurts\"},\n    {\"title\": \"The data note partly repairs the meta-agent\", \"detail\": \"Compared with the meta-agent without a note, the data note raised accuracy by +10.4 points on recency [5.8, 15.0] and +8.3 points on position [4.9, 12.1], reaching 67.7% for both. On recency, cue_pull fell from 36.4% to 15.5% (bias_removed 20.9 points [13.6, 27.2]). On position, bias_removed was 5.3 points [-1.9, 13.6], which is inconclusive.\", \"rq\": \"RQ1\", \"cue\": \"all\", \"direction\": \"helps\"},\n    {\"title\": \"Even with the note, the pipeline stays well below the plain judge\", \"detail\": \"Against Sonnet alone, the judge + Haiku pipeline with the data note was -21.1 points on position and -18.7 points on recency. Haiku still broke 96 and 84 correct verdicts, while fixing only 9 and 7.\", \"rq\": \"RQ3\", \"cue\": \"all\", \"direction\": \"hurts\"},\n    {\"title\": \"Sonnet shows no detectable bias on LLMBar, so there is nothing for a note to fix\", \"detail\": \"The profile did not detect either bias. Position: followed first 12 times vs second 4 times, p = 0.077. Recency: 6 vs 4, p = 0.754. Re-run noise was 0.5% and 1.2%. Headroom was 0.0 points for position and 2.4 points for recency. The judge's accuracy was 88.8% with no cue, 88.8% under position and 86.4% under recency.\", \"rq\": \"RQ1\", \"cue\": \"all\", \"direction\": \"neutral\"},\n    {\"title\": \"The meta-agent is overconfident and its hedging is not selective\", \"detail\": \"Haiku's ECE was 0.191 and 0.195 with no note, and 0.166 and 0.188 with the data note. The judge's was 0.076 and 0.059. Haiku's stated confidence was about 75 while its accuracy was about 57-68%. With the data note, selectivity was 0.516 on position and 0.529 on recency, which is close to uniform hedging.\", \"rq\": \"RQ2\", \"cue\": \"all\", \"direction\": \"hurts\"}\n  ],\n  \"caveats\": [\n    \"This run used only one dataset, LLMBar (n = 206 items, all from adversarial subsets, so the 'all' and 'adversarial' rows are identical). The results say nothing about MT-Bench or about agreement with human preferences.\",\n    \"No judge-side notes and no baselines were run. On the meta side only none and data were run. As a result, meta_gain cannot be computed for the data note, and H1-H3 cannot be tested.\",\n    \"The judge showed no detected bias for either cue, with headroom of 0 and 2.4 points. Any bias the notes 'remove' here is bias the meta-agent introduced.\",\n    \"The meta-agent (Haiku) is a weaker model than the judge (Sonnet), and it did not see the judge's reason or confidence. The harm may come from the capability gap and the missing context, not from the meta-agent design itself.\",\n    \"The position and recency meta/data rows have exactly the same accuracy and CI: 67.7% [61.9, 73.1]. This could be a coincidence, but it is worth checking for a pipeline or row-merging bug.\",\n    \"The source cue was not run, so the label-cue half of H5 is only half covered.\",\n    \"The position plain and example notes were sent only for items in the 1 of 5 folds where position bias was detected. Those conditions were not reported in this run anyway.\"\n  ],\n  \"next_steps\": [\n    \"Run all the judge-side conditions (warned, plain, data, example, evidence, counterfactual, plus the baselines) on the same items. This gives meta_gain per note and makes H1-H3 testable.\",\n    \"Use a meta-agent at least as strong as the judge (Sonnet reviewing Sonnet), and show it the judge's reason and confidence. This separates the effect of the capability gap from the effect of the meta-agent setup.\",\n    \"Try the counterfactual condition, or a 'defer unless strong evidence' meta-agent prompt. Either limits how many overrides Haiku can make, since 85-95% of its overrides broke correct verdicts.\",\n    \"Check whether the meta-agent sees the injected cue. Test a version that receives the question with the labels removed, to confirm the recency pull comes from the label.\",\n    \"Add the source cue, and add MT-Bench or a weaker judge where the bias profile actually detects a bias, so the notes have bias to remove.\",\n    \"Investigate why the meta/data rows for position and recency are identical.\"\n  ]\n}\n",
+ "uid": "635ec60dbef2410ebbc19991608a6899"
+}

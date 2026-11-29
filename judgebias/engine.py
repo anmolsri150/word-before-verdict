@@ -153,6 +153,20 @@ class Runner:
                 self.prog["out_tokens"] += resp.out_tokens or 0
                 for n in resp.notes or []:
                     self.notes.add(n)
+                pin, pout = self.cfg.price_in_per_m, self.cfg.price_out_per_m
+                if role == "meta" and self.cfg.meta_price_in_per_m is not None:
+                    pin, pout = self.cfg.meta_price_in_per_m, self.cfg.meta_price_out_per_m
+                if pin is not None:
+                    self.prog["cost_usd"] = self.prog.get("cost_usd", 0.0) + (
+                        (resp.in_tokens or 0) * pin + (resp.out_tokens or 0) * (pout or 0)) / 1e6
+                cap = self.cfg.max_cost_usd
+                if cap and pin is not None:
+                    spent = self.prog["cost_usd"]
+                    if spent >= cap:
+                        self.cancel.set()   # stop the other in-flight calls from spending more
+                        raise RunAborted(f"Spending cap reached: new calls in this session cost ${spent:.2f} "
+                                         f"(cap ${cap:.2f}). Everything finished so far is saved; Resume continues "
+                                         f"with a fresh ${cap:.2f} allowance, sending only the calls still missing.")
                 if resp.truncated:
                     k = "truncated" if parsed.verdict is not None else "truncated_lost"
                     self.prog[k] = self.prog.get(k, 0) + 1
@@ -284,7 +298,9 @@ class Runner:
         p = self.prog
         cost = None
         if self.cfg.price_in_per_m is not None and self.cfg.price_out_per_m is not None:
-            cost = (p["in_tokens"] * self.cfg.price_in_per_m + p["out_tokens"] * self.cfg.price_out_per_m) / 1e6
+            # per role when the reviewer is a different, differently priced model
+            cost = p.get("cost_usd") if "cost_usd" in p else (
+                p["in_tokens"] * self.cfg.price_in_per_m + p["out_tokens"] * self.cfg.price_out_per_m) / 1e6
         return {"new_calls": p["new_calls"], "cached_calls": p["cached"], "reused_in_run": p.get("dedup", 0),
                 "in_tokens": p["in_tokens"],
                 "out_tokens": p["out_tokens"], "cost_usd_this_run": cost, "errors": p["errors"],

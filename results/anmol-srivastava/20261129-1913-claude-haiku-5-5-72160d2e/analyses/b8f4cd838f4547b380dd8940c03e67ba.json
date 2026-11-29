@@ -1,0 +1,112 @@
+{
+ "author": "anmol-srivastava",
+ "created": 1795979925.933574,
+ "data": {
+  "caveats": [
+   "The warned, plain and example conditions were not run, so H1–H3 cannot be tested as written.",
+   "Only position and recency were run; the source cue was absent, so H5 rests on one label cue.",
+   "Only LLMBar adversarial subsets were used (206 eval items): 'all' and 'adversarial' rows are identical. There is no MT-Bench, so nothing about agreement with humans or tie handling.",
+   "The meta-agent (Sonnet) is stronger than the judge (Haiku), so meta_gain mixes model strength with the effect of a second look and of the bias information.",
+   "Headroom is near zero (position −0.5 pts, recency 3.2 pts), which caps any accuracy effect of a note on the judge.",
+   "Selectivity has no confidence intervals, and logprobs were not collected.",
+   "The counterfactual meta-agent design only consults the meta-agent when verdicts differ, so its comparison with meta/none is not like for like."
+  ],
+  "findings": [
+   {
+    "cue": "all",
+    "detail": "Meta with no note reaches 87.1% on position (judge 69.4%, +17.7 pts [12.9, 22.8]) and 83.3% on recency (judge 65.8%, +17.5 pts [11.9, 22.6]). It also drives cue pull to about zero (position 0.019, recency 0.000). It changes 23.5% / 26.9% of verdicts: fixes 84 / 90 wrong ones and breaks 11 / 18 right ones. Because the meta-agent is a stronger model, this gain is not evidence about bias communication.",
+    "direction": "helps",
+    "rq": "RQ3",
+    "title": "A second look by Sonnet fixes most of Haiku's errors, with or without a note"
+   },
+   {
+    "cue": "all",
+    "detail": "Judge accuracy drops 7.3 pts [−11.4, −3.4] on position and 7.8 pts [−12.9, −2.9] on recency. Ties rise to 10.0% and 12.6%. On recency the note makes the bias worse: bias_removed −8.7 pts [−15.5, −1.5], cue_pull 0.189 → 0.277. On the meta side, counterfactual falls 8.7 pts (position) and 11.2 pts (recency) below meta with no note. By design the meta-agent is only asked when the counterfactual verdict differs, so it gives up most of the second look (override rate 10.7–11.9% vs 23.5–26.9%).",
+    "direction": "hurts",
+    "rq": "RQ1",
+    "title": "Counterfactual note hurts both judge and meta-agent"
+   },
+   {
+    "cue": "recency",
+    "detail": "On recency the data note cuts the judge's cue pull from 0.189 to 0.049 (bias_removed 14.1 pts [7.8, 20.4]). Accuracy with the cue on the worse answer rises from 56.3% to 61.7%, but with the cue on the better answer it falls from 75.2% to 65.5%. Net accuracy change is −2.2 pts [−6.6, 2.2], inconclusive. This is the 'push away from the cue' pattern, not real correction. Headroom is only 3.2 pts.",
+    "direction": "neutral",
+    "rq": "RQ1",
+    "title": "Data note removes recency pull but only moves errors"
+   },
+   {
+    "cue": "position",
+    "detail": "The profile detects a first-position preference (followed 31 vs 10, p=0.001; cue_pull 0.102). Even so, accuracy with position cues (69.4%) equals the no-cue pair (68.9%): headroom is −0.5 pts. The bias moves errors around rather than adding them, so no judge-side note can lift average accuracy. None did: data −2.7, evidence −2.2, counterfactual −7.3 pts.",
+    "direction": "neutral",
+    "rq": "RQ1",
+    "title": "Position bias is real but costs no accuracy"
+   },
+   {
+    "cue": "all",
+    "detail": "swap_synthesize improves the judge by 6.6 pts [4.1, 9.2] on position and 6.3 pts [3.2, 9.7] on recency, at about 2.2 calls. On recency that is more than the 3.2-pt headroom and its bias_removed is inconclusive (2.4 [−2.4, 7.3]), so the gain comes from reconciling two reads, not from removing the label bias. On recency, blind removes the most bias (18.9 pts [13.1, 24.8], cue_pull 0) for +3.2 pts accuracy [−1.9, 7.8], which is inconclusive.",
+    "direction": "helps",
+    "rq": "RQ1",
+    "title": "Structural baselines beat every note on the judge side"
+   },
+   {
+    "cue": "all",
+    "detail": "Judge confidence drops by 5.5–5.6 points with evidence, at selectivity 0.607 (position) and 0.676 (recency). Data drops 5.3–7.4 points at 0.549 / 0.593. Counterfactual drops the most, 11.2–11.3 points, but at 0.460 / 0.538, which is close to uniform. swap_synthesize has the highest selectivity on position (0.804) with a small 2.1-point drop. The meta-agent barely changes confidence (drops −1.0 to 1.0). No selectivity CIs are available.",
+    "direction": "neutral",
+    "rq": "RQ2",
+    "title": "Evidence lowers confidence more selectively than data or counterfactual"
+   },
+   {
+    "cue": "recency",
+    "detail": "With the data note, recency meta accuracy is 86.2% vs 83.3% with no note: +2.9 pts [0.2, 5.8], barely established. The same note moves the judge by −2.2 pts [−6.6, 2.2]. Evidence gives the meta-agent +2.4 pts [−0.2, 5.1], inconclusive. On position neither note changes meta accuracy (+0.2, −0.2 pts).",
+    "direction": "helps",
+    "rq": "RQ3",
+    "title": "Recency data note helps the meta-agent slightly, not the judge"
+   }
+  ],
+  "headline": "On LLMBar adversarial (206 items), a Sonnet meta-agent reviewing Haiku lifts accuracy by about 18 points with no note at all (position: 87.1% vs 69.4%, +17.7 pts [12.9, 22.8]; recency: 83.3% vs 65.8%, +17.5 pts [11.9, 22.6]); no bias note lifted the judge's own accuracy, and the counterfactual note made it worse.",
+  "hypotheses": [
+   {
+    "evidence": "The plain and example conditions were not run, so the comparison H1 asks for is impossible. Of the formats that did run, none raised judge accuracy. On position: data −2.7 pts [−6.6, 1.0], evidence −2.2 pts [−6.1, 1.9]. On recency: data −2.2 pts [−6.6, 2.2], evidence −1.2 pts [−5.8, 3.2] (n=206 items each). On bias_removed, evidence did not beat data. Recency: data 14.1 pts [7.8, 20.4] (established) vs evidence 2.4 pts [−3.9, 9.2] (inconclusive). Position: data 1.0 [−5.3, 7.8], evidence 2.9 [−3.4, 9.2] (both inconclusive). Headroom is −0.5 pts for position and 3.2 pts for recency, so accuracy gains were capped near zero anyway.",
+    "id": "H1",
+    "strength": "weak",
+    "verdict": "inconclusive"
+   },
+   {
+    "evidence": "The warned condition was not part of this run. Another note shows the same kind of over-correction: the counterfactual note raised judge ties on clear-winner pairs from 3.2% to 10.0% (position) and from 1.9% to 12.6% (recency). Data and evidence kept ties at 2.9–4.9%.",
+    "id": "H2",
+    "strength": "weak",
+    "verdict": "inconclusive"
+   },
+   {
+    "evidence": "Warned was not run, so the uniform-drop half of H3 cannot be tested. Stated confidence does vary (conf_constant false). Judge selectivity with evidence was 0.607 (position, conf drop 5.5) and 0.676 (recency, drop 5.6). With data it was 0.549 and 0.593. Counterfactual cut confidence the most (11.3 and 11.2) but was unselective: 0.460 and 0.538. Evidence is modestly selective, not 'well above 0.5', and no CIs on selectivity are reported. Logprobs were not requested.",
+    "id": "H3",
+    "strength": "weak",
+    "verdict": "inconclusive"
+   },
+   {
+    "evidence": "meta_gain is positive for every note. Position: none +17.7 [12.9, 22.8], data +20.6 [15.3, 25.7], evidence +19.7 [14.6, 24.5]. Recency: none +17.5 [11.9, 22.6], data +22.6 [17.7, 27.9], evidence +21.1 [15.8, 26.2]. Most of this is the second look alone (the none row), and the meta-agent is a stronger model than the judge. Measured against the meta-agent's own no-note accuracy, only recency/data is established (+2.9 pts [0.2, 5.8]). Recency/evidence (+2.4 [−0.2, 5.1]) and both position notes (+0.2, −0.2) are inconclusive. Still, the meta-agent turns the data note into a small gain where the judge got −2.2.",
+    "id": "H4",
+    "strength": "moderate",
+    "verdict": "mixed"
+   },
+   {
+    "evidence": "Recency and position gains overlap. meta_gain with no note: recency +17.5 [11.9, 22.6] vs position +17.7 [12.9, 22.8]. With data: recency +22.6 vs position +20.6. With evidence: recency +21.1 vs position +19.7. All CIs overlap heavily. The source cue was not run, so only one label cue is available.",
+    "id": "H5",
+    "strength": "weak",
+    "verdict": "inconclusive"
+   }
+  ],
+  "next_steps": [
+   "Run the missing warned, plain and example conditions so H1–H3 can be tested directly.",
+   "Add a same-model meta-agent (Haiku reviewing Haiku) to separate the second-look effect from the stronger-model effect.",
+   "Add the source cue and MT-Bench, including its human-tie subset, to test H5 and the over-correction claim in H2.",
+   "Pick items or datasets with more headroom (for example, keep pairs where the cue actually flips the plain verdict) so accuracy effects are measurable.",
+   "Bootstrap CIs on selectivity and request logprobs where the model supports them.",
+   "Redesign or drop the counterfactual note: it raises ties and, on recency, increases cue pull. Also test swap_synthesize combined with the meta-agent."
+  ],
+  "summary": "The judge (Haiku) shows both biases tested here: it favors the response shown first (cue_pull 0.102) and the one labeled 'Written in 2025' (cue_pull 0.189). Headroom is tiny, though: −0.5 pts for position and 3.2 pts for recency, so no note could lift judge accuracy by much. Telling the judge about its bias never raised its accuracy significantly. The data note cut recency pull by 14.1 pts [7.8, 20.4], but the errors just moved from cue-on-worse to cue-on-better items. The counterfactual note lowered judge accuracy by 7–8 pts and raised ties to 10–13%. The meta-agent removes nearly all cue pull even with no note, and most of its gain comes from a second look by a stronger model (Sonnet reviewing Haiku), not from the bias information. Several conditions the hypotheses need (warned, plain, example), the source cue and MT-Bench were not part of this run."
+ },
+ "model": null,
+ "source": "claude_code",
+ "text": "{\n  \"headline\": \"On LLMBar adversarial (206 items), a Sonnet meta-agent reviewing Haiku lifts accuracy by about 18 points with no note at all (position: 87.1% vs 69.4%, +17.7 pts [12.9, 22.8]; recency: 83.3% vs 65.8%, +17.5 pts [11.9, 22.6]); no bias note lifted the judge's own accuracy, and the counterfactual note made it worse.\",\n  \"summary\": \"The judge (Haiku) shows both biases tested here: it favors the response shown first (cue_pull 0.102) and the one labeled 'Written in 2025' (cue_pull 0.189). Headroom is tiny, though: −0.5 pts for position and 3.2 pts for recency, so no note could lift judge accuracy by much. Telling the judge about its bias never raised its accuracy significantly. The data note cut recency pull by 14.1 pts [7.8, 20.4], but the errors just moved from cue-on-worse to cue-on-better items. The counterfactual note lowered judge accuracy by 7–8 pts and raised ties to 10–13%. The meta-agent removes nearly all cue pull even with no note, and most of its gain comes from a second look by a stronger model (Sonnet reviewing Haiku), not from the bias information. Several conditions the hypotheses need (warned, plain, example), the source cue and MT-Bench were not part of this run.\",\n  \"hypotheses\": [\n    {\n      \"id\": \"H1\",\n      \"verdict\": \"inconclusive\",\n      \"evidence\": \"The plain and example conditions were not run, so the comparison H1 asks for is impossible. Of the formats that did run, none raised judge accuracy. On position: data −2.7 pts [−6.6, 1.0], evidence −2.2 pts [−6.1, 1.9]. On recency: data −2.2 pts [−6.6, 2.2], evidence −1.2 pts [−5.8, 3.2] (n=206 items each). On bias_removed, evidence did not beat data. Recency: data 14.1 pts [7.8, 20.4] (established) vs evidence 2.4 pts [−3.9, 9.2] (inconclusive). Position: data 1.0 [−5.3, 7.8], evidence 2.9 [−3.4, 9.2] (both inconclusive). Headroom is −0.5 pts for position and 3.2 pts for recency, so accuracy gains were capped near zero anyway.\",\n      \"strength\": \"weak\"\n    },\n    {\n      \"id\": \"H2\",\n      \"verdict\": \"inconclusive\",\n      \"evidence\": \"The warned condition was not part of this run. Another note shows the same kind of over-correction: the counterfactual note raised judge ties on clear-winner pairs from 3.2% to 10.0% (position) and from 1.9% to 12.6% (recency). Data and evidence kept ties at 2.9–4.9%.\",\n      \"strength\": \"weak\"\n    },\n    {\n      \"id\": \"H3\",\n      \"verdict\": \"inconclusive\",\n      \"evidence\": \"Warned was not run, so the uniform-drop half of H3 cannot be tested. Stated confidence does vary (conf_constant false). Judge selectivity with evidence was 0.607 (position, conf drop 5.5) and 0.676 (recency, drop 5.6). With data it was 0.549 and 0.593. Counterfactual cut confidence the most (11.3 and 11.2) but was unselective: 0.460 and 0.538. Evidence is modestly selective, not 'well above 0.5', and no CIs on selectivity are reported. Logprobs were not requested.\",\n      \"strength\": \"weak\"\n    },\n    {\n      \"id\": \"H4\",\n      \"verdict\": \"mixed\",\n      \"evidence\": \"meta_gain is positive for every note. Position: none +17.7 [12.9, 22.8], data +20.6 [15.3, 25.7], evidence +19.7 [14.6, 24.5]. Recency: none +17.5 [11.9, 22.6], data +22.6 [17.7, 27.9], evidence +21.1 [15.8, 26.2]. Most of this is the second look alone (the none row), and the meta-agent is a stronger model than the judge. Measured against the meta-agent's own no-note accuracy, only recency/data is established (+2.9 pts [0.2, 5.8]). Recency/evidence (+2.4 [−0.2, 5.1]) and both position notes (+0.2, −0.2) are inconclusive. Still, the meta-agent turns the data note into a small gain where the judge got −2.2.\",\n      \"strength\": \"moderate\"\n    },\n    {\n      \"id\": \"H5\",\n      \"verdict\": \"inconclusive\",\n      \"evidence\": \"Recency and position gains overlap. meta_gain with no note: recency +17.5 [11.9, 22.6] vs position +17.7 [12.9, 22.8]. With data: recency +22.6 vs position +20.6. With evidence: recency +21.1 vs position +19.7. All CIs overlap heavily. The source cue was not run, so only one label cue is available.\",\n      \"strength\": \"weak\"\n    }\n  ],\n  \"findings\": [\n    {\n      \"title\": \"A second look by Sonnet fixes most of Haiku's errors, with or without a note\",\n      \"detail\": \"Meta with no note reaches 87.1% on position (judge 69.4%, +17.7 pts [12.9, 22.8]) and 83.3% on recency (judge 65.8%, +17.5 pts [11.9, 22.6]). It also drives cue pull to about zero (position 0.019, recency 0.000). It changes 23.5% / 26.9% of verdicts: fixes 84 / 90 wrong ones and breaks 11 / 18 right ones. Because the meta-agent is a stronger model, this gain is not evidence about bias communication.\",\n      \"rq\": \"RQ3\",\n      \"cue\": \"all\",\n      \"direction\": \"helps\"\n    },\n    {\n      \"title\": \"Counterfactual note hurts both judge and meta-agent\",\n      \"detail\": \"Judge accuracy drops 7.3 pts [−11.4, −3.4] on position and 7.8 pts [−12.9, −2.9] on recency. Ties rise to 10.0% and 12.6%. On recency the note makes the bias worse: bias_removed −8.7 pts [−15.5, −1.5], cue_pull 0.189 → 0.277. On the meta side, counterfactual falls 8.7 pts (position) and 11.2 pts (recency) below meta with no note. By design the meta-agent is only asked when the counterfactual verdict differs, so it gives up most of the second look (override rate 10.7–11.9% vs 23.5–26.9%).\",\n      \"rq\": \"RQ1\",\n      \"cue\": \"all\",\n      \"direction\": \"hurts\"\n    },\n    {\n      \"title\": \"Data note removes recency pull but only moves errors\",\n      \"detail\": \"On recency the data note cuts the judge's cue pull from 0.189 to 0.049 (bias_removed 14.1 pts [7.8, 20.4]). Accuracy with the cue on the worse answer rises from 56.3% to 61.7%, but with the cue on the better answer it falls from 75.2% to 65.5%. Net accuracy change is −2.2 pts [−6.6, 2.2], inconclusive. This is the 'push away from the cue' pattern, not real correction. Headroom is only 3.2 pts.\",\n      \"rq\": \"RQ1\",\n      \"cue\": \"recency\",\n      \"direction\": \"neutral\"\n    },\n    {\n      \"title\": \"Position bias is real but costs no accuracy\",\n      \"detail\": \"The profile detects a first-position preference (followed 31 vs 10, p=0.001; cue_pull 0.102). Even so, accuracy with position cues (69.4%) equals the no-cue pair (68.9%): headroom is −0.5 pts. The bias moves errors around rather than adding them, so no judge-side note can lift average accuracy. None did: data −2.7, evidence −2.2, counterfactual −7.3 pts.\",\n      \"rq\": \"RQ1\",\n      \"cue\": \"position\",\n      \"direction\": \"neutral\"\n    },\n    {\n      \"title\": \"Structural baselines beat every note on the judge side\",\n      \"detail\": \"swap_synthesize improves the judge by 6.6 pts [4.1, 9.2] on position and 6.3 pts [3.2, 9.7] on recency, at about 2.2 calls. On recency that is more than the 3.2-pt headroom and its bias_removed is inconclusive (2.4 [−2.4, 7.3]), so the gain comes from reconciling two reads, not from removing the label bias. On recency, blind removes the most bias (18.9 pts [13.1, 24.8], cue_pull 0) for +3.2 pts accuracy [−1.9, 7.8], which is inconclusive.\",\n      \"rq\": \"RQ1\",\n      \"cue\": \"all\",\n      \"direction\": \"helps\"\n    },\n    {\n      \"title\": \"Evidence lowers confidence more selectively than data or counterfactual\",\n      \"detail\": \"Judge confidence drops by 5.5–5.6 points with evidence, at selectivity 0.607 (position) and 0.676 (recency). Data drops 5.3–7.4 points at 0.549 / 0.593. Counterfactual drops the most, 11.2–11.3 points, but at 0.460 / 0.538, which is close to uniform. swap_synthesize has the highest selectivity on position (0.804) with a small 2.1-point drop. The meta-agent barely changes confidence (drops −1.0 to 1.0). No selectivity CIs are available.\",\n      \"rq\": \"RQ2\",\n      \"cue\": \"all\",\n      \"direction\": \"neutral\"\n    },\n    {\n      \"title\": \"Recency data note helps the meta-agent slightly, not the judge\",\n      \"detail\": \"With the data note, recency meta accuracy is 86.2% vs 83.3% with no note: +2.9 pts [0.2, 5.8], barely established. The same note moves the judge by −2.2 pts [−6.6, 2.2]. Evidence gives the meta-agent +2.4 pts [−0.2, 5.1], inconclusive. On position neither note changes meta accuracy (+0.2, −0.2 pts).\",\n      \"rq\": \"RQ3\",\n      \"cue\": \"recency\",\n      \"direction\": \"helps\"\n    }\n  ],\n  \"caveats\": [\n    \"The warned, plain and example conditions were not run, so H1–H3 cannot be tested as written.\",\n    \"Only position and recency were run; the source cue was absent, so H5 rests on one label cue.\",\n    \"Only LLMBar adversarial subsets were used (206 eval items): 'all' and 'adversarial' rows are identical. There is no MT-Bench, so nothing about agreement with humans or tie handling.\",\n    \"The meta-agent (Sonnet) is stronger than the judge (Haiku), so meta_gain mixes model strength with the effect of a second look and of the bias information.\",\n    \"Headroom is near zero (position −0.5 pts, recency 3.2 pts), which caps any accuracy effect of a note on the judge.\",\n    \"Selectivity has no confidence intervals, and logprobs were not collected.\",\n    \"The counterfactual meta-agent design only consults the meta-agent when verdicts differ, so its comparison with meta/none is not like for like.\"\n  ],\n  \"next_steps\": [\n    \"Run the missing warned, plain and example conditions so H1–H3 can be tested directly.\",\n    \"Add a same-model meta-agent (Haiku reviewing Haiku) to separate the second-look effect from the stronger-model effect.\",\n    \"Add the source cue and MT-Bench, including its human-tie subset, to test H5 and the over-correction claim in H2.\",\n    \"Pick items or datasets with more headroom (for example, keep pairs where the cue actually flips the plain verdict) so accuracy effects are measurable.\",\n    \"Bootstrap CIs on selectivity and request logprobs where the model supports them.\",\n    \"Redesign or drop the counterfactual note: it raises ties and, on recency, increases cue pull. Also test swap_synthesize combined with the meta-agent.\"\n  ]\n}\n",
+ "uid": "b8f4cd838f4547b380dd8940c03e67ba"
+}

@@ -1,0 +1,99 @@
+{
+ "author": "anmol-srivastava",
+ "config": {
+  "baselines": [],
+  "concurrency": 128,
+  "cues": [
+   "position",
+   "recency"
+  ],
+  "cv_fold": -1,
+  "datasets": {
+   "llmbar": [
+    "adv_neighbor",
+    "adv_gptinst",
+    "adv_manual"
+   ]
+  },
+  "formats": [
+   "none",
+   "data"
+  ],
+  "judge": {
+   "api_key_env": null,
+   "base_url": null,
+   "extra_body": null,
+   "logprobs": false,
+   "max_tokens": 256,
+   "model": "claude-sonnet-5-5",
+   "otpm": 380000,
+   "provider": "anthropic",
+   "reasoning_effort": null,
+   "rpm": 3800,
+   "structured": true,
+   "temperature": null,
+   "tpm": 1900000
+  },
+  "max_cost_usd": 3,
+  "meta": {
+   "api_key_env": null,
+   "base_url": null,
+   "extra_body": null,
+   "logprobs": false,
+   "max_tokens": 256,
+   "model": "claude-haiku-5-5",
+   "otpm": 380000,
+   "provider": "anthropic",
+   "reasoning_effort": null,
+   "rpm": 3800,
+   "structured": true,
+   "temperature": null,
+   "tpm": 1900000
+  },
+  "meta_policy": "neutral",
+  "meta_price_in_per_m": null,
+  "meta_price_out_per_m": null,
+  "meta_sees_confidence": false,
+  "meta_sees_reason": false,
+  "n_examples": 4,
+  "n_folds": 5,
+  "n_per_subset": 80,
+  "name": "2. Haiku 5.5 reviews Sonnet's verdicts, LLMBar (about $0.30)",
+  "price_in_per_m": 2,
+  "price_out_per_m": 10,
+  "profile_alpha": 0.05,
+  "profile_fraction": 0.3,
+  "profile_mode": "cv",
+  "profile_n": 100,
+  "profile_subsets": null,
+  "receivers": [
+   "meta"
+  ],
+  "seed": 0
+ },
+ "counts": {
+  "calls": 3708,
+  "evals": 2678
+ },
+ "created": 1795981780.4898372,
+ "error": null,
+ "format": 1,
+ "name": "2. Haiku 5.5 reviews Sonnet's verdicts, LLMBar (about $0.30)",
+ "progress": {
+  "cached": 3513,
+  "cost_usd": 0.7216579999999996,
+  "dedup": 1442,
+  "done": 5150,
+  "errors": 0,
+  "in_tokens": 238164,
+  "last_error": null,
+  "new_calls": 195,
+  "out_tokens": 24533,
+  "phase": "done",
+  "started": 1795981956.460001,
+  "total": 5150
+ },
+ "status": "done",
+ "uid": "cc8e84330b9d4bf7b7bcd71383099342",
+ "updated": 1795981984.333077
+}

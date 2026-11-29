@@ -212,6 +212,8 @@ async function newView(cloneId, presetCfg = null, presetEst = null, preset = nul
   let cfg = presetCfg || META.defaults;
   if (cloneId) { const r = await api(`/api/runs/${cloneId}`); cfg = r.config; cfg.name = cfg.name + " (copy)"; }
   window.__profileSubsets = cfg.profile_subsets || null;
+  // the reviewer's own prices (presets with a different reviewer model); the form has no fields for them
+  window.__metaPrices = [cfg.meta_price_in_per_m ?? null, cfg.meta_price_out_per_m ?? null];
   const ds = META.datasets;
   const dsHtml = Object.entries(ds).map(([d, subs]) => `<div><h3 style="margin-top:0">${d}</h3>${checks("ds-" + d, Object.keys(subs), cfg.datasets[d] || [], {}, subs)}</div>`).join("");
   const cond = Object.fromEntries(CONDITIONS);
@@ -253,7 +255,7 @@ async function newView(cloneId, presetCfg = null, presetEst = null, preset = nul
         <div class="grid g3" style="margin-top:8px">
           <div><label class="f">Examples in the example format</label><input type="number" id="n_examples" value="${cfg.n_examples}"></div>
           <div><label class="f">Parallel requests</label><input type="number" id="concurrency" value="${cfg.concurrency}"></div>
-          <div><label class="f">$ per 1M input / output tokens (optional)</label><div class="row" style="flex-wrap:nowrap"><input type="number" step="0.01" id="price_in" value="${cfg.price_in_per_m ?? ""}" placeholder="in"><input type="number" step="0.01" id="price_out" value="${cfg.price_out_per_m ?? ""}" placeholder="out"></div></div></div></div>
+          <div><label class="f">$ per 1M input / output tokens (optional)</label><div class="row" style="flex-wrap:nowrap"><input type="number" step="0.01" id="price_in" value="${cfg.price_in_per_m ?? ""}" placeholder="in"><input type="number" step="0.01" id="price_out" value="${cfg.price_out_per_m ?? ""}" placeholder="out"></div></div><div><label class="f" title="The run stops (and can be resumed) once new calls in this session cost this much, at the prices on the left.">Stop when this session has spent ($, optional)</label><input type="number" step="1" id="max_cost" value="${cfg.max_cost_usd ?? ""}" placeholder="no cap"></div></div></div>
     </div>
     <aside class="card summary"><h2>This run</h2><div id="est"><p class="muted small">Counting calls…</p></div>
       <button class="primary" style="width:100%;justify-content:center;margin-top:6px" onclick="doStart()">Start run</button></aside></div>`;
@@ -292,7 +294,8 @@ function readConfig() {
     meta_sees_reason: $("#meta_sees_reason").checked, meta_sees_confidence: $("#meta_sees_confidence").checked, seed: +$("#seed").value, judge: readModel("judge"),
     meta: $("#meta-same").checked ? null : readModel("meta"), cues: checked("cues"), formats: checked("formats"),
     receivers: checked("receivers"), baselines: checked("baselines"), n_examples: +$("#n_examples").value,
-    concurrency: +$("#concurrency").value, price_in_per_m: pi === "" ? null : +pi, price_out_per_m: po === "" ? null : +po };
+    concurrency: +$("#concurrency").value, price_in_per_m: pi === "" ? null : +pi, price_out_per_m: po === "" ? null : +po, max_cost_usd: $("#max_cost").value === "" ? null : +$("#max_cost").value,
+    ...($("#meta-same").checked ? {} : { meta_price_in_per_m: (window.__metaPrices || [])[0] ?? null, meta_price_out_per_m: (window.__metaPrices || [])[1] ?? null }) };
 }
 async function doEstimate() {
   if (!$("#est")) return;

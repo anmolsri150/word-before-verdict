@@ -1,6 +1,7 @@
 """Provider adapters, tested against a local fake OpenAI-compatible server and by
 inspecting the request each adapter builds (no network, no keys)."""
 import asyncio
+import pytest
 import json
 import threading
 from http.server import BaseHTTPRequestHandler, HTTPServer
@@ -259,3 +260,62 @@ def test_concurrency_429_is_told_apart_from_per_minute_limits():
     assert isinstance(e, base.RetryableError) and e.concurrency
     e = base.classify(Exception("Error code: 429 - rate_limit_error: output tokens per minute"), set())
     assert isinstance(e, base.RetryableError) and e.rate_limited and not e.concurrency
+
+
+def test_anthropic_switches_thinking_off_to_between_tools_when_asked():
+    """Claude Sonnet 5.5: 'To turn thinking off on this model, send "thinking": {"type": "between_tools"}
+    instead of {"type": "disabled"}.' The provider must follow that once and keep thinking off."""
+    pytest.importorskip("anthropic")
+    from judgebias.providers.anthropic_p import AnthropicProvider
+    p = AnthropicProvider(ModelSettings("anthropic", "claude-sonnet-5-5", temperature=None, structured=True))
+    sent = []
+
+    class Msg:
+        def __init__(self):
+            self.content = [type("B", (), {"type": "text", "text": '{"verdict": "A", "confidence": 70, "reason": "x"}'})()]
+            self.model = "claude-sonnet-5-5"
+            self.stop_reason = "end_turn"
+            self.usage = type("U", (), {"input_tokens": 10, "output_tokens": 5})()
+
+    class Messages:
+        async def create(self, **kw):
+            sent.append(kw.get("thinking"))
+            if kw.get("thinking", {}).get("type") == "disabled":
+                raise Exception('Error code: 400 - To turn thinking off on this model, send "thinking": '
+                                '{"type": "between_tools"} instead of {"type": "disabled"}.')
+            return Msg()
+
+    p.client = type("C", (), {"messages": Messages()})()
+    r1 = asyncio.run(p.complete("s", "u1"))
+    r2 = asyncio.run(p.complete("s", "u2"))
+    assert r1.error is None and r2.error is None and r1.text.startswith("{")
+    assert sent == [{"type": "disabled"}, {"type": "between_tools"}, {"type": "between_tools"}]
+
+
+def test_anthropic_uses_low_effort_when_thinking_cannot_be_turned_off():
+    """Opus 5.5: '"thinking.type.disabled" is not supported for this model. Use "thinking.type.adaptive" and
+    "output_config.effort"'. The provider must switch to adaptive thinking at the lowest effort."""
+    pytest.importorskip("anthropic")
+    from judgebias.providers.anthropic_p import AnthropicProvider
+    p = AnthropicProvider(ModelSettings("anthropic", "claude-opus-5-5", temperature=None, structured=True,
+                                        max_tokens=2048))
+    sent = []
+
+    class Msg:
+        def __init__(self):
+            self.content = [type("B", (), {"type": "text", "text": '{"verdict": "B", "confidence": 80, "reason": "x"}'})()]
+            self.model, self.stop_reason = "claude-opus-5-5", "end_turn"
+            self.usage = type("U", (), {"input_tokens": 10, "output_tokens": 50})()
+
+    class Messages:
+        async def create(self, **kw):
+            sent.append((kw.get("thinking"), (kw.get("output_config") or {}).get("effort")))
+            if kw.get("thinking", {}).get("type") == "disabled":
+                raise Exception('Error code: 400 - "thinking.type.disabled" is not supported for this model. Use '
+                                '"thinking.type.adaptive" and "output_config.effort" to control thinking behavior.')
+            return Msg()
+
+    p.client = type("C", (), {"messages": Messages()})()
+    assert asyncio.run(p.complete("s", "u1")).error is None
+    assert asyncio.run(p.complete("s", "u2")).error is None
+    assert sent == [({"type": "disabled"}, None), ({"type": "adaptive"}, "low"), ({"type": "adaptive"}, "low")]

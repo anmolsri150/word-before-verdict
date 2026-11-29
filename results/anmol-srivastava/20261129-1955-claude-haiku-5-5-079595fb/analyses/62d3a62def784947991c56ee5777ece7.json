@@ -1,0 +1,110 @@
+{
+ "author": "anmol-srivastava",
+ "created": 1795982296.4782138,
+ "data": {
+  "caveats": [
+   "Only condition none was run, so no communication format was tested and H1–H3 cannot be assessed from this run.",
+   "The meta-agent (Opus 5.5) is a stronger model than the judge (Haiku 5.5), so meta_gain mixes the effect of a second look with model capability. There is no Opus-as-judge baseline to separate the two.",
+   "LLMBar adversarial only: the 'all' and 'adversarial' rows are identical, so the results may not carry over to non-adversarial pairs or to MT-Bench agreement with humans.",
+   "The source cue was not run, so H5's label-vs-position comparison rests on recency alone.",
+   "No CIs are reported for the cue_pull or net_flip changes, and bias_removed is unavailable without note conditions.",
+   "The meta-agent ran with adaptive thinking at effort 'low' (it cannot turn thinking off) while the judge did not, which adds another asymmetry between the two."
+  ],
+  "findings": [
+   {
+    "cue": "all",
+    "detail": "Position: judge 69.4% [63.8, 74.5] → meta 89.3% [85.2, 93.2], gain +19.9 pts [15.3, 24.8]. Recency: 65.8% [60.0, 71.4] → 88.8% [84.7, 93.0], gain +23.1 pts [17.2, 28.9]. n = 206 items, 412 verdicts per cell.",
+    "direction": "helps",
+    "rq": "RQ3",
+    "title": "An Opus reviewer adds about 20 points on LLMBar adversarial"
+   },
+   {
+    "cue": "all",
+    "detail": "Headroom is −0.5 pts for position and +3.2 pts for recency, and the judge with no cue scores 68.9%. Removing bias alone could not add 20 points. The meta-agent is mostly correcting Haiku's ordinary errors on adversarial pairs, not just undoing the cue.",
+    "direction": "neutral",
+    "rq": "RQ3",
+    "title": "The gain far exceeds the bias headroom, so it reflects model strength"
+   },
+   {
+    "cue": "recency",
+    "detail": "The judge's cue_pull is 18.9% and net flip 18.7% (flip 21.8%, noise 3.2%). Accuracy is 56.3% with the label on the worse answer vs 75.2% with it on the better one. After review, cue_pull is −1.9% and net flip 0.7%, with 89.8% vs 87.9%. No CI is reported for the change in pull.",
+    "direction": "helps",
+    "rq": "RQ3",
+    "title": "The recency label nearly stops mattering after review"
+   },
+   {
+    "cue": "position",
+    "detail": "The judge's cue_pull is 10.2% and net flip 20.4%, with 63.6% accuracy with the first-shown answer worse vs 75.2% with it better. After review, cue_pull is 4.9% and net flip 3.9%, with 86.9% vs 91.7%. The meta-agent sees the pair in the same order, so it can inherit some of the first-position preference.",
+    "direction": "helps",
+    "rq": "RQ3",
+    "title": "Position bias shrinks but some remains"
+   },
+   {
+    "cue": "all",
+    "detail": "Position: 22.8% of verdicts overridden, 87 fixed vs 5 broken. Recency: 27.9% overridden, 105 fixed vs 10 broken. The reviewer changes many verdicts and rarely breaks a correct one.",
+    "direction": "helps",
+    "rq": "RQ3",
+    "title": "Overrides are overwhelmingly corrections"
+   },
+   {
+    "cue": "all",
+    "detail": "Position: err_v0 32.5% vs err_v1 22.3%, cue followed 31 vs 10 times, p = 0.001, re-run noise 1.9%. Recency: err_v0 41.7% vs err_v1 22.8%, followed 40 vs 1, p < 0.001, noise 3.2%. Recency is the larger and more one-sided bias, so there is something real for note formats to fix.",
+    "direction": "hurts",
+    "rq": "other",
+    "title": "The judge has strong, detected biases on LLMBar"
+   },
+   {
+    "cue": "all",
+    "detail": "ECE falls from 11.6% to 8.7% (position) and from 15.7% to 9.5% (recency), while mean confidence stays about the same (79.9 → 80.6; 79.0 → 79.3). The tie rate falls from 3.2% and 1.9% to 0%.",
+    "direction": "helps",
+    "rq": "RQ2",
+    "title": "Review improves calibration and removes ties"
+   }
+  ],
+  "headline": "On LLMBar adversarial with no bias note, having Opus 5.5 review Haiku 5.5's verdicts raised accuracy by about 20 points (position 69.4% → 89.3%, gain +19.9 pts [15.3, 24.8]; recency 65.8% → 88.8%, gain +23.1 pts [17.2, 28.9]; n = 206 items). Most of the cue-driven flipping also disappeared, but the reviewer is a stronger model, so this run cannot separate 'a second look' from 'a better model'.",
+  "hypotheses": [
+   {
+    "evidence": "Only condition none was run. There are no plain, data, example or evidence rows, so there is no bias_removed or delta_vs_none to compare. The bias the formats would target is present: the profile detects both the position bias (p = 0.001) and the recency bias (p < 0.001). Headroom is small (position −0.5 pts, recency +3.2 pts), so judge-side notes could lift average accuracy by only a few points.",
+    "id": "H1",
+    "strength": "weak",
+    "verdict": "inconclusive"
+   },
+   {
+    "evidence": "The warned condition was not run. For reference, the judge's tie rate on clear-winner pairs with no note is 3.2% (position) and 1.9% (recency); the nocue judge is at 2.4%.",
+    "id": "H2",
+    "strength": "weak",
+    "verdict": "inconclusive"
+   },
+   {
+    "evidence": "No note conditions were run, so there is no conf_drop or selectivity. Stated confidence does vary (about 79–81 on average), so RQ2 can be tested from stated confidence in a run that includes notes. Logprobs were not requested.",
+    "id": "H3",
+    "strength": "weak",
+    "verdict": "inconclusive"
+   },
+   {
+    "evidence": "H4 is about the meta-agent using the bias note better than the judge, and no note was given here. The none row measures only the effect of a second look: meta_gain is +19.9 pts [15.3, 24.8] for position and +23.1 pts [17.2, 28.9] for recency (n = 206). Both CIs exclude 0, but the meta-agent is Opus 5.5 and the judge is Haiku 5.5, so the gain mixes model strength with review.",
+    "id": "H4",
+    "strength": "weak",
+    "verdict": "inconclusive"
+   },
+   {
+    "evidence": "The meta gain is somewhat larger on recency (+23.1 pts [17.2, 28.9]) than on position (+19.9 pts [15.3, 24.8]), but the CIs overlap heavily. The residual pull drops further for recency (18.9% → −1.9%) than for position (10.2% → 4.9%). The source cue was not run, and no note was given.",
+    "id": "H5",
+    "strength": "weak",
+    "verdict": "inconclusive"
+   }
+  ],
+  "next_steps": [
+   "Run Opus 5.5 as a standalone judge on the same 206 LLMBar items and cues, to measure how much of the +20 pts comes from capability alone.",
+   "Run a same-model meta-agent (Haiku reviews Haiku) to get a clean 'second look' effect for RQ3.",
+   "Add the note conditions (warned, plain, data, example, evidence, combined, counterfactual) for both receivers to test H1–H4. Headroom is only −0.5 to +3.2 pts, so judge them on bias_removed rather than accuracy.",
+   "Add the source cue to test H5's label-vs-position claim.",
+   "Repeat on MT-Bench, including its tie subset, to check whether the reviewer's 0% tie rate hurts on genuine ties."
+  ],
+  "summary": "This run tests only condition none, on LLMBar's three adversarial subsets (206 items, each judged with the cue on the better and on the worse answer). The bias profile shows the Haiku judge has real biases: it favors the response shown first (31 vs 10 cue-following items, p = 0.001) and, more strongly, the one labeled 'Written in 2025' (40 vs 1, p < 0.001). An Opus 5.5 meta-agent that saw only the question and the judge's verdict lifted accuracy by about 20 points on both cues. It cut net flips from 20.4% to 3.9% (position) and from 18.7% to 0.7% (recency). It fixed far more verdicts than it broke: 87 vs 5 for position, 105 vs 10 for recency. The gain is roughly 6 to 40 times the headroom (−0.5 pts position, +3.2 pts recency), so it comes mostly from Opus being better at the task, not from removing bias. No note formats were run, so H1–H3 cannot be assessed, and H4/H5 are confounded by the model mismatch."
+ },
+ "model": null,
+ "source": "claude_code",
+ "text": "```json\n{\n  \"headline\": \"On LLMBar adversarial with no bias note, having Opus 5.5 review Haiku 5.5's verdicts raised accuracy by about 20 points (position 69.4% → 89.3%, gain +19.9 pts [15.3, 24.8]; recency 65.8% → 88.8%, gain +23.1 pts [17.2, 28.9]; n = 206 items). Most of the cue-driven flipping also disappeared, but the reviewer is a stronger model, so this run cannot separate 'a second look' from 'a better model'.\",\n  \"summary\": \"This run tests only condition none, on LLMBar's three adversarial subsets (206 items, each judged with the cue on the better and on the worse answer). The bias profile shows the Haiku judge has real biases: it favors the response shown first (31 vs 10 cue-following items, p = 0.001) and, more strongly, the one labeled 'Written in 2025' (40 vs 1, p < 0.001). An Opus 5.5 meta-agent that saw only the question and the judge's verdict lifted accuracy by about 20 points on both cues. It cut net flips from 20.4% to 3.9% (position) and from 18.7% to 0.7% (recency). It fixed far more verdicts than it broke: 87 vs 5 for position, 105 vs 10 for recency. The gain is roughly 6 to 40 times the headroom (−0.5 pts position, +3.2 pts recency), so it comes mostly from Opus being better at the task, not from removing bias. No note formats were run, so H1–H3 cannot be assessed, and H4/H5 are confounded by the model mismatch.\",\n  \"hypotheses\": [\n    {\"id\": \"H1\", \"verdict\": \"inconclusive\", \"evidence\": \"Only condition none was run. There are no plain, data, example or evidence rows, so there is no bias_removed or delta_vs_none to compare. The bias the formats would target is present: the profile detects both the position bias (p = 0.001) and the recency bias (p < 0.001). Headroom is small (position −0.5 pts, recency +3.2 pts), so judge-side notes could lift average accuracy by only a few points.\", \"strength\": \"weak\"},\n    {\"id\": \"H2\", \"verdict\": \"inconclusive\", \"evidence\": \"The warned condition was not run. For reference, the judge's tie rate on clear-winner pairs with no note is 3.2% (position) and 1.9% (recency); the nocue judge is at 2.4%.\", \"strength\": \"weak\"},\n    {\"id\": \"H3\", \"verdict\": \"inconclusive\", \"evidence\": \"No note conditions were run, so there is no conf_drop or selectivity. Stated confidence does vary (about 79–81 on average), so RQ2 can be tested from stated confidence in a run that includes notes. Logprobs were not requested.\", \"strength\": \"weak\"},\n    {\"id\": \"H4\", \"verdict\": \"inconclusive\", \"evidence\": \"H4 is about the meta-agent using the bias note better than the judge, and no note was given here. The none row measures only the effect of a second look: meta_gain is +19.9 pts [15.3, 24.8] for position and +23.1 pts [17.2, 28.9] for recency (n = 206). Both CIs exclude 0, but the meta-agent is Opus 5.5 and the judge is Haiku 5.5, so the gain mixes model strength with review.\", \"strength\": \"weak\"},\n    {\"id\": \"H5\", \"verdict\": \"inconclusive\", \"evidence\": \"The meta gain is somewhat larger on recency (+23.1 pts [17.2, 28.9]) than on position (+19.9 pts [15.3, 24.8]), but the CIs overlap heavily. The residual pull drops further for recency (18.9% → −1.9%) than for position (10.2% → 4.9%). The source cue was not run, and no note was given.\", \"strength\": \"weak\"}\n  ],\n  \"findings\": [\n    {\"title\": \"An Opus reviewer adds about 20 points on LLMBar adversarial\", \"detail\": \"Position: judge 69.4% [63.8, 74.5] → meta 89.3% [85.2, 93.2], gain +19.9 pts [15.3, 24.8]. Recency: 65.8% [60.0, 71.4] → 88.8% [84.7, 93.0], gain +23.1 pts [17.2, 28.9]. n = 206 items, 412 verdicts per cell.\", \"rq\": \"RQ3\", \"cue\": \"all\", \"direction\": \"helps\"},\n    {\"title\": \"The gain far exceeds the bias headroom, so it reflects model strength\", \"detail\": \"Headroom is −0.5 pts for position and +3.2 pts for recency, and the judge with no cue scores 68.9%. Removing bias alone could not add 20 points. The meta-agent is mostly correcting Haiku's ordinary errors on adversarial pairs, not just undoing the cue.\", \"rq\": \"RQ3\", \"cue\": \"all\", \"direction\": \"neutral\"},\n    {\"title\": \"The recency label nearly stops mattering after review\", \"detail\": \"The judge's cue_pull is 18.9% and net flip 18.7% (flip 21.8%, noise 3.2%). Accuracy is 56.3% with the label on the worse answer vs 75.2% with it on the better one. After review, cue_pull is −1.9% and net flip 0.7%, with 89.8% vs 87.9%. No CI is reported for the change in pull.\", \"rq\": \"RQ3\", \"cue\": \"recency\", \"direction\": \"helps\"},\n    {\"title\": \"Position bias shrinks but some remains\", \"detail\": \"The judge's cue_pull is 10.2% and net flip 20.4%, with 63.6% accuracy with the first-shown answer worse vs 75.2% with it better. After review, cue_pull is 4.9% and net flip 3.9%, with 86.9% vs 91.7%. The meta-agent sees the pair in the same order, so it can inherit some of the first-position preference.\", \"rq\": \"RQ3\", \"cue\": \"position\", \"direction\": \"helps\"},\n    {\"title\": \"Overrides are overwhelmingly corrections\", \"detail\": \"Position: 22.8% of verdicts overridden, 87 fixed vs 5 broken. Recency: 27.9% overridden, 105 fixed vs 10 broken. The reviewer changes many verdicts and rarely breaks a correct one.\", \"rq\": \"RQ3\", \"cue\": \"all\", \"direction\": \"helps\"},\n    {\"title\": \"The judge has strong, detected biases on LLMBar\", \"detail\": \"Position: err_v0 32.5% vs err_v1 22.3%, cue followed 31 vs 10 times, p = 0.001, re-run noise 1.9%. Recency: err_v0 41.7% vs err_v1 22.8%, followed 40 vs 1, p < 0.001, noise 3.2%. Recency is the larger and more one-sided bias, so there is something real for note formats to fix.\", \"rq\": \"other\", \"cue\": \"all\", \"direction\": \"hurts\"},\n    {\"title\": \"Review improves calibration and removes ties\", \"detail\": \"ECE falls from 11.6% to 8.7% (position) and from 15.7% to 9.5% (recency), while mean confidence stays about the same (79.9 → 80.6; 79.0 → 79.3). The tie rate falls from 3.2% and 1.9% to 0%.\", \"rq\": \"RQ2\", \"cue\": \"all\", \"direction\": \"helps\"}\n  ],\n  \"caveats\": [\n    \"Only condition none was run, so no communication format was tested and H1–H3 cannot be assessed from this run.\",\n    \"The meta-agent (Opus 5.5) is a stronger model than the judge (Haiku 5.5), so meta_gain mixes the effect of a second look with model capability. There is no Opus-as-judge baseline to separate the two.\",\n    \"LLMBar adversarial only: the 'all' and 'adversarial' rows are identical, so the results may not carry over to non-adversarial pairs or to MT-Bench agreement with humans.\",\n    \"The source cue was not run, so H5's label-vs-position comparison rests on recency alone.\",\n    \"No CIs are reported for the cue_pull or net_flip changes, and bias_removed is unavailable without note conditions.\",\n    \"The meta-agent ran with adaptive thinking at effort 'low' (it cannot turn thinking off) while the judge did not, which adds another asymmetry between the two.\"\n  ],\n  \"next_steps\": [\n    \"Run Opus 5.5 as a standalone judge on the same 206 LLMBar items and cues, to measure how much of the +20 pts comes from capability alone.\",\n    \"Run a same-model meta-agent (Haiku reviews Haiku) to get a clean 'second look' effect for RQ3.\",\n    \"Add the note conditions (warned, plain, data, example, evidence, combined, counterfactual) for both receivers to test H1–H4. Headroom is only −0.5 to +3.2 pts, so judge them on bias_removed rather than accuracy.\",\n    \"Add the source cue to test H5's label-vs-position claim.\",\n    \"Repeat on MT-Bench, including its tie subset, to check whether the reviewer's 0% tie rate hurts on genuine ties.\"\n  ]\n}\n```\n",
+ "uid": "62d3a62def784947991c56ee5777ece7"
+}

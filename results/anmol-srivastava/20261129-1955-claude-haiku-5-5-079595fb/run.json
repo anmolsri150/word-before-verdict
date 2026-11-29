@@ -1,0 +1,99 @@
+{
+ "author": "anmol-srivastava",
+ "config": {
+  "baselines": [],
+  "concurrency": 128,
+  "cues": [
+   "position",
+   "recency"
+  ],
+  "cv_fold": -1,
+  "datasets": {
+   "llmbar": [
+    "adv_neighbor",
+    "adv_gptinst",
+    "adv_manual"
+   ]
+  },
+  "formats": [
+   "none"
+  ],
+  "judge": {
+   "api_key_env": null,
+   "base_url": null,
+   "extra_body": null,
+   "logprobs": false,
+   "max_tokens": 256,
+   "model": "claude-haiku-5-5",
+   "otpm": 380000,
+   "provider": "anthropic",
+   "reasoning_effort": null,
+   "rpm": 3800,
+   "structured": true,
+   "temperature": null,
+   "tpm": 1900000
+  },
+  "max_cost_usd": 15,
+  "meta": {
+   "api_key_env": null,
+   "base_url": null,
+   "extra_body": null,
+   "logprobs": false,
+   "max_tokens": 2048,
+   "model": "claude-opus-5-5",
+   "otpm": 380000,
+   "provider": "anthropic",
+   "reasoning_effort": null,
+   "rpm": 3800,
+   "structured": true,
+   "temperature": null,
+   "tpm": 1900000
+  },
+  "meta_policy": "neutral",
+  "meta_price_in_per_m": null,
+  "meta_price_out_per_m": null,
+  "meta_sees_confidence": false,
+  "meta_sees_reason": false,
+  "n_examples": 4,
+  "n_folds": 5,
+  "n_per_subset": 80,
+  "name": "3. Opus 5.5 reviews Haiku, LLMBar, no note (about $8 to $11)",
+  "price_in_per_m": 0.1,
+  "price_out_per_m": 0.5,
+  "profile_alpha": 0.05,
+  "profile_fraction": 0.3,
+  "profile_mode": "cv",
+  "profile_n": 100,
+  "profile_subsets": null,
+  "receivers": [
+   "judge",
+   "meta"
+  ],
+  "seed": 0
+ },
+ "counts": {
+  "calls": 2884,
+  "evals": 1854
+ },
+ "created": 1795982147.15561,
+ "error": null,
+ "format": 1,
+ "name": "3. Opus 5.5 reviews Haiku, LLMBar, no note (about $8 to $11)",
+ "progress": {
+  "cached": 2060,
+  "cost_usd": 0.1365594,
+  "dedup": 1442,
+  "done": 4326,
+  "errors": 0,
+  "in_tokens": 925369,
+  "last_error": null,
+  "new_calls": 824,
+  "out_tokens": 88045,
+  "phase": "done",
+  "started": 1795982147.983563,
+  "total": 4326
+ },
+ "status": "done",
+ "uid": "079595fb67f844789d02fd656217d628",
+ "updated": 1795982253.517067
+}

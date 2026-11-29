@@ -1,0 +1,118 @@
+{
+ "author": "anmol-srivastava",
+ "config": {
+  "baselines": [],
+  "concurrency": 128,
+  "cues": [
+   "position",
+   "recency"
+  ],
+  "cv_fold": -1,
+  "datasets": {
+   "judgebench": [
+    "mmlu_pro_law",
+    "mmlu_pro_biology",
+    "mmlu_pro_computer_science",
+    "mmlu_pro_health",
+    "mmlu_pro_history",
+    "mmlu_pro_psychology",
+    "mmlu_pro_other",
+    "mmlu_pro_philosophy",
+    "mmlu_pro_economics",
+    "mmlu_pro_math",
+    "mmlu_pro_chemistry",
+    "mmlu_pro_physics",
+    "mmlu_pro_engineering",
+    "mmlu_pro_business",
+    "livebench_math",
+    "livebench_reasoning",
+    "livecodebench"
+   ]
+  },
+  "formats": [
+   "none",
+   "data"
+  ],
+  "judge": {
+   "api_key_env": null,
+   "base_url": null,
+   "extra_body": null,
+   "logprobs": false,
+   "max_tokens": 256,
+   "model": "claude-haiku-5-5",
+   "otpm": 380000,
+   "provider": "anthropic",
+   "reasoning_effort": null,
+   "rpm": 3800,
+   "structured": true,
+   "temperature": null,
+   "tpm": 1900000
+  },
+  "max_cost_usd": 15,
+  "meta": {
+   "api_key_env": null,
+   "base_url": null,
+   "extra_body": null,
+   "logprobs": false,
+   "max_tokens": 256,
+   "model": "claude-sonnet-5-5",
+   "otpm": 380000,
+   "provider": "anthropic",
+   "reasoning_effort": null,
+   "rpm": 3800,
+   "structured": true,
+   "temperature": null,
+   "tpm": 1900000
+  },
+  "meta_policy": "neutral",
+  "meta_price_in_per_m": null,
+  "meta_price_out_per_m": null,
+  "meta_sees_confidence": false,
+  "meta_sees_reason": false,
+  "n_examples": 4,
+  "n_folds": 5,
+  "n_per_subset": {
+   "judgebench": 40,
+   "judgebench/mmlu_pro_*": 6
+  },
+  "name": "4. Sonnet 5.5 reviews Haiku, JudgeBench, no note and data (about $11)",
+  "price_in_per_m": 0.1,
+  "price_out_per_m": 0.5,
+  "profile_alpha": 0.05,
+  "profile_fraction": 0.3,
+  "profile_mode": "cv",
+  "profile_n": 100,
+  "profile_subsets": null,
+  "receivers": [
+   "judge",
+   "meta"
+  ],
+  "seed": 0
+ },
+ "counts": {
+  "calls": 4488,
+  "evals": 3468
+ },
+ "created": 1795982267.3699899,
+ "error": null,
+ "format": 1,
+ "name": "4. Sonnet 5.5 reviews Haiku, JudgeBench, no note and data (about $11)",
+ "progress": {
+  "cached": 2856,
+  "cost_usd": 0.5283951000000003,
+  "dedup": 1428,
+  "done": 5916,
+  "errors": 0,
+  "in_tokens": 3891106,
+  "last_error": null,
+  "new_calls": 1632,
+  "out_tokens": 278569,
+  "phase": "done",
+  "started": 1795982267.3753479,
+  "total": 5916,
+  "truncated": 237
+ },
+ "status": "done",
+ "uid": "242d575e2d03401e9b839143c62c7599",
+ "updated": 1795982459.483644
+}

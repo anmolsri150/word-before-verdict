@@ -47,6 +47,9 @@ class RunConfig:
     concurrency: int = 8
     price_in_per_m: float | None = None    # optional $ per 1M input tokens, for cost display
     price_out_per_m: float | None = None
+    max_cost_usd: float | None = None      # stop the run (resumable) once this session's new calls cost this much
+    meta_price_in_per_m: float | None = None   # the reviewer's prices when it is a different model (else the judge's)
+    meta_price_out_per_m: float | None = None
 
     def validate(self) -> None:
         if isinstance(self.n_per_subset, dict):
@@ -202,6 +205,36 @@ _JB_RB = dict(
 )
 
 
+# Opus 5.5 cannot turn thinking off (the provider falls back to adaptive at effort "low"); thinking counts
+# against max_tokens, so leave room for it.
+_OPUS = dict(_HAIKU_JUDGE, model="claude-opus-5-5", max_tokens=2048)
+_SONNET = dict(_HAIKU_JUDGE, model="claude-sonnet-5-5")
+_LLMBAR_ADV = {"llmbar": ["adv_neighbor", "adv_gptinst", "adv_manual"]}
+_PRICE = {"haiku": (0.10, 0.50), "sonnet": (2.0, 10.0), "opus": (4.0, 20.0)}
+
+
+def _strength(label: str, help_: str, *, judge: str, reviewer: str | None, datasets: dict, n, formats: list[str],
+              receivers: list[str], baselines: list[str], cap: float) -> dict:
+    """Judge-strength / reviewer-strength runs. Every one uses the Haiku all-four run's pairs and folds
+    (so Haiku's saved calls are reused wherever Haiku is the judge), the cues Haiku is biased on there
+    (position, recency), and a spending cap counted at each role's own prices."""
+    models = {"haiku": _HAIKU_JUDGE, "sonnet": _SONNET, "opus": _OPUS}
+    cfg = dict(_RERUN_DESIGN, name=label, datasets=datasets, n_per_subset=n, cues=["position", "recency"],
+               formats=formats, receivers=receivers, baselines=baselines, concurrency=_HAIKU_PARALLEL,
+               price_in_per_m=_PRICE[judge][0], price_out_per_m=_PRICE[judge][1], max_cost_usd=cap,
+               judge=dict(models[judge]))
+    if reviewer and reviewer != judge:
+        cfg |= dict(meta=dict(models[reviewer]), meta_price_in_per_m=_PRICE[reviewer][0],
+                    meta_price_out_per_m=_PRICE[reviewer][1])
+    return {"label": label, "help": help_ + f" Stops itself at ${cap:.0f}.", "config": cfg}
+
+
+_JB = {"judgebench": _JB_RB["datasets"]["judgebench"]}
+_JB_N = {"judgebench": 40, "judgebench/mmlu_pro_*": 6}
+_RB = {"rewardbench": _JB_RB["datasets"]["rewardbench"]}
+_RB_N = {"rewardbench": 40, "rewardbench/hep_*": 14}
+
+
 def _openrouter(model: str, *, reasoning: bool, bf16: bool) -> dict:
     """OpenRouter judge settings. require_parameters sends requests only to hosts that honor
     logprobs and JSON-schema output; reasoning models get thinking turned off, like every
@@ -330,6 +363,46 @@ PRESETS: dict[str, dict] = {
                        concurrency=_HAIKU_PARALLEL, price_in_per_m=0.10, price_out_per_m=0.50,
                        judge=dict(_HAIKU_JUDGE)),
     },
+    # ---- judge / reviewer strength (run 1 before 2 and 5: they reuse Sonnet's saved verdicts) ----
+    "strength_sonnet_judge": _strength(
+        "1. Sonnet 5.5 judges LLMBar alone (about $11)",
+        "Control for the reviewer result: Sonnet as the judge, no notes, no reviewer, on the same 206 LLMBar pairs. "
+        "If it scores as high as Sonnet reviewing Haiku, review adds nothing over using the stronger model. Also "
+        "gives Sonnet's own bias profile and its swap-and-reconcile and labels-removed baselines.",
+        judge="sonnet", reviewer=None, datasets=_LLMBAR_ADV, n=_API_N, formats=["none"], receivers=["judge"],
+        baselines=["swap_synthesize", "blind"], cap=16.0),
+    "strength_haiku_reviews_sonnet": _strength(
+        "2. Haiku 5.5 reviews Sonnet's verdicts, LLMBar (about $0.30)",
+        "The reverse direction: does a weaker reviewer hurt a stronger judge? Run preset 1 first: Sonnet's "
+        "verdicts come from its saved calls, and only Haiku's reviews are new.",
+        judge="sonnet", reviewer="haiku", datasets=_LLMBAR_ADV, n=_API_N, formats=["none", "data"],
+        receivers=["meta"], baselines=[], cap=3.0),
+    "strength_opus_reviews_haiku": _strength(
+        "3. Opus 5.5 reviews Haiku, LLMBar, no note (about $8 to $11)",
+        "A third reviewer strength (Haiku, Sonnet, Opus): does the share of overrides that fix keep rising? "
+        "Haiku's verdicts come from the all-four Haiku run's saved calls; only Opus's reviews are paid. Opus "
+        "cannot turn thinking off, so it runs at the lowest effort and some thinking is billed as output. Note this "
+        "difference when comparing with Sonnet and Haiku, which review without thinking.",
+        judge="haiku", reviewer="opus", datasets=_LLMBAR_ADV, n=_API_N, formats=["none"],
+        receivers=["judge", "meta"], baselines=[], cap=15.0),
+    "strength_sonnet_reviews_haiku_jb": _strength(
+        "4. Sonnet 5.5 reviews Haiku, JudgeBench, no note and data (about $11)",
+        "Does 'a stronger reviewer helps, the note does not' hold on a harder benchmark (Haiku is at 64% there)? "
+        "Same 204 JudgeBench pairs as the all-four Haiku run, whose saved calls supply Haiku's verdicts.",
+        judge="haiku", reviewer="sonnet", datasets=_JB, n=_JB_N, formats=["none", "data"],
+        receivers=["judge", "meta"], baselines=[], cap=15.0),
+    "strength_sonnet_judge_notes": _strength(
+        "5. Sonnet 5.5 as judge with notes, LLMBar (about $11)",
+        "Does a strong judge react to notes like Haiku (the example note cost Haiku 10 to 21 points)? Plain, data "
+        "and example notes to Sonnet as judge. Run preset 1 first so its probes come from saved calls.",
+        judge="sonnet", reviewer=None, datasets=_LLMBAR_ADV, n=_API_N, formats=["none", "plain", "data", "example"],
+        receivers=["judge"], baselines=[], cap=15.0),
+    "strength_sonnet_reviews_haiku_rb": _strength(
+        "6. Sonnet 5.5 reviews Haiku, RewardBench, no note and data (about $8)",
+        "A third benchmark for the reviewer result. Same 239 RewardBench pairs as the all-four Haiku run, whose "
+        "saved calls supply Haiku's verdicts.",
+        judge="haiku", reviewer="sonnet", datasets=_RB, n=_RB_N, formats=["none", "data"],
+        receivers=["judge", "meta"], baselines=[], cap=12.0),
     "rerun_local_mac": {
         "label": "Rerun: Gemma 4 26B on your Mac (llama.cpp, with logprobs)",
         "help": "Google's 4-bit QAT build of the same model, served on the Mac by llama.cpp "
@@ -386,7 +459,9 @@ PRESETS: dict[str, dict] = {
 
 
 # The order the app lists the featured presets in; everything else goes under "More presets".
-FEATURED = ("rerun_haiku_api", "rerun_haiku_all", "rerun_gemini35_flash", "rerun_gemini25_flash", "rerun_openrouter_gemma26b",
+FEATURED = ("strength_sonnet_judge", "strength_haiku_reviews_sonnet", "strength_opus_reviews_haiku",
+            "strength_sonnet_reviews_haiku_jb", "strength_sonnet_judge_notes", "strength_sonnet_reviews_haiku_rb",
+            "rerun_haiku_api", "rerun_haiku_all", "rerun_gemini35_flash", "rerun_gemini25_flash", "rerun_openrouter_gemma26b",
             "rerun_openrouter_llama8b", "rerun_openrouter_qwen35_9b", "rerun_openrouter_qwen35_27b",
             "rerun_local_qwen3_8b", "rerun_openrouter_deepseek_v32")
 
@@ -403,5 +478,6 @@ def preset_config(name: str) -> dict:
     full = RunConfig().to_dict()
     full.update(copy.deepcopy(PRESETS[name]["config"]))
     full["judge"] = {**RunConfig().judge.__dict__, **PRESETS[name]["config"]["judge"]}
-    full["meta"] = None
+    meta = PRESETS[name]["config"].get("meta")
+    full["meta"] = {**RunConfig().judge.__dict__, **meta} if meta else None
     return full

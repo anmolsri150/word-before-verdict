@@ -14,6 +14,10 @@ from ..parsing import JUDGE_SCHEMA
 from .base import LLMResponse, ModelSettings, Provider, classify
 
 
+def s_model(p) -> str:
+    return p.s.model
+
+
 class AnthropicProvider(Provider):
     def __init__(self, settings: ModelSettings):
         super().__init__(settings)
@@ -21,6 +25,10 @@ class AnthropicProvider(Provider):
 
         key = os.environ.get(settings.api_key_env or "ANTHROPIC_API_KEY")
         self.client = anthropic.AsyncAnthropic(api_key=key, timeout=180)
+        # How to say "no thinking". Newer models (Claude Sonnet 5.5) reject {"type": "disabled"} and ask
+        # for {"type": "between_tools"}: no thinking before the reply, only between tool calls, and we
+        # use no tools. Switched once, on the API's own instruction, then kept for the run.
+        self.thinking_off: dict = {"type": "disabled"}
 
     def _kwargs(self, system: str, user: str, dropped: set[str]) -> dict:
         s = self.s
@@ -32,7 +40,9 @@ class AnthropicProvider(Provider):
                 kw["thinking"] = {"type": "adaptive"}
             output_config["effort"] = s.reasoning_effort
         elif "thinking" not in dropped:
-            kw["thinking"] = {"type": "disabled"}
+            kw["thinking"] = dict(self.thinking_off)
+            if self.thinking_off["type"] == "adaptive":
+                output_config["effort"] = "low"     # thinking can't be turned off; keep it to a minimum
         if s.structured:
             output_config["format"] = {"type": "json_schema", "schema": JUDGE_SCHEMA}
         if output_config and "output_config" not in dropped:
@@ -47,6 +57,19 @@ class AnthropicProvider(Provider):
         try:
             r = await self.client.messages.create(**kw)
         except Exception as e:  # noqa: BLE001
+            msg = str(e)
+            if kw.get("thinking", {}).get("type") == "disabled" and "between_tools" in msg:
+                self.thinking_off = {"type": "between_tools"}
+                self.notes.add(f"{s_model(self)} does not accept thinking 'disabled'; sent 'between_tools' "
+                               "instead (no thinking before the reply).")
+                return await self._call(system, user, dropped)
+            if (kw.get("thinking", {}).get("type") == "disabled" and "thinking.type.adaptive" in msg
+                    and "not supported" in msg):
+                # Opus 5.5: thinking is always on; the lowest effort is the closest to "off"
+                self.thinking_off = {"type": "adaptive"}
+                self.notes.add(f"{s_model(self)} cannot turn thinking off; sent adaptive thinking at effort 'low'. "
+                               "Its replies include some thinking, billed as output and counted against max tokens.")
+                return await self._call(system, user, dropped)
             raise classify(e, present) from e
         text = "".join(getattr(b, "text", "") for b in r.content if getattr(b, "type", "") == "text")
         return LLMResponse(text=text, model=r.model, truncated=r.stop_reason == "max_tokens",

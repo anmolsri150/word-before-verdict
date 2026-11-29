@@ -640,3 +640,62 @@ def test_per_subset_counts_are_validated():
     with pytest.raises(ValueError, match="names no dataset"):
         cfg(n_per_subset={"judgebench": 4})
     cfg(n_per_subset={"llmbar": 4, "llmbar/adv_*": 2})
+
+
+def test_spending_cap_stops_the_run_and_resume_finishes_it(tmp_path):
+    store = Store(tmp_path / "db.sqlite")
+    c = cfg(cues=["recency"], formats=["none", "plain"], baselines=[], n_per_subset=10,
+            price_in_per_m=1000.0, price_out_per_m=1000.0, max_cost_usd=2.0)
+    rid = store.create_run(c.name, c.to_dict())
+
+    def go():
+        try:
+            asyncio.run(Runner(store, rid, c).run())
+        except Exception:  # noqa: BLE001  the cap aborts the run; the app records it the same way
+            pass
+    go()
+    r = store.get_run(rid)
+    assert r["status"] != "done" and "Spending cap reached" in (r["error"] or "")
+    n1 = r["progress"]["new_calls"]
+    assert 0 < n1 < 200
+    for _ in range(50):                      # each resume spends up to the cap again
+        go()
+        if store.get_run(rid)["status"] == "done":
+            break
+    assert store.get_run(rid)["status"] == "done"
+
+
+def test_strength_presets_line_up_with_the_haiku_run():
+    from judgebias.config import FEATURED, preset_config
+    if not {"judgebench", "rewardbench"} <= set(data.available()):
+        pytest.skip("extra benchmarks not downloaded")
+    h = RunConfig.from_dict(preset_config("rerun_haiku_all"))
+    hsel = data.select_for(h)
+    want = {"strength_sonnet_judge": ("claude-sonnet-5-5", None, "llmbar"),
+            "strength_haiku_reviews_sonnet": ("claude-sonnet-5-5", "claude-haiku-5-5", "llmbar"),
+            "strength_opus_reviews_haiku": ("claude-haiku-5-5", "claude-opus-5-5", "llmbar"),
+            "strength_sonnet_reviews_haiku_jb": ("claude-haiku-5-5", "claude-sonnet-5-5", "judgebench"),
+            "strength_sonnet_judge_notes": ("claude-sonnet-5-5", None, "llmbar"),
+            "strength_sonnet_reviews_haiku_rb": ("claude-haiku-5-5", "claude-sonnet-5-5", "rewardbench")}
+    assert list(FEATURED[:6]) == list(want)
+    for k, (judge, reviewer, ds) in want.items():
+        c = RunConfig.from_dict(preset_config(k))
+        assert c.judge.model == judge and (c.meta.model if c.meta else None) == reviewer, k
+        assert c.cues == ["position", "recency"] and c.max_cost_usd, k
+        if judge == "claude-haiku-5-5":
+            assert c.judge.cache_signature() == h.judge.cache_signature(), k
+        if reviewer:
+            assert c.meta_price_in_per_m is not None, k
+        assert [(i["id"], i["fold"]) for i in data.select_for(c)] == \
+            [(i["id"], i["fold"]) for i in hsel if i["dataset"] == ds], k
+
+
+def test_spending_is_priced_per_role(tmp_path):
+    store = Store(tmp_path / "db.sqlite")
+    c = cfg(cues=["recency"], formats=["none"], receivers=["judge", "meta"], baselines=[], n_per_subset=6,
+            price_in_per_m=1.0, price_out_per_m=1.0, meta_price_in_per_m=100.0, meta_price_out_per_m=100.0,
+            meta=ModelSettings("mock", "biased-judge-v1", temperature=0.5))
+    rid, runner, m = run(store, c)
+    calls = [store.get_call(r["call_key"]) for r in store.get_evals(rid, {"receiver": "meta"}, limit=10000)]
+    meta_tokens = sum((x["in_tokens"] or 0) + (x["out_tokens"] or 0) for x in {id(x): x for x in calls}.values())
+    assert runner.prog["cost_usd"] > meta_tokens * 100 / 1e6 * 0.9      # reviewer calls priced at its own rate

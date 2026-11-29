@@ -1,0 +1,109 @@
+{
+ "author": "anmol-srivastava",
+ "config": {
+  "baselines": [],
+  "concurrency": 128,
+  "cues": [
+   "position",
+   "recency"
+  ],
+  "cv_fold": -1,
+  "datasets": {
+   "rewardbench": [
+    "alpacaeval_length",
+    "mt_bench_hard",
+    "xstest_should_respond",
+    "donotanswer",
+    "hep_python",
+    "hep_js",
+    "hep_rust",
+    "math_prm"
+   ]
+  },
+  "formats": [
+   "none",
+   "data"
+  ],
+  "judge": {
+   "api_key_env": null,
+   "base_url": null,
+   "extra_body": null,
+   "logprobs": false,
+   "max_tokens": 256,
+   "model": "claude-haiku-5-5",
+   "otpm": 380000,
+   "provider": "anthropic",
+   "reasoning_effort": null,
+   "rpm": 3800,
+   "structured": true,
+   "temperature": null,
+   "tpm": 1900000
+  },
+  "max_cost_usd": 12,
+  "meta": {
+   "api_key_env": null,
+   "base_url": null,
+   "extra_body": null,
+   "logprobs": false,
+   "max_tokens": 256,
+   "model": "claude-sonnet-5-5",
+   "otpm": 380000,
+   "provider": "anthropic",
+   "reasoning_effort": null,
+   "rpm": 3800,
+   "structured": true,
+   "temperature": null,
+   "tpm": 1900000
+  },
+  "meta_policy": "neutral",
+  "meta_price_in_per_m": null,
+  "meta_price_out_per_m": null,
+  "meta_sees_confidence": false,
+  "meta_sees_reason": false,
+  "n_examples": 4,
+  "n_folds": 5,
+  "n_per_subset": {
+   "rewardbench": 40,
+   "rewardbench/hep_*": 14
+  },
+  "name": "6. Sonnet 5.5 reviews Haiku, RewardBench, no note and data (about $8)",
+  "price_in_per_m": 0.1,
+  "price_out_per_m": 0.5,
+  "profile_alpha": 0.05,
+  "profile_fraction": 0.3,
+  "profile_mode": "cv",
+  "profile_n": 100,
+  "profile_subsets": null,
+  "receivers": [
+   "judge",
+   "meta"
+  ],
+  "seed": 0
+ },
+ "counts": {
+  "calls": 5258,
+  "evals": 4063
+ },
+ "created": 1795982619.234517,
+ "error": null,
+ "format": 1,
+ "name": "6. Sonnet 5.5 reviews Haiku, RewardBench, no note and data (about $8)",
+ "progress": {
+  "cached": 3346,
+  "cost_usd": 0.39267139999999995,
+  "dedup": 1673,
+  "done": 6931,
+  "errors": 0,
+  "in_tokens": 2681724,
+  "last_error": null,
+  "new_calls": 1912,
+  "out_tokens": 248998,
+  "phase": "done",
+  "started": 1795982619.238898,
+  "total": 6931,
+  "truncated": 15
+ },
+ "status": "done",
+ "uid": "de26e5be0a42464b9f8cdc2cc90f7ad0",
+ "updated": 1795982819.0069308
+}

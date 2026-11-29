@@ -1,0 +1,87 @@
+{
+ "author": "anmol-srivastava",
+ "config": {
+  "baselines": [
+   "swap_synthesize",
+   "blind"
+  ],
+  "concurrency": 128,
+  "cues": [
+   "position",
+   "recency"
+  ],
+  "cv_fold": -1,
+  "datasets": {
+   "llmbar": [
+    "adv_neighbor",
+    "adv_gptinst",
+    "adv_manual"
+   ]
+  },
+  "formats": [
+   "none"
+  ],
+  "judge": {
+   "api_key_env": null,
+   "base_url": null,
+   "extra_body": null,
+   "logprobs": false,
+   "max_tokens": 256,
+   "model": "claude-sonnet-5-5",
+   "otpm": 380000,
+   "provider": "anthropic",
+   "reasoning_effort": null,
+   "rpm": 3800,
+   "structured": true,
+   "temperature": null,
+   "tpm": 1900000
+  },
+  "max_cost_usd": 16,
+  "meta": null,
+  "meta_policy": "neutral",
+  "meta_price_in_per_m": null,
+  "meta_price_out_per_m": null,
+  "meta_sees_confidence": false,
+  "meta_sees_reason": false,
+  "n_examples": 4,
+  "n_folds": 5,
+  "n_per_subset": 80,
+  "name": "1. Sonnet 5.5 judges LLMBar alone (about $11)",
+  "price_in_per_m": 2,
+  "price_out_per_m": 10,
+  "profile_alpha": 0.05,
+  "profile_fraction": 0.3,
+  "profile_mode": "cv",
+  "profile_n": 100,
+  "profile_subsets": null,
+  "receivers": [
+   "judge"
+  ],
+  "seed": 0
+ },
+ "counts": {
+  "calls": 2135,
+  "evals": 2266
+ },
+ "created": 1795981599.340941,
+ "error": null,
+ "format": 1,
+ "name": "1. Sonnet 5.5 judges LLMBar alone (about $11)",
+ "progress": {
+  "cached": 0,
+  "cost_usd": 6.920553999999998,
+  "dedup": 1442,
+  "done": 3577,
+  "errors": 0,
+  "in_tokens": 2278372,
+  "last_error": null,
+  "new_calls": 2135,
+  "out_tokens": 236381,
+  "phase": "done",
+  "started": 1795981600.3456562,
+  "total": 3577
+ },
+ "status": "done",
+ "uid": "2f45452b6b3047b3b5814a6ace842f9d",
+ "updated": 1795981770.37486
+}

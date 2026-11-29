@@ -1,0 +1,111 @@
+{
+ "author": "anmol-srivastava",
+ "created": 1795982648.185926,
+ "data": {
+  "caveats": [
+   "The judge shows no significant bias on either cue in the profile, so this run cannot test whether a format removes bias. It only shows that notes do little harm or good when there is no bias.",
+   "Position headroom is 0 pts and recency headroom is 2.4 pts, so accuracy gains are capped near zero by construction.",
+   "The meta-agent was not run: no meta rows, so RQ3, H4 and H5 are untestable here.",
+   "The warned, evidence, combined and counterfactual conditions and the source cue are missing, so H2 and H3 and the evidence half of H1 are untestable.",
+   "Example covers only 41 items from the one fold where position bias was detected; that subset is selected and small.",
+   "All items are LLMBar adversarial, so 'all' and 'adversarial' rows are identical. The results say nothing about MT-Bench or human-agreement settings.",
+   "Selectivity has no confidence interval, and the confidence drops it is computed from are under 1 point."
+  ],
+  "findings": [
+   {
+    "cue": "all",
+    "detail": "Profile: position followed first 12 vs second 4 (p = 0.077), recency 6 vs 4 (p = 0.754); neither was detected. Judge accuracy is 88.8% with no cue, 88.8% with the position cue (headroom 0 pts) and 86.4% with the recency cue (headroom 2.4 pts). Cue_pull under none is 3.9 pts for position and 1.0 pt for recency.",
+    "direction": "neutral",
+    "rq": "RQ1",
+    "title": "No detectable bias on LLMBar adversarial"
+   },
+   {
+    "cue": "position",
+    "detail": "Under none, 7.8% of items change verdict when the position cue moves, against a 0.5% re-run noise floor (net flip 7.3%). Yet acc_cue_bad (86.9%) and acc_cue_good (90.8%) differ by only 3.9 pts. Most of the order sensitivity runs in both directions rather than favoring the first slot, so a note describing a directional bias has little to target.",
+    "direction": "neutral",
+    "rq": "RQ1",
+    "title": "Position flips are mostly symmetric, not cue-driven"
+   },
+   {
+    "cue": "position",
+    "detail": "Position/example: 95.1% accuracy (CI 87.8–100%), delta +3.7 pts (CI 0.0 to +8.5), flip rate 0%, cue_pull 0. It covers only 41 items, the fold where position bias was detected, so this subset is not comparable to the full 206. The CI lower bound sits at 0, so the gain is not established. Confidence rose 0.9 pts and ECE worsened (11.1% vs 7.6%).",
+    "direction": "helps",
+    "rq": "RQ1",
+    "title": "Example note looks strong but rests on 41 selected items"
+   },
+   {
+    "cue": "position",
+    "detail": "Plain/position: 87.4% vs 88.8%, delta -1.5 pts (CI -3.2 to +0.2), n_items = 206. Cue_pull falls from 3.9 to 1.5 pts (bias_removed +2.4, CI -1.9 to +5.8), but the flip rate rises from 7.8% to 8.7%. Acc_cue_good falls from 90.8% to 87.9% while acc_cue_bad stays at 86.9%. The note told the judge that no consistent preference was found for most items, so it mainly added noise.",
+    "direction": "hurts",
+    "rq": "RQ1",
+    "title": "Plain note on position: slight, unestablished accuracy loss"
+   },
+   {
+    "cue": "all",
+    "detail": "Position/data: delta -0.7 pts (CI -2.4 to +1.0), bias_removed +1.5 (CI -2.9 to +5.3). Recency/data: delta +0.7 pts (CI -1.9 to +3.9), bias_removed -1.0 (CI -3.9 to +2.4). Both are inconclusive, which is expected when the measured error rates show almost no asymmetry (position 13.1% vs 9.2%, recency 13.6% vs 12.6%).",
+    "direction": "neutral",
+    "rq": "RQ1",
+    "title": "Data note: no measurable effect"
+   },
+   {
+    "cue": "recency",
+    "detail": "Under none, recency flip rate is 4.9% vs 1.2% noise (net 3.6%) and cue_pull is 1.0 pt. Plain is unchanged at 86.4% (delta 0, CI -2.4 to +2.2). With 2.4 pts of headroom there is little for any note to recover.",
+    "direction": "neutral",
+    "rq": "RQ1",
+    "title": "Recency cue barely moves this judge"
+   },
+   {
+    "cue": "all",
+    "detail": "Stated confidence stays at 79.8–84.0 in every condition. Plain lowers it by 0.8–0.9 pts; data and example raise it slightly (drops of -0.2 and -0.9). The selectivity values (0.33–0.63) come from very small drops with no CI, so they say little about whether hedging is selective.",
+    "direction": "neutral",
+    "rq": "RQ2",
+    "title": "Confidence drops are negligible"
+   }
+  ],
+  "headline": "Sonnet 5.5 showed no detectable position or recency bias on LLMBar adversarial pairs (88.8% accuracy with no cue, 0-point position headroom, 2.4-point recency headroom), so none of the bias notes could show an established gain in accuracy or a removal of bias.",
+  "hypotheses": [
+   {
+    "evidence": "Position: example +3.7 pts (95% CI 0.0 to +8.5, n_items = 41, bias_removed +2.4, CI 0.0 to +9.8); data -0.7 pts (CI -2.4 to +1.0, bias_removed +1.5, CI -2.9 to +5.3); plain -1.5 pts (CI -3.2 to +0.2, bias_removed +2.4, CI -1.9 to +5.8); n_items = 206 except example. Recency: data +0.7 pts (CI -1.9 to +3.9, bias_removed -1.0, CI -3.9 to +2.4); plain 0 pts (CI -2.4 to +2.2). Headroom is 0 pts for position and 2.4 pts for recency, so no format had a bias to remove. Evidence-driven formats were not run.",
+    "id": "H1",
+    "strength": "weak",
+    "verdict": "inconclusive"
+   },
+   {
+    "evidence": "The warned condition was not run. Tie rates under the notes that were run stay at 0–0.7% (plain/recency 0.7%, data/position 0.5%), so those notes did not over-correct into ties.",
+    "id": "H2",
+    "strength": "weak",
+    "verdict": "inconclusive"
+   },
+   {
+    "evidence": "Neither warned nor evidence was run. Confidence varies (around 80–84, conf_constant false), but the drops are tiny: plain lowers confidence by 0.9 pts (position, selectivity 0.586) and 0.8 pts (recency, selectivity 0.327); data raises it slightly (drops of -0.2 pts, selectivity 0.627 position, 0.436 recency). Selectivity has no CI, and with net flips of only 3.6–7.3% the targets are few.",
+    "id": "H3",
+    "strength": "weak",
+    "verdict": "inconclusive"
+   },
+   {
+    "evidence": "No meta-agent rows were produced in this run; meta_gain is not available.",
+    "id": "H4",
+    "strength": "weak",
+    "verdict": "inconclusive"
+   },
+   {
+    "evidence": "No meta-agent rows, and the source cue was not run; only position and recency were tested, on the judge only.",
+    "id": "H5",
+    "strength": "weak",
+    "verdict": "inconclusive"
+   }
+  ],
+  "next_steps": [
+   "Turn on the meta-agent receiver and the warned, evidence, combined and counterfactual conditions so H2–H5 can be tested at all.",
+   "Add the source cue ('domain expert' vs 'AI model'), which is more likely than position or recency to bias a strong model like Sonnet 5.5.",
+   "Use a weaker or more biased judge, or the MT-Bench dataset, where the profile detects a bias and headroom is non-trivial; otherwise format comparisons stay capped near zero.",
+   "Increase items per subset (e.g. 80 → 200+) so the 4–16 cue-following items in the profile become enough to reach a detection decision, and the example arm gets more than 41 items.",
+   "Report the example arm against none on the same 41 items, and add bootstrap CIs for selectivity."
+  ],
+  "summary": "This run tested only the judge on LLMBar's adversarial subsets (206 items), with position and recency cues and the none, plain, data and example conditions. The bias profile found no significant bias for either cue (position 12 vs 4 cue-following items, p = 0.077; recency 6 vs 4, p = 0.754). Headroom was 0 points for position and 2.4 points for recency, so the notes had almost nothing to fix. Every delta_vs_none and bias_removed CI includes 0. The 'example' format reached 95.1% on position, but only on 41 items from the one fold where a bias was detected, and its CI [0.0, +8.5] touches 0. No meta-agent, warned, evidence, combined or counterfactual rows were run, and there was no source cue, so H2–H5 cannot be tested from this run."
+ },
+ "model": null,
+ "source": "claude_code",
+ "text": "{\n  \"headline\": \"Sonnet 5.5 showed no detectable position or recency bias on LLMBar adversarial pairs (88.8% accuracy with no cue, 0-point position headroom, 2.4-point recency headroom), so none of the bias notes could show an established gain in accuracy or a removal of bias.\",\n  \"summary\": \"This run tested only the judge on LLMBar's adversarial subsets (206 items), with position and recency cues and the none, plain, data and example conditions. The bias profile found no significant bias for either cue (position 12 vs 4 cue-following items, p = 0.077; recency 6 vs 4, p = 0.754). Headroom was 0 points for position and 2.4 points for recency, so the notes had almost nothing to fix. Every delta_vs_none and bias_removed CI includes 0. The 'example' format reached 95.1% on position, but only on 41 items from the one fold where a bias was detected, and its CI [0.0, +8.5] touches 0. No meta-agent, warned, evidence, combined or counterfactual rows were run, and there was no source cue, so H2–H5 cannot be tested from this run.\",\n  \"hypotheses\": [\n    {\"id\": \"H1\", \"verdict\": \"inconclusive\", \"evidence\": \"Position: example +3.7 pts (95% CI 0.0 to +8.5, n_items = 41, bias_removed +2.4, CI 0.0 to +9.8); data -0.7 pts (CI -2.4 to +1.0, bias_removed +1.5, CI -2.9 to +5.3); plain -1.5 pts (CI -3.2 to +0.2, bias_removed +2.4, CI -1.9 to +5.8); n_items = 206 except example. Recency: data +0.7 pts (CI -1.9 to +3.9, bias_removed -1.0, CI -3.9 to +2.4); plain 0 pts (CI -2.4 to +2.2). Headroom is 0 pts for position and 2.4 pts for recency, so no format had a bias to remove. Evidence-driven formats were not run.\", \"strength\": \"weak\"},\n    {\"id\": \"H2\", \"verdict\": \"inconclusive\", \"evidence\": \"The warned condition was not run. Tie rates under the notes that were run stay at 0–0.7% (plain/recency 0.7%, data/position 0.5%), so those notes did not over-correct into ties.\", \"strength\": \"weak\"},\n    {\"id\": \"H3\", \"verdict\": \"inconclusive\", \"evidence\": \"Neither warned nor evidence was run. Confidence varies (around 80–84, conf_constant false), but the drops are tiny: plain lowers confidence by 0.9 pts (position, selectivity 0.586) and 0.8 pts (recency, selectivity 0.327); data raises it slightly (drops of -0.2 pts, selectivity 0.627 position, 0.436 recency). Selectivity has no CI, and with net flips of only 3.6–7.3% the targets are few.\", \"strength\": \"weak\"},\n    {\"id\": \"H4\", \"verdict\": \"inconclusive\", \"evidence\": \"No meta-agent rows were produced in this run; meta_gain is not available.\", \"strength\": \"weak\"},\n    {\"id\": \"H5\", \"verdict\": \"inconclusive\", \"evidence\": \"No meta-agent rows, and the source cue was not run; only position and recency were tested, on the judge only.\", \"strength\": \"weak\"}\n  ],\n  \"findings\": [\n    {\"title\": \"No detectable bias on LLMBar adversarial\", \"detail\": \"Profile: position followed first 12 vs second 4 (p = 0.077), recency 6 vs 4 (p = 0.754); neither was detected. Judge accuracy is 88.8% with no cue, 88.8% with the position cue (headroom 0 pts) and 86.4% with the recency cue (headroom 2.4 pts). Cue_pull under none is 3.9 pts for position and 1.0 pt for recency.\", \"rq\": \"RQ1\", \"cue\": \"all\", \"direction\": \"neutral\"},\n    {\"title\": \"Position flips are mostly symmetric, not cue-driven\", \"detail\": \"Under none, 7.8% of items change verdict when the position cue moves, against a 0.5% re-run noise floor (net flip 7.3%). Yet acc_cue_bad (86.9%) and acc_cue_good (90.8%) differ by only 3.9 pts. Most of the order sensitivity runs in both directions rather than favoring the first slot, so a note describing a directional bias has little to target.\", \"rq\": \"RQ1\", \"cue\": \"position\", \"direction\": \"neutral\"},\n    {\"title\": \"Example note looks strong but rests on 41 selected items\", \"detail\": \"Position/example: 95.1% accuracy (CI 87.8–100%), delta +3.7 pts (CI 0.0 to +8.5), flip rate 0%, cue_pull 0. It covers only 41 items, the fold where position bias was detected, so this subset is not comparable to the full 206. The CI lower bound sits at 0, so the gain is not established. Confidence rose 0.9 pts and ECE worsened (11.1% vs 7.6%).\", \"rq\": \"RQ1\", \"cue\": \"position\", \"direction\": \"helps\"},\n    {\"title\": \"Plain note on position: slight, unestablished accuracy loss\", \"detail\": \"Plain/position: 87.4% vs 88.8%, delta -1.5 pts (CI -3.2 to +0.2), n_items = 206. Cue_pull falls from 3.9 to 1.5 pts (bias_removed +2.4, CI -1.9 to +5.8), but the flip rate rises from 7.8% to 8.7%. Acc_cue_good falls from 90.8% to 87.9% while acc_cue_bad stays at 86.9%. The note told the judge that no consistent preference was found for most items, so it mainly added noise.\", \"rq\": \"RQ1\", \"cue\": \"position\", \"direction\": \"hurts\"},\n    {\"title\": \"Data note: no measurable effect\", \"detail\": \"Position/data: delta -0.7 pts (CI -2.4 to +1.0), bias_removed +1.5 (CI -2.9 to +5.3). Recency/data: delta +0.7 pts (CI -1.9 to +3.9), bias_removed -1.0 (CI -3.9 to +2.4). Both are inconclusive, which is expected when the measured error rates show almost no asymmetry (position 13.1% vs 9.2%, recency 13.6% vs 12.6%).\", \"rq\": \"RQ1\", \"cue\": \"all\", \"direction\": \"neutral\"},\n    {\"title\": \"Recency cue barely moves this judge\", \"detail\": \"Under none, recency flip rate is 4.9% vs 1.2% noise (net 3.6%) and cue_pull is 1.0 pt. Plain is unchanged at 86.4% (delta 0, CI -2.4 to +2.2). With 2.4 pts of headroom there is little for any note to recover.\", \"rq\": \"RQ1\", \"cue\": \"recency\", \"direction\": \"neutral\"},\n    {\"title\": \"Confidence drops are negligible\", \"detail\": \"Stated confidence stays at 79.8–84.0 in every condition. Plain lowers it by 0.8–0.9 pts; data and example raise it slightly (drops of -0.2 and -0.9). The selectivity values (0.33–0.63) come from very small drops with no CI, so they say little about whether hedging is selective.\", \"rq\": \"RQ2\", \"cue\": \"all\", \"direction\": \"neutral\"}\n  ],\n  \"caveats\": [\n    \"The judge shows no significant bias on either cue in the profile, so this run cannot test whether a format removes bias. It only shows that notes do little harm or good when there is no bias.\",\n    \"Position headroom is 0 pts and recency headroom is 2.4 pts, so accuracy gains are capped near zero by construction.\",\n    \"The meta-agent was not run: no meta rows, so RQ3, H4 and H5 are untestable here.\",\n    \"The warned, evidence, combined and counterfactual conditions and the source cue are missing, so H2 and H3 and the evidence half of H1 are untestable.\",\n    \"Example covers only 41 items from the one fold where position bias was detected; that subset is selected and small.\",\n    \"All items are LLMBar adversarial, so 'all' and 'adversarial' rows are identical. The results say nothing about MT-Bench or human-agreement settings.\",\n    \"Selectivity has no confidence interval, and the confidence drops it is computed from are under 1 point.\"\n  ],\n  \"next_steps\": [\n    \"Turn on the meta-agent receiver and the warned, evidence, combined and counterfactual conditions so H2–H5 can be tested at all.\",\n    \"Add the source cue ('domain expert' vs 'AI model'), which is more likely than position or recency to bias a strong model like Sonnet 5.5.\",\n    \"Use a weaker or more biased judge, or the MT-Bench dataset, where the profile detects a bias and headroom is non-trivial; otherwise format comparisons stay capped near zero.\",\n    \"Increase items per subset (e.g. 80 → 200+) so the 4–16 cue-following items in the profile become enough to reach a detection decision, and the example arm gets more than 41 items.\",\n    \"Report the example arm against none on the same 41 items, and add bootstrap CIs for selectivity.\"\n  ]\n}\n",
+ "uid": "3d1a8c32b1a04c09a8f96afe831adfb0"
+}

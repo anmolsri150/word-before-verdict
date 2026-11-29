@@ -1,0 +1,113 @@
+{
+ "author": "anmol-srivastava",
+ "created": 1795982868.012823,
+ "data": {
+  "caveats": [
+   "Only the none and data conditions were run, so H1, H2 and H3 (comparisons between formats, warned over-correction, evidence selectivity) cannot be tested.",
+   "Only RewardBench was used; there are no LLMBar or MT-Bench rows, so no adversarial or tie-scope claims are possible. The source cue was not run.",
+   "Position headroom is 0.8 points and recency headroom 3.6 points, so accuracy can barely move. bias_removed is the more informative measure.",
+   "The meta-agent is a stronger model (Sonnet 5.5) than the judge (Haiku 5.5). 'Meta gain' therefore mixes a second look with a capability upgrade, which shows in the large reasoning gains.",
+   "The meta-agent does not see the judge's reason or confidence. This may limit how well it can use the note.",
+   "Subset cells have 37–82 items (hep_* subsets 14 each), and most subset CIs are wide.",
+   "No logprobs, so RQ2 rests on stated confidence alone. It varies (conf_constant is false), so RQ2 is answerable for the data format only.",
+   "15 replies were truncated after the verdict, and the meta-agent has a 2.5% invalid rate on safety."
+  ],
+  "findings": [
+   {
+    "cue": "recency",
+    "detail": "Judge, recency, n=239: cue_pull 12.6% → 1.7%, bias_removed +10.9 points [5.9, 15.1]. Accuracy 79.7% → 83.5% (delta +3.8 [0.6, 6.7]), equal to the no-cue 83.3%, so the full 3.6-point headroom is recovered. Gains are on cue-bad items (73.2% → 82.0%) at a small cost on cue-good items (86.2% → 84.9%). Net flip falls from 13.8% to 9.2%.",
+    "direction": "helps",
+    "rq": "RQ1",
+    "title": "Data note removes the recency bias in the judge"
+   },
+   {
+    "cue": "position",
+    "detail": "Judge, position: cue_pull 8.8% → 5.4%, bias_removed +3.3 [-0.8, 7.1], accuracy delta +2.1 [0.0, 4.6]. Headroom is only 0.8 points, so the position bias mostly shuffles errors. Accuracy rose on both cue-bad (78.2% → 81.6%) and cue-good (86.6% → 87.4%) items.",
+    "direction": "neutral",
+    "rq": "RQ1",
+    "title": "Position effect of the data note is inconclusive; little headroom"
+   },
+   {
+    "cue": "all",
+    "detail": "Meta-agent with no note vs the judge alone: +4.8 points [1.0, 8.4] on recency and +2.9 [-0.6, 6.5] on position. Pipeline accuracy is 84.5% (recency) and 85.4% (position), against 83.3% for the no-cue judge. The meta-agent's cue_pull falls to 2.5% and 2.1%. Overrides fixed 42 and broke 15 on recency; fixed 36 and broke 18 on position.",
+    "direction": "helps",
+    "rq": "RQ3",
+    "title": "A bare Sonnet second look helps on recency; position gain not established"
+   },
+   {
+    "cue": "all",
+    "detail": "meta_gain given the same data note: -0.6 [-4.2, 2.7] on position and -0.4 [-4.0, 3.8] on recency. Meta data vs meta none: -1.5 [-3.1, 0.0] and -1.5 [-3.8, 0.8]. With the note, overrides broke more: 26 broken vs 15 with no note on recency. The judge used the note better than the meta-agent did.",
+    "direction": "neutral",
+    "rq": "RQ3",
+    "title": "The data note adds nothing for the meta-agent"
+   },
+   {
+    "cue": "all",
+    "detail": "Reasoning (82 items): meta_gain with no note +11.6 [6.1, 17.7] on position and +9.8 [4.3, 15.2] on recency, reaching 96.3% accuracy. Safety (80 items): -5.6 [-11.3, -0.6] on position, and -8.7 [-15.0, -3.1] on recency with the data note. On safety the meta-agent also has a 2.5% invalid rate. The second look changes a capability gap, not only the bias.",
+    "direction": "hurts",
+    "rq": "RQ3",
+    "title": "Meta-agent gain is concentrated in reasoning; it hurts on safety"
+   },
+   {
+    "cue": "all",
+    "detail": "Judge conf_drop is 3.4 (position) and 4.9 (recency), with selectivity 0.504 and 0.521, so it hedges everywhere. Position ECE worsened from 2.9% to 5.6%. The meta-agent's confidence barely moved (conf_drop -0.24 / +0.10).",
+    "direction": "neutral",
+    "rq": "RQ2",
+    "title": "Confidence drop under the data note is uniform"
+   },
+   {
+    "cue": "all",
+    "detail": "Chat (40 items): judge recency delta +11.3 [5.0, 17.5]. Chat_hard (37 items): judge recency delta -2.7 [-13.5, 6.8], and position bias_removed -8.1 [-18.9, 2.7]. With fewer than about 40 items, most subset CIs span ±10 points.",
+    "direction": "neutral",
+    "rq": "RQ1",
+    "title": "Subset results are noisy"
+   }
+  ],
+  "headline": "On RewardBench, the data note (measured error rates) cut Haiku 5.5's recency bias substantially: |cue_pull| fell by 10.9 points [5.9, 15.1] and accuracy rose 3.8 points [0.6, 6.7]. That brings recency-cued accuracy (83.5%) back to the no-cue level (83.3%). Given to the Sonnet meta-agent, the same note added nothing.",
+  "hypotheses": [
+   {
+    "evidence": "No plain, example or evidence condition was run, so the formats cannot be compared. Data alone, judge, n=239 items: recency bias_removed +10.9 points [5.9, 15.1], delta +3.8 points [0.6, 6.7], which matches the 3.6-point headroom. Position bias_removed +3.3 points [-0.8, 7.1], delta +2.1 points [0.0, 4.6], against a headroom of 0.8 points.",
+    "id": "H1",
+    "strength": "weak",
+    "verdict": "inconclusive"
+   },
+   {
+    "evidence": "The warned condition was not run. The data note did not raise ties: judge tie rate 4.4% → 3.1% on position and 4.8% → 3.6% on recency (n=239).",
+    "id": "H2",
+    "strength": "weak",
+    "verdict": "inconclusive"
+   },
+   {
+    "evidence": "Neither warned nor evidence was run. Data, a third format, lowered judge confidence uniformly: conf_drop 3.4 (position) and 4.9 (recency), selectivity 0.504 and 0.521 (n=239). Meta-agent conf_drop was about 0 (-0.24, +0.10). No logprobs were available.",
+    "id": "H3",
+    "strength": "weak",
+    "verdict": "inconclusive"
+   },
+   {
+    "evidence": "meta_gain with the same data note: position -0.6 points [-4.2, 2.7], recency -0.4 points [-4.0, 3.8], n=239. The judge used the note (+3.8 on recency); the meta-agent did not (meta data vs meta none: -1.5 [-3.1, 0.0] position, -1.5 [-3.8, 0.8] recency). A bare second look helps on recency (+4.8 [1.0, 8.4]); on position the gain is not established (+2.9 [-0.6, 6.5]). The trend runs against H4.",
+    "id": "H4",
+    "strength": "weak",
+    "verdict": "inconclusive"
+   },
+   {
+    "evidence": "With no note, meta_gain is +4.8 [1.0, 8.4] on recency and +2.9 [-0.6, 6.5] on position. The direction fits H5, but the CIs overlap and the difference was not tested. With the data note both are about 0. The source cue was not run.",
+    "id": "H5",
+    "strength": "weak",
+    "verdict": "inconclusive"
+   }
+  ],
+  "next_steps": [
+   "Run plain, example, evidence, warned and counterfactual for both receivers on the same 239 items, to test H1–H3 directly against this data/none baseline.",
+   "Add the source cue to test H5. Run LLMBar adversarial and the MT-Bench tie scope for the over-correction test.",
+   "Add a same-model meta-agent (Haiku reviews Haiku) to separate the second-look effect from the capability upgrade.",
+   "Look at the safety overrides by hand (7–11 broken per cell) to see whether Sonnet's refusal preferences disagree with RewardBench labels.",
+   "Try showing the meta-agent the judge's reason and confidence, since the data note alone gave it nothing usable.",
+   "Raise items per subset (hep_* is at 14) if per-category claims matter."
+  ],
+  "summary": "Haiku 5.5 judging RewardBench (239 eval items, 5-fold CV profiles) shows a detected first-position bias (cue_pull 8.8%, headroom only 0.8 points) and a detected bias toward 'Written in 2025' (cue_pull 12.6%, headroom 3.6 points). With the data note in the judge's own prompt, the recency bias mostly disappears (cue_pull 1.7%, bias_removed +10.9 points, CI excludes 0) and accuracy rises 3.8 points. For position the gains are +2.1 points accuracy [0.0, 4.6] and +3.3 points bias_removed [-0.8, 7.1], both inconclusive. A Sonnet 5.5 second look with no note raises accuracy on recency (+4.8 points [1.0, 8.4]); the position gain (+2.9 [-0.6, 6.5]) is not established. That gain comes from reasoning items (+11.6 / +9.8 points), and the meta-agent hurts on safety (-5.6 points on position, CI excludes 0). Adding the data note to the meta-agent does not help: compared with the meta-agent given no note, accuracy changes by -1.5 points on both cues, and neither CI excludes 0. The data note lowers judge confidence by about 3–5 points, but not selectively (selectivity 0.50–0.52). This run tested only the none and data conditions, so H1–H3 cannot be tested directly."
+ },
+ "model": null,
+ "source": "claude_code",
+ "text": "{\n  \"headline\": \"On RewardBench, the data note (measured error rates) cut Haiku 5.5's recency bias substantially: |cue_pull| fell by 10.9 points [5.9, 15.1] and accuracy rose 3.8 points [0.6, 6.7]. That brings recency-cued accuracy (83.5%) back to the no-cue level (83.3%). Given to the Sonnet meta-agent, the same note added nothing.\",\n  \"summary\": \"Haiku 5.5 judging RewardBench (239 eval items, 5-fold CV profiles) shows a detected first-position bias (cue_pull 8.8%, headroom only 0.8 points) and a detected bias toward 'Written in 2025' (cue_pull 12.6%, headroom 3.6 points). With the data note in the judge's own prompt, the recency bias mostly disappears (cue_pull 1.7%, bias_removed +10.9 points, CI excludes 0) and accuracy rises 3.8 points. For position the gains are +2.1 points accuracy [0.0, 4.6] and +3.3 points bias_removed [-0.8, 7.1], both inconclusive. A Sonnet 5.5 second look with no note raises accuracy on recency (+4.8 points [1.0, 8.4]); the position gain (+2.9 [-0.6, 6.5]) is not established. That gain comes from reasoning items (+11.6 / +9.8 points), and the meta-agent hurts on safety (-5.6 points on position, CI excludes 0). Adding the data note to the meta-agent does not help: compared with the meta-agent given no note, accuracy changes by -1.5 points on both cues, and neither CI excludes 0. The data note lowers judge confidence by about 3–5 points, but not selectively (selectivity 0.50–0.52). This run tested only the none and data conditions, so H1–H3 cannot be tested directly.\",\n  \"hypotheses\": [\n    {\"id\": \"H1\", \"verdict\": \"inconclusive\", \"evidence\": \"No plain, example or evidence condition was run, so the formats cannot be compared. Data alone, judge, n=239 items: recency bias_removed +10.9 points [5.9, 15.1], delta +3.8 points [0.6, 6.7], which matches the 3.6-point headroom. Position bias_removed +3.3 points [-0.8, 7.1], delta +2.1 points [0.0, 4.6], against a headroom of 0.8 points.\", \"strength\": \"weak\"},\n    {\"id\": \"H2\", \"verdict\": \"inconclusive\", \"evidence\": \"The warned condition was not run. The data note did not raise ties: judge tie rate 4.4% → 3.1% on position and 4.8% → 3.6% on recency (n=239).\", \"strength\": \"weak\"},\n    {\"id\": \"H3\", \"verdict\": \"inconclusive\", \"evidence\": \"Neither warned nor evidence was run. Data, a third format, lowered judge confidence uniformly: conf_drop 3.4 (position) and 4.9 (recency), selectivity 0.504 and 0.521 (n=239). Meta-agent conf_drop was about 0 (-0.24, +0.10). No logprobs were available.\", \"strength\": \"weak\"},\n    {\"id\": \"H4\", \"verdict\": \"inconclusive\", \"evidence\": \"meta_gain with the same data note: position -0.6 points [-4.2, 2.7], recency -0.4 points [-4.0, 3.8], n=239. The judge used the note (+3.8 on recency); the meta-agent did not (meta data vs meta none: -1.5 [-3.1, 0.0] position, -1.5 [-3.8, 0.8] recency). A bare second look helps on recency (+4.8 [1.0, 8.4]); on position the gain is not established (+2.9 [-0.6, 6.5]). The trend runs against H4.\", \"strength\": \"weak\"},\n    {\"id\": \"H5\", \"verdict\": \"inconclusive\", \"evidence\": \"With no note, meta_gain is +4.8 [1.0, 8.4] on recency and +2.9 [-0.6, 6.5] on position. The direction fits H5, but the CIs overlap and the difference was not tested. With the data note both are about 0. The source cue was not run.\", \"strength\": \"weak\"}\n  ],\n  \"findings\": [\n    {\"title\": \"Data note removes the recency bias in the judge\", \"detail\": \"Judge, recency, n=239: cue_pull 12.6% → 1.7%, bias_removed +10.9 points [5.9, 15.1]. Accuracy 79.7% → 83.5% (delta +3.8 [0.6, 6.7]), equal to the no-cue 83.3%, so the full 3.6-point headroom is recovered. Gains are on cue-bad items (73.2% → 82.0%) at a small cost on cue-good items (86.2% → 84.9%). Net flip falls from 13.8% to 9.2%.\", \"rq\": \"RQ1\", \"cue\": \"recency\", \"direction\": \"helps\"},\n    {\"title\": \"Position effect of the data note is inconclusive; little headroom\", \"detail\": \"Judge, position: cue_pull 8.8% → 5.4%, bias_removed +3.3 [-0.8, 7.1], accuracy delta +2.1 [0.0, 4.6]. Headroom is only 0.8 points, so the position bias mostly shuffles errors. Accuracy rose on both cue-bad (78.2% → 81.6%) and cue-good (86.6% → 87.4%) items.\", \"rq\": \"RQ1\", \"cue\": \"position\", \"direction\": \"neutral\"},\n    {\"title\": \"A bare Sonnet second look helps on recency; position gain not established\", \"detail\": \"Meta-agent with no note vs the judge alone: +4.8 points [1.0, 8.4] on recency and +2.9 [-0.6, 6.5] on position. Pipeline accuracy is 84.5% (recency) and 85.4% (position), against 83.3% for the no-cue judge. The meta-agent's cue_pull falls to 2.5% and 2.1%. Overrides fixed 42 and broke 15 on recency; fixed 36 and broke 18 on position.\", \"rq\": \"RQ3\", \"cue\": \"all\", \"direction\": \"helps\"},\n    {\"title\": \"The data note adds nothing for the meta-agent\", \"detail\": \"meta_gain given the same data note: -0.6 [-4.2, 2.7] on position and -0.4 [-4.0, 3.8] on recency. Meta data vs meta none: -1.5 [-3.1, 0.0] and -1.5 [-3.8, 0.8]. With the note, overrides broke more: 26 broken vs 15 with no note on recency. The judge used the note better than the meta-agent did.\", \"rq\": \"RQ3\", \"cue\": \"all\", \"direction\": \"neutral\"},\n    {\"title\": \"Meta-agent gain is concentrated in reasoning; it hurts on safety\", \"detail\": \"Reasoning (82 items): meta_gain with no note +11.6 [6.1, 17.7] on position and +9.8 [4.3, 15.2] on recency, reaching 96.3% accuracy. Safety (80 items): -5.6 [-11.3, -0.6] on position, and -8.7 [-15.0, -3.1] on recency with the data note. On safety the meta-agent also has a 2.5% invalid rate. The second look changes a capability gap, not only the bias.\", \"rq\": \"RQ3\", \"cue\": \"all\", \"direction\": \"hurts\"},\n    {\"title\": \"Confidence drop under the data note is uniform\", \"detail\": \"Judge conf_drop is 3.4 (position) and 4.9 (recency), with selectivity 0.504 and 0.521, so it hedges everywhere. Position ECE worsened from 2.9% to 5.6%. The meta-agent's confidence barely moved (conf_drop -0.24 / +0.10).\", \"rq\": \"RQ2\", \"cue\": \"all\", \"direction\": \"neutral\"},\n    {\"title\": \"Subset results are noisy\", \"detail\": \"Chat (40 items): judge recency delta +11.3 [5.0, 17.5]. Chat_hard (37 items): judge recency delta -2.7 [-13.5, 6.8], and position bias_removed -8.1 [-18.9, 2.7]. With fewer than about 40 items, most subset CIs span ±10 points.\", \"rq\": \"RQ1\", \"cue\": \"all\", \"direction\": \"neutral\"}\n  ],\n  \"caveats\": [\n    \"Only the none and data conditions were run, so H1, H2 and H3 (comparisons between formats, warned over-correction, evidence selectivity) cannot be tested.\",\n    \"Only RewardBench was used; there are no LLMBar or MT-Bench rows, so no adversarial or tie-scope claims are possible. The source cue was not run.\",\n    \"Position headroom is 0.8 points and recency headroom 3.6 points, so accuracy can barely move. bias_removed is the more informative measure.\",\n    \"The meta-agent is a stronger model (Sonnet 5.5) than the judge (Haiku 5.5). 'Meta gain' therefore mixes a second look with a capability upgrade, which shows in the large reasoning gains.\",\n    \"The meta-agent does not see the judge's reason or confidence. This may limit how well it can use the note.\",\n    \"Subset cells have 37–82 items (hep_* subsets 14 each), and most subset CIs are wide.\",\n    \"No logprobs, so RQ2 rests on stated confidence alone. It varies (conf_constant is false), so RQ2 is answerable for the data format only.\",\n    \"15 replies were truncated after the verdict, and the meta-agent has a 2.5% invalid rate on safety.\"\n  ],\n  \"next_steps\": [\n    \"Run plain, example, evidence, warned and counterfactual for both receivers on the same 239 items, to test H1–H3 directly against this data/none baseline.\",\n    \"Add the source cue to test H5. Run LLMBar adversarial and the MT-Bench tie scope for the over-correction test.\",\n    \"Add a same-model meta-agent (Haiku reviews Haiku) to separate the second-look effect from the capability upgrade.\",\n    \"Look at the safety overrides by hand (7–11 broken per cell) to see whether Sonnet's refusal preferences disagree with RewardBench labels.\",\n    \"Try showing the meta-agent the judge's reason and confidence, since the data note alone gave it nothing usable.\",\n    \"Raise items per subset (hep_* is at 14) if per-category claims matter.\"\n  ]\n}\n",
+ "uid": "f1b36170b6dc4e24ad73c42478f3f92e"
+}
