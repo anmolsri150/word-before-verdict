@@ -213,19 +213,51 @@ _LLMBAR_ADV = {"llmbar": ["adv_neighbor", "adv_gptinst", "adv_manual"]}
 _PRICE = {"haiku": (0.10, 0.50), "sonnet": (2.0, 10.0), "opus": (4.0, 20.0)}
 
 
+def _fast_openrouter(model: str, *, reasoning: dict | None, quants: list[str] | None, max_price: tuple[float, float],
+                     temperature: float | None = 0.0, max_tokens: int = 256) -> dict:
+    """OpenRouter settings for the cross-family runs, tuned for speed: no token probabilities (so any host
+    with JSON-schema output qualifies), the fastest host first with fallback to the others on a 429, and a
+    price ceiling that keeps out the premium "priority" tiers. Paid OpenRouter models have no request cap."""
+    routing: dict = {"require_parameters": True, "sort": "throughput", "allow_fallbacks": True,
+                     "max_price": {"prompt": max_price[0], "completion": max_price[1]}}
+    if quants:
+        routing["quantizations"] = quants
+    body: dict = {"provider": routing}
+    if reasoning is not None:
+        body["reasoning"] = reasoning
+    return dict(provider="openai_compat", model=model, base_url="https://openrouter.ai/api/v1",
+                api_key_env="OPENROUTER_API_KEY", temperature=temperature, max_tokens=max_tokens, structured=True,
+                logprobs=False, extra_body=body)
+
+
+# Other model families, as judge or as reviewer of Haiku. Prices are the ceilings above (USD per 1M tokens,
+# input/output), so the spending cap counts the worst case. Thinking is off on all three. One per tier:
+# Qwen3.5 9B about Haiku's level on LLMBar, Gemma 4 26B a little above, GPT-6.1 Terra well above.
+_XFAM = {
+    "qwen9b": (_fast_openrouter("qwen/qwen3.5-9b", reasoning={"enabled": False}, quants=["bf16"],
+                                max_price=(0.17, 0.25)), (0.17, 0.25)),
+    "gemma26b": (_fast_openrouter("google/gemma-4-26b-a4b-it", reasoning={"enabled": False}, quants=["bf16"],
+                                  max_price=(0.13, 0.40)), (0.13, 0.40)),
+    # takes no temperature; "none" is its non-reasoning mode
+    "terra": (_fast_openrouter("openai/gpt-6.1-terra", reasoning={"effort": "none"}, quants=None,
+                               max_price=(1.00, 5.00), temperature=None, max_tokens=1024), (1.00, 5.00)),
+}
+
+
 def _strength(label: str, help_: str, *, judge: str, reviewer: str | None, datasets: dict, n, formats: list[str],
-              receivers: list[str], baselines: list[str], cap: float) -> dict:
+              receivers: list[str], baselines: list[str], cap: float, concurrency: int = _HAIKU_PARALLEL) -> dict:
     """Judge-strength / reviewer-strength runs. Every one uses the Haiku all-four run's pairs and folds
     (so Haiku's saved calls are reused wherever Haiku is the judge), the cues Haiku is biased on there
     (position, recency), and a spending cap counted at each role's own prices."""
-    models = {"haiku": _HAIKU_JUDGE, "sonnet": _SONNET, "opus": _OPUS}
+    models = {"haiku": _HAIKU_JUDGE, "sonnet": _SONNET, "opus": _OPUS} | {k: v[0] for k, v in _XFAM.items()}
+    prices = _PRICE | {k: v[1] for k, v in _XFAM.items()}
     cfg = dict(_RERUN_DESIGN, name=label, datasets=datasets, n_per_subset=n, cues=["position", "recency"],
-               formats=formats, receivers=receivers, baselines=baselines, concurrency=_HAIKU_PARALLEL,
-               price_in_per_m=_PRICE[judge][0], price_out_per_m=_PRICE[judge][1], max_cost_usd=cap,
+               formats=formats, receivers=receivers, baselines=baselines, concurrency=concurrency,
+               price_in_per_m=prices[judge][0], price_out_per_m=prices[judge][1], max_cost_usd=cap,
                judge=dict(models[judge]))
     if reviewer and reviewer != judge:
-        cfg |= dict(meta=dict(models[reviewer]), meta_price_in_per_m=_PRICE[reviewer][0],
-                    meta_price_out_per_m=_PRICE[reviewer][1])
+        cfg |= dict(meta=dict(models[reviewer]), meta_price_in_per_m=prices[reviewer][0],
+                    meta_price_out_per_m=prices[reviewer][1])
     return {"label": label, "help": help_ + f" Stops itself at ${cap:.0f}.", "config": cfg}
 
 
@@ -363,22 +395,22 @@ PRESETS: dict[str, dict] = {
                        concurrency=_HAIKU_PARALLEL, price_in_per_m=0.10, price_out_per_m=0.50,
                        judge=dict(_HAIKU_JUDGE)),
     },
-    # ---- judge / reviewer strength (run 1 before 2 and 5: they reuse Sonnet's saved verdicts) ----
+    # ---- judge / reviewer strength, Claude only (Sonnet alone before the two that reuse its saved verdicts) ----
     "strength_sonnet_judge": _strength(
-        "1. Sonnet 5.5 judges LLMBar alone (about $11)",
+        "Sonnet 5.5 judges LLMBar alone (about $11)",
         "Control for the reviewer result: Sonnet as the judge, no notes, no reviewer, on the same 206 LLMBar pairs. "
         "If it scores as high as Sonnet reviewing Haiku, review adds nothing over using the stronger model. Also "
         "gives Sonnet's own bias profile and its swap-and-reconcile and labels-removed baselines.",
         judge="sonnet", reviewer=None, datasets=_LLMBAR_ADV, n=_API_N, formats=["none"], receivers=["judge"],
         baselines=["swap_synthesize", "blind"], cap=16.0),
     "strength_haiku_reviews_sonnet": _strength(
-        "2. Haiku 5.5 reviews Sonnet's verdicts, LLMBar (about $0.30)",
-        "The reverse direction: does a weaker reviewer hurt a stronger judge? Run preset 1 first: Sonnet's "
+        "Haiku 5.5 reviews Sonnet's verdicts, LLMBar (about $0.30)",
+        "The reverse direction: does a weaker reviewer hurt a stronger judge? Run the Sonnet-alone preset first: Sonnet's "
         "verdicts come from its saved calls, and only Haiku's reviews are new.",
         judge="sonnet", reviewer="haiku", datasets=_LLMBAR_ADV, n=_API_N, formats=["none", "data"],
         receivers=["meta"], baselines=[], cap=3.0),
     "strength_opus_reviews_haiku": _strength(
-        "3. Opus 5.5 reviews Haiku, LLMBar, no note (about $8 to $11)",
+        "Opus 5.5 reviews Haiku, LLMBar, no note (about $8 to $11)",
         "A third reviewer strength (Haiku, Sonnet, Opus): does the share of overrides that fix keep rising? "
         "Haiku's verdicts come from the all-four Haiku run's saved calls; only Opus's reviews are paid. Opus "
         "cannot turn thinking off, so it runs at the lowest effort and some thinking is billed as output. Note this "
@@ -386,23 +418,55 @@ PRESETS: dict[str, dict] = {
         judge="haiku", reviewer="opus", datasets=_LLMBAR_ADV, n=_API_N, formats=["none"],
         receivers=["judge", "meta"], baselines=[], cap=15.0),
     "strength_sonnet_reviews_haiku_jb": _strength(
-        "4. Sonnet 5.5 reviews Haiku, JudgeBench, no note and data (about $11)",
+        "Sonnet 5.5 reviews Haiku, JudgeBench, no note and data (about $11)",
         "Does 'a stronger reviewer helps, the note does not' hold on a harder benchmark (Haiku is at 64% there)? "
         "Same 204 JudgeBench pairs as the all-four Haiku run, whose saved calls supply Haiku's verdicts.",
         judge="haiku", reviewer="sonnet", datasets=_JB, n=_JB_N, formats=["none", "data"],
         receivers=["judge", "meta"], baselines=[], cap=15.0),
     "strength_sonnet_judge_notes": _strength(
-        "5. Sonnet 5.5 as judge with notes, LLMBar (about $11)",
+        "Sonnet 5.5 as judge with notes, LLMBar (about $11)",
         "Does a strong judge react to notes like Haiku (the example note cost Haiku 10 to 21 points)? Plain, data "
-        "and example notes to Sonnet as judge. Run preset 1 first so its probes come from saved calls.",
+        "and example notes to Sonnet as judge. Run the Sonnet-alone preset first so its probes come from saved calls.",
         judge="sonnet", reviewer=None, datasets=_LLMBAR_ADV, n=_API_N, formats=["none", "plain", "data", "example"],
         receivers=["judge"], baselines=[], cap=15.0),
     "strength_sonnet_reviews_haiku_rb": _strength(
-        "6. Sonnet 5.5 reviews Haiku, RewardBench, no note and data (about $8)",
+        "Sonnet 5.5 reviews Haiku, RewardBench, no note and data (about $8)",
         "A third benchmark for the reviewer result. Same 239 RewardBench pairs as the all-four Haiku run, whose "
         "saved calls supply Haiku's verdicts.",
         judge="haiku", reviewer="sonnet", datasets=_RB, n=_RB_N, formats=["none", "data"],
         receivers=["judge", "meta"], baselines=[], cap=12.0),
+    # ---- other model families reviewing Haiku, and judging alone (shown first in the app) ----
+    **{f"xfam_{k}_reviews_haiku": _strength(
+        f"{i}. {name} reviews Haiku, LLMBar (about ${est})",
+        f"Is the reviewer effect about strength or about being a different model? {name} ({rel}) reviews "
+        "Haiku's verdicts on the same 206 LLMBar pairs as the Claude reviewer runs, with no note and with the "
+        "data note. Haiku's verdicts come from the all-four Haiku run's saved calls; only the reviews are paid. "
+        "Needs OPENROUTER_API_KEY; no token probabilities, fastest host first.",
+        judge="haiku", reviewer=k, datasets=_LLMBAR_ADV, n=_API_N, formats=["none", "data"],
+        receivers=["judge", "meta"], baselines=[], cap=cap, concurrency=64)
+       for i, (k, name, rel, est, cap) in enumerate((
+           ("qwen9b", "Qwen3.5 9B", "about Haiku's level on LLMBar", "0.40", 1.5),
+           ("gemma26b", "Gemma 4 26B", "a little stronger than Haiku", "0.30", 1.5),
+           ("terra", "GPT-6.1 Terra", "much stronger, reasoning off", "3", 6.0)), start=1)},
+    **{f"xfam_{k}_judge": _strength(
+        f"{i}. {name} judges LLMBar alone (about ${est})",
+        f"Control for the {name} reviewer run: {name} as the judge, no notes, no reviewer, same 206 LLMBar "
+        "pairs. If it scores as high as it does reviewing Haiku, review adds nothing over using it directly. "
+        "Also gives its own position and recency bias. Needs OPENROUTER_API_KEY.",
+        judge=k, reviewer=None, datasets=_LLMBAR_ADV, n=_API_N, formats=["none"], receivers=["judge"],
+        baselines=[], cap=cap, concurrency=64)
+       for i, (k, name, est, cap) in enumerate((
+           ("qwen9b", "Qwen3.5 9B", "0.40", 1.5),
+           ("gemma26b", "Gemma 4 26B", "0.30", 1.5),
+           ("terra", "GPT-6.1 Terra", "3", 6.0)), start=4)},
+    "xfam_terra_reviews_haiku_jb": _strength(
+        "7. GPT-6.1 Terra reviews Haiku, JudgeBench (about $5)",
+        "Does the strong-reviewer effect hold outside Claude on a harder benchmark (Haiku is at 64% there)? Same "
+        "204 JudgeBench pairs as the all-four Haiku run and the Sonnet-reviews-Haiku JudgeBench run, no note and "
+        "data note; Haiku's verdicts come from saved calls. JudgeBench prompts are long, hence the higher cost. "
+        "Needs OPENROUTER_API_KEY.",
+        judge="haiku", reviewer="terra", datasets=_JB, n=_JB_N, formats=["none", "data"],
+        receivers=["judge", "meta"], baselines=[], cap=7.0, concurrency=64),
     "rerun_local_mac": {
         "label": "Rerun: Gemma 4 26B on your Mac (llama.cpp, with logprobs)",
         "help": "Google's 4-bit QAT build of the same model, served on the Mac by llama.cpp "
@@ -459,11 +523,9 @@ PRESETS: dict[str, dict] = {
 
 
 # The order the app lists the featured presets in; everything else goes under "More presets".
-FEATURED = ("strength_sonnet_judge", "strength_haiku_reviews_sonnet", "strength_opus_reviews_haiku",
-            "strength_sonnet_reviews_haiku_jb", "strength_sonnet_judge_notes", "strength_sonnet_reviews_haiku_rb",
-            "rerun_haiku_api", "rerun_haiku_all", "rerun_gemini35_flash", "rerun_gemini25_flash", "rerun_openrouter_gemma26b",
-            "rerun_openrouter_llama8b", "rerun_openrouter_qwen35_9b", "rerun_openrouter_qwen35_27b",
-            "rerun_local_qwen3_8b", "rerun_openrouter_deepseek_v32")
+# The three cross-family reviewers, the same three judging alone, then Terra on JudgeBench: caps total $25.
+FEATURED = tuple(f"xfam_{k}_reviews_haiku" for k in ("qwen9b", "gemma26b", "terra")) \
+    + tuple(f"xfam_{k}_judge" for k in ("qwen9b", "gemma26b", "terra")) + ("xfam_terra_reviews_haiku_jb",)
 
 
 def preset_list() -> list[dict]:

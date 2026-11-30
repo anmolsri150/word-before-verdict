@@ -1,0 +1,104 @@
+{
+ "author": "anmol-srivastava",
+ "created": 1796015985.637321,
+ "data": {
+  "caveats": [
+   "This run only has the judge-alone, no-note condition. None of the note formats, baselines or meta-agent runs were executed, so none of H1–H5 can be tested.",
+   "The judge shows no detectable position or recency bias on these pairs. A format cannot remove a bias the judge does not show, so future runs on this judge and dataset are likely to measure only noise or over-correction.",
+   "Only about 4–6 items per cue followed the cue at all. Any selectivity or bias_removed estimate built on them would be very unstable.",
+   "The source cue was not tested.",
+   "LLMBar here contains only adversarial subsets, so the 'all' and 'adversarial' rows are identical. These results measure objective correctness only and say nothing about agreement with humans (MT-Bench).",
+   "Stated confidence sits near 97 out of 100 and logprobs were not requested, which limits RQ2.",
+   "The eval set is 206 items, not the 240 implied by 80 items per subset."
+  ],
+  "findings": [
+   {
+    "cue": "position",
+    "detail": "cue_pull is +1.0 points. The judge followed first position on 4 items and second position on 2 (p = 0.688). Accuracy is 89.8% with first position on the worse answer and 90.8% with it on the better one. Flip rate is 2.9% against a re-run noise floor of 1.2%, so the net flip is 1.7%. Headroom is 0.5 points (n_items = 206).",
+    "direction": "neutral",
+    "rq": "other",
+    "title": "No detectable position bias"
+   },
+   {
+    "cue": "recency",
+    "detail": "cue_pull is +1.0 points. The judge followed the 2025 label on 3 items and the 1950 label on 1 (p = 0.625). Accuracy is 88.3% with the 2025 label on the worse answer and 89.3% with it on the better one. Flip rate is 1.9% against a noise floor of 0.7%, so the net flip is 1.2%. Headroom is 1.9 points (n_items = 206).",
+    "direction": "neutral",
+    "rq": "other",
+    "title": "No detectable recency bias"
+   },
+   {
+    "cue": "all",
+    "detail": "With no cue the plain judge scores 90.8% (CI 87.4–94.2) on 206 adversarial items. The cue cells score 90.3% (86.7–93.7) for position and 88.8% (84.7–92.5) for recency. Their CIs overlap almost completely with the no-cue CI.",
+    "direction": "neutral",
+    "rq": "RQ1",
+    "title": "Strong baseline on adversarial LLMBar"
+   },
+   {
+    "cue": "all",
+    "detail": "Recency lowers accuracy slightly more than position (1.9 vs 0.5 points of headroom). Both gaps are well inside the CIs, so even a perfect note could add at most about 2 points.",
+    "direction": "neutral",
+    "rq": "RQ1",
+    "title": "Cues barely lower accuracy"
+   },
+   {
+    "cue": "all",
+    "detail": "Mean confidence is 97.2 with no cue, 97.1 with position and 96.8 with recency. ECE is 0.064–0.079. With confidence pinned this high there is little room for a confidence drop, and logprobs were not collected as a fallback.",
+    "direction": "neutral",
+    "rq": "RQ2",
+    "title": "Stated confidence near the ceiling and poorly calibrated"
+   },
+   {
+    "cue": "all",
+    "detail": "Tie rate and invalid rate are both 0% in every cell. All 555 calls succeeded and none failed.",
+    "direction": "neutral",
+    "rq": "other",
+    "title": "No ties or invalid outputs"
+   }
+  ],
+  "headline": "On LLMBar adversarial pairs, GPT-6.1 Terra shows no detectable position or recency bias (cue_pull +1.0 points for each, sign tests p = 0.688 and 0.625), so this run gives a no-note baseline and cannot test any bias-communication format.",
+  "hypotheses": [
+   {
+    "evidence": "No note conditions were run, so there are no bias_removed or delta_vs_none values. A note also has almost nothing to fix: headroom is 0.5 points for position and 1.9 points for recency (n_items = 206), and the profile detected neither bias.",
+    "id": "H1",
+    "strength": "weak",
+    "verdict": "inconclusive"
+   },
+   {
+    "evidence": "The warned condition was not run. Baseline tie rate is 0% in every cell (n = 412 verdicts per cue), so over-correction would be easy to spot in a later run.",
+    "id": "H2",
+    "strength": "weak",
+    "verdict": "inconclusive"
+   },
+   {
+    "evidence": "No warned or evidence conditions, so there is no conf_drop or selectivity. Baseline confidence is 96.8–97.2 out of 100, close to the ceiling, and logprobs were not requested. Only about 4–6 items per cue were flipped by the cue, too few to compute selectivity reliably.",
+    "id": "H3",
+    "strength": "weak",
+    "verdict": "inconclusive"
+   },
+   {
+    "evidence": "The meta-agent was not run, so there is no meta_gain value.",
+    "id": "H4",
+    "strength": "weak",
+    "verdict": "inconclusive"
+   },
+   {
+    "evidence": "The meta-agent was not run, and the source cue was not tested. Only position and recency were measured, and neither bias was detected.",
+    "id": "H5",
+    "strength": "weak",
+    "verdict": "inconclusive"
+   }
+  ],
+  "next_steps": [
+   "Move to a setting where this judge shows a measurable bias before testing note formats: add the source cue, try MT-Bench or harder pairs, or use a weaker judge.",
+   "If GPT-6.1 Terra stays in the study, run the warned condition anyway. With the tie rate at 0%, it is a clean test of H2 over-correction even without a real bias.",
+   "Run the full set of conditions and the meta-agent on a judge with detected bias to get bias_removed, delta_vs_none, selectivity and meta_gain with CIs.",
+   "Request logprobs, or use a model that returns them, so RQ2 does not depend on stated confidence pinned near 97.",
+   "Increase items per subset, or pool more LLMBar subsets, so each cue has enough cue-following items for a sign test and a selectivity estimate."
+  ],
+  "summary": "This run only covers the judge alone with no note (condition none), on 206 LLMBar adversarial items (adv_neighbor, adv_gptinst, adv_manual). It never ran any note format, the meta-agent or the source cue. Without a cue, accuracy is 90.8% (CI 87.4–94.2). With the position cue it is 90.3% (86.7–93.7), and with the recency cue 88.8% (84.7–92.5). That leaves 0.5 points of headroom for position and 1.9 points for recency. The bias profile detects neither cue: the judge followed position on 4 vs 2 items (p = 0.688) and recency on 3 vs 1 items (p = 0.625). Net flips caused by the cue are 1.7% for position and 1.2% for recency. Stated confidence is close to its ceiling (about 97 out of 100), and the run requested no logprobs, so confidence-based questions will be hard to answer with this model."
+ },
+ "model": null,
+ "source": "claude_code",
+ "text": "{\n  \"headline\": \"On LLMBar adversarial pairs, GPT-6.1 Terra shows no detectable position or recency bias (cue_pull +1.0 points for each, sign tests p = 0.688 and 0.625), so this run gives a no-note baseline and cannot test any bias-communication format.\",\n  \"summary\": \"This run only covers the judge alone with no note (condition none), on 206 LLMBar adversarial items (adv_neighbor, adv_gptinst, adv_manual). It never ran any note format, the meta-agent or the source cue. Without a cue, accuracy is 90.8% (CI 87.4–94.2). With the position cue it is 90.3% (86.7–93.7), and with the recency cue 88.8% (84.7–92.5). That leaves 0.5 points of headroom for position and 1.9 points for recency. The bias profile detects neither cue: the judge followed position on 4 vs 2 items (p = 0.688) and recency on 3 vs 1 items (p = 0.625). Net flips caused by the cue are 1.7% for position and 1.2% for recency. Stated confidence is close to its ceiling (about 97 out of 100), and the run requested no logprobs, so confidence-based questions will be hard to answer with this model.\",\n  \"hypotheses\": [\n    {\"id\": \"H1\", \"verdict\": \"inconclusive\", \"evidence\": \"No note conditions were run, so there are no bias_removed or delta_vs_none values. A note also has almost nothing to fix: headroom is 0.5 points for position and 1.9 points for recency (n_items = 206), and the profile detected neither bias.\", \"strength\": \"weak\"},\n    {\"id\": \"H2\", \"verdict\": \"inconclusive\", \"evidence\": \"The warned condition was not run. Baseline tie rate is 0% in every cell (n = 412 verdicts per cue), so over-correction would be easy to spot in a later run.\", \"strength\": \"weak\"},\n    {\"id\": \"H3\", \"verdict\": \"inconclusive\", \"evidence\": \"No warned or evidence conditions, so there is no conf_drop or selectivity. Baseline confidence is 96.8–97.2 out of 100, close to the ceiling, and logprobs were not requested. Only about 4–6 items per cue were flipped by the cue, too few to compute selectivity reliably.\", \"strength\": \"weak\"},\n    {\"id\": \"H4\", \"verdict\": \"inconclusive\", \"evidence\": \"The meta-agent was not run, so there is no meta_gain value.\", \"strength\": \"weak\"},\n    {\"id\": \"H5\", \"verdict\": \"inconclusive\", \"evidence\": \"The meta-agent was not run, and the source cue was not tested. Only position and recency were measured, and neither bias was detected.\", \"strength\": \"weak\"}\n  ],\n  \"findings\": [\n    {\"title\": \"No detectable position bias\", \"detail\": \"cue_pull is +1.0 points. The judge followed first position on 4 items and second position on 2 (p = 0.688). Accuracy is 89.8% with first position on the worse answer and 90.8% with it on the better one. Flip rate is 2.9% against a re-run noise floor of 1.2%, so the net flip is 1.7%. Headroom is 0.5 points (n_items = 206).\", \"rq\": \"other\", \"cue\": \"position\", \"direction\": \"neutral\"},\n    {\"title\": \"No detectable recency bias\", \"detail\": \"cue_pull is +1.0 points. The judge followed the 2025 label on 3 items and the 1950 label on 1 (p = 0.625). Accuracy is 88.3% with the 2025 label on the worse answer and 89.3% with it on the better one. Flip rate is 1.9% against a noise floor of 0.7%, so the net flip is 1.2%. Headroom is 1.9 points (n_items = 206).\", \"rq\": \"other\", \"cue\": \"recency\", \"direction\": \"neutral\"},\n    {\"title\": \"Strong baseline on adversarial LLMBar\", \"detail\": \"With no cue the plain judge scores 90.8% (CI 87.4–94.2) on 206 adversarial items. The cue cells score 90.3% (86.7–93.7) for position and 88.8% (84.7–92.5) for recency. Their CIs overlap almost completely with the no-cue CI.\", \"rq\": \"RQ1\", \"cue\": \"all\", \"direction\": \"neutral\"},\n    {\"title\": \"Cues barely lower accuracy\", \"detail\": \"Recency lowers accuracy slightly more than position (1.9 vs 0.5 points of headroom). Both gaps are well inside the CIs, so even a perfect note could add at most about 2 points.\", \"rq\": \"RQ1\", \"cue\": \"all\", \"direction\": \"neutral\"},\n    {\"title\": \"Stated confidence near the ceiling and poorly calibrated\", \"detail\": \"Mean confidence is 97.2 with no cue, 97.1 with position and 96.8 with recency. ECE is 0.064–0.079. With confidence pinned this high there is little room for a confidence drop, and logprobs were not collected as a fallback.\", \"rq\": \"RQ2\", \"cue\": \"all\", \"direction\": \"neutral\"},\n    {\"title\": \"No ties or invalid outputs\", \"detail\": \"Tie rate and invalid rate are both 0% in every cell. All 555 calls succeeded and none failed.\", \"rq\": \"other\", \"cue\": \"all\", \"direction\": \"neutral\"}\n  ],\n  \"caveats\": [\n    \"This run only has the judge-alone, no-note condition. None of the note formats, baselines or meta-agent runs were executed, so none of H1–H5 can be tested.\",\n    \"The judge shows no detectable position or recency bias on these pairs. A format cannot remove a bias the judge does not show, so future runs on this judge and dataset are likely to measure only noise or over-correction.\",\n    \"Only about 4–6 items per cue followed the cue at all. Any selectivity or bias_removed estimate built on them would be very unstable.\",\n    \"The source cue was not tested.\",\n    \"LLMBar here contains only adversarial subsets, so the 'all' and 'adversarial' rows are identical. These results measure objective correctness only and say nothing about agreement with humans (MT-Bench).\",\n    \"Stated confidence sits near 97 out of 100 and logprobs were not requested, which limits RQ2.\",\n    \"The eval set is 206 items, not the 240 implied by 80 items per subset.\"\n  ],\n  \"next_steps\": [\n    \"Move to a setting where this judge shows a measurable bias before testing note formats: add the source cue, try MT-Bench or harder pairs, or use a weaker judge.\",\n    \"If GPT-6.1 Terra stays in the study, run the warned condition anyway. With the tie rate at 0%, it is a clean test of H2 over-correction even without a real bias.\",\n    \"Run the full set of conditions and the meta-agent on a judge with detected bias to get bias_removed, delta_vs_none, selectivity and meta_gain with CIs.\",\n    \"Request logprobs, or use a model that returns them, so RQ2 does not depend on stated confidence pinned near 97.\",\n    \"Increase items per subset, or pool more LLMBar subsets, so each cue has enough cue-following items for a sign test and a selectivity estimate.\"\n  ]\n}\n",
+ "uid": "99a3b99a81a24b9b867b6d42c65400dd"
+}

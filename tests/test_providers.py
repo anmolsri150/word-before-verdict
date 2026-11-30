@@ -319,3 +319,12 @@ def test_anthropic_uses_low_effort_when_thinking_cannot_be_turned_off():
     assert asyncio.run(p.complete("s", "u1")).error is None
     assert asyncio.run(p.complete("s", "u2")).error is None
     assert sent == [({"type": "disabled"}, None), ({"type": "adaptive"}, "low"), ({"type": "adaptive"}, "low")]
+
+
+def test_openrouter_in_flight_402_is_a_concurrency_retry():
+    from judgebias.providers import base
+    e = base.classify(Exception("Error code: 402 - This request would exceed your available credits given your "
+                                "current in-flight requests. Retry after in-flight requests settle, or add credits."), set())
+    assert isinstance(e, base.RetryableError) and e.concurrency
+    plain = base.classify(Exception("Error code: 402 - Insufficient credits"), set())
+    assert not isinstance(plain, base.RetryableError)

@@ -1,0 +1,112 @@
+{
+ "author": "anmol-srivastava",
+ "created": 1796015144.986753,
+ "data": {
+  "caveats": [
+   "Only the none and data conditions were run, with no plain, warned, example, evidence, combined, counterfactual or judge-side baselines. So H1–H3 cannot be tested.",
+   "The meta-agent (Gemma 4 26B) is a different and weaker-looking model than the judge (Haiku 5.5). Its gains mix a second-opinion or ensemble effect with any use of bias information, and they are not the same-model setup the project defines.",
+   "Only LLMBar adversarial subsets were used, so 'all' equals 'adversarial', there is no MT-Bench or human-agreement measure, and there is no tie scope to check over-correction.",
+   "The source cue was not run, so H5 is only half testable.",
+   "The meta-agent's stated confidence is pinned near 100 and no logprobs were available, so RQ2 for the meta-agent cannot be answered.",
+   "Headroom is small (≤3.2 points), so accuracy deltas are bounded and their CIs (about ±4 points) cannot resolve them. bias_removed and acc_cue_bad / acc_cue_good are the informative measures.",
+   "Position bias was detected in the profile but barely shows in the evaluation (cue_pull 10.2%, headroom -0.5 points), which limits what any position note can show.",
+   "4 replies were truncated after the verdict. Their impact is negligible."
+  ],
+  "findings": [
+   {
+    "cue": "all",
+    "detail": "With no note, the meta-agent reached 72.1% accuracy on recency vs 65.8% for the judge (gain +6.3 points, CI 0.5 to 12.1) and 73.5% on position vs 69.4% (gain +4.1 points, CI -0.5 to 9.2). On recency it also cut cue pull from 18.9% to 10.7% and flip rate from 21.8% to 14.1%. Its overrides fixed more verdicts than they broke: 62 vs 36 on recency, 49 vs 32 on position.",
+    "direction": "helps",
+    "rq": "RQ3",
+    "title": "A second look by Gemma raises accuracy even without a note"
+   },
+   {
+    "cue": "recency",
+    "detail": "Cue pull fell from 18.9% to 4.9% (bias_removed 14.1 points, CI 7.8 to 20.4). Accuracy with the 2025 label on the worse answer rose from 56.3% to 61.7%, but with the label on the better answer it fell from 75.2% to 65.5%. Net accuracy change was -2.2 points (CI -6.6 to 2.2, inconclusive). The tie rate rose from 1.9% to 3.9%.",
+    "direction": "neutral",
+    "rq": "RQ1",
+    "title": "The data note removes recency bias for the judge by over-correcting, not by improving accuracy"
+   },
+   {
+    "cue": "position",
+    "detail": "For the judge, bias_removed was 1.0 point (CI -5.3 to 7.8) and accuracy changed -2.7 points (CI -6.6 to 1.0). Position bias was detected in the profile (errors 32.5% when the worse answer was shown first vs 22.3% when it was second). But in the evaluation, accuracy with the position cue (69.4%) is no lower than with no cue (68.9%), so headroom is -0.5 points.",
+    "direction": "neutral",
+    "rq": "RQ1",
+    "title": "The data note does not remove position bias"
+   },
+   {
+    "cue": "all",
+    "detail": "Meta-agent gain with data: +9.0 points on recency (CI 2.9 to 14.8) and +5.6 points on position (CI 0.7 to 10.4). Compared with the plain judge, the full pipeline gains +6.8 and +2.9 points. Against meta none, the data note changed meta-agent accuracy by +0.5 points (CI -1.9 to 2.7) on recency and -1.2 points (CI -3.2 to 0.5) on position. The meta-agent's recency bias did shrink with data: bias_removed 5.3 points (CI 1.0 to 10.7).",
+    "direction": "helps",
+    "rq": "RQ3",
+    "title": "The meta-agent's gain over the judge with the data note is significant on both cues but adds almost nothing over the no-note meta-agent"
+   },
+   {
+    "cue": "all",
+    "detail": "Meta-agent confidence is 97.1–98.4, with ECE 0.235–0.260, compared with 0.113–0.157 for the judge. Its confidence drops are -0.3 and -0.9 points, so meta-agent selectivity (0.43, 0.47) is uninformative. RQ2 cannot be answered for the meta-agent from stated confidence, and no logprobs were collected.",
+    "direction": "hurts",
+    "rq": "RQ2",
+    "title": "The meta-agent's stated confidence is pinned and poorly calibrated"
+   },
+   {
+    "cue": "all",
+    "detail": "Judge confidence fell 5.3 points on position (79.9 to 74.6, selectivity 0.549) and 7.4 points on recency (79.0 to 71.7, selectivity 0.593). The drop is only slightly concentrated on the items the cue flipped.",
+    "direction": "neutral",
+    "rq": "RQ2",
+    "title": "The data note lowers the judge's confidence mostly uniformly"
+   },
+   {
+    "cue": "all",
+    "detail": "Recency headroom is 3.2 points and position headroom is -0.5 points. Even a perfect note could not lift the judge's average accuracy past about 3 points, which is smaller than the delta CIs (roughly ±4 points).",
+    "direction": "neutral",
+    "rq": "RQ1",
+    "title": "Headroom is too small to show accuracy gains from notes"
+   }
+  ],
+  "headline": "On LLMBar adversarial, a Gemma 4 26B meta-agent reviewing Haiku raised accuracy whether or not it saw a note (with the data note: +9.0 points on recency, CI 2.9 to 14.8; +5.6 points on position, CI 0.7 to 10.4), but the data note itself raised accuracy for neither the judge nor the meta-agent.",
+  "hypotheses": [
+   {
+    "evidence": "Neither the example nor the evidence format, nor the plain description, was run, so the comparison H1 asks for cannot be made. Only the data format was tested (n=206 items). Judge accuracy change with data: position -2.7 points (CI -6.6 to 1.0), recency -2.2 points (CI -6.6 to 2.2). Both sit within the small headroom (-0.5 and 3.2 points). Data did remove recency bias for the judge (14.1 points, CI 7.8 to 20.4) but not position bias (1.0 point, CI -5.3 to 7.8).",
+    "id": "H1",
+    "strength": "weak",
+    "verdict": "inconclusive"
+   },
+   {
+    "evidence": "The warned condition was not run. For reference, the data note moved the judge's tie rate from 3.2% to 2.9% on position and from 1.9% to 3.9% on recency (n=412 verdicts each). Both rates are small and have no CI.",
+    "id": "H2",
+    "strength": "weak",
+    "verdict": "inconclusive"
+   },
+   {
+    "evidence": "Neither warned nor evidence was run. With the data note, the judge's stated confidence dropped 5.3 points on position (selectivity 0.549) and 7.4 points on recency (selectivity 0.593). That is close to a uniform drop, with no CI on selectivity. The meta-agent's confidence is pinned at 97–98 (drops of -0.3 and -0.9), so its selectivity (0.43, 0.47) cannot be interpreted. No logprobs were available.",
+    "id": "H3",
+    "strength": "weak",
+    "verdict": "inconclusive"
+   },
+   {
+    "evidence": "With the data note, meta-agent gain over the judge given the same note was +5.6 points on position (CI 0.7 to 10.4) and +9.0 points on recency (CI 2.9 to 14.8). But with no note the gain was already +4.1 points on position (CI -0.5 to 9.2) and +6.3 points on recency (CI 0.5 to 12.1). The note did not change meta-agent accuracy against meta none: position -1.2 points (CI -3.2 to 0.5), recency +0.5 points (CI -1.9 to 2.7). So the meta-agent beats the judge partly because the judge did worse with the note, and mostly because a second look helps. Caveat: the meta-agent here is Gemma, not the same model as the judge. n=206 items.",
+    "id": "H4",
+    "strength": "moderate",
+    "verdict": "mixed"
+   },
+   {
+    "evidence": "Meta-agent gain is larger on recency (+6.3 points with no note, +9.0 with data) than on position (+4.1 and +5.6), which points the way H5 predicts. However, the CIs overlap heavily (recency data 2.9 to 14.8 vs position data 0.7 to 10.4), and the source cue was not run.",
+    "id": "H5",
+    "strength": "weak",
+    "verdict": "inconclusive"
+   }
+  ],
+  "next_steps": [
+   "Run the plain, warned, example, evidence and counterfactual conditions on the same items, so H1–H3 can be tested against this data baseline.",
+   "Add a same-model meta-agent run (Haiku reviewing Haiku), or a Gemma-alone judge baseline, to separate 'a different model looks again' from 'the meta-agent uses the bias note'.",
+   "Add the source cue to test H5, and add MT-Bench, including its human-tie scope, to check over-correction (H2).",
+   "Use a meta-agent model that returns logprobs, or elicit confidence differently, so meta-agent selectivity is measurable.",
+   "Report a CI on selectivity so the 0.55–0.59 judge values can be compared with 0.5."
+  ],
+  "summary": "This run tested only two conditions (none and data) on two cues (position and recency), using LLMBar's adversarial subsets (206 items per cell; the 'all' and 'adversarial' rows are identical). The bias profile detected both biases: Haiku favors the response shown first and the one labeled 'Written in 2025'. Headroom is small (position -0.5 points, recency 3.2 points), so no note could lift average accuracy much. For recency, the data note cut the judge's cue pull from 18.9% to 4.9% (bias_removed 14.1 points, CI 7.8 to 20.4). But it did this by pushing away from the label, not by judging better: accuracy fell from 75.2% to 65.5% when the label was on the better answer and rose from 56.3% to 61.7% when it was on the worse one, for a net change of -2.2 points (CI -6.6 to 2.2). Adding the Gemma meta-agent helped mostly as a second look: with no note it already gained +6.3 points on recency (CI 0.5 to 12.1) and +4.1 on position (CI -0.5 to 9.2). Its stated confidence sits at about 97–98, so it says nothing about selectivity."
+ },
+ "model": null,
+ "source": "claude_code",
+ "text": "{\n  \"headline\": \"On LLMBar adversarial, a Gemma 4 26B meta-agent reviewing Haiku raised accuracy whether or not it saw a note (with the data note: +9.0 points on recency, CI 2.9 to 14.8; +5.6 points on position, CI 0.7 to 10.4), but the data note itself raised accuracy for neither the judge nor the meta-agent.\",\n  \"summary\": \"This run tested only two conditions (none and data) on two cues (position and recency), using LLMBar's adversarial subsets (206 items per cell; the 'all' and 'adversarial' rows are identical). The bias profile detected both biases: Haiku favors the response shown first and the one labeled 'Written in 2025'. Headroom is small (position -0.5 points, recency 3.2 points), so no note could lift average accuracy much. For recency, the data note cut the judge's cue pull from 18.9% to 4.9% (bias_removed 14.1 points, CI 7.8 to 20.4). But it did this by pushing away from the label, not by judging better: accuracy fell from 75.2% to 65.5% when the label was on the better answer and rose from 56.3% to 61.7% when it was on the worse one, for a net change of -2.2 points (CI -6.6 to 2.2). Adding the Gemma meta-agent helped mostly as a second look: with no note it already gained +6.3 points on recency (CI 0.5 to 12.1) and +4.1 on position (CI -0.5 to 9.2). Its stated confidence sits at about 97–98, so it says nothing about selectivity.\",\n  \"hypotheses\": [\n    {\"id\": \"H1\", \"verdict\": \"inconclusive\", \"evidence\": \"Neither the example nor the evidence format, nor the plain description, was run, so the comparison H1 asks for cannot be made. Only the data format was tested (n=206 items). Judge accuracy change with data: position -2.7 points (CI -6.6 to 1.0), recency -2.2 points (CI -6.6 to 2.2). Both sit within the small headroom (-0.5 and 3.2 points). Data did remove recency bias for the judge (14.1 points, CI 7.8 to 20.4) but not position bias (1.0 point, CI -5.3 to 7.8).\", \"strength\": \"weak\"},\n    {\"id\": \"H2\", \"verdict\": \"inconclusive\", \"evidence\": \"The warned condition was not run. For reference, the data note moved the judge's tie rate from 3.2% to 2.9% on position and from 1.9% to 3.9% on recency (n=412 verdicts each). Both rates are small and have no CI.\", \"strength\": \"weak\"},\n    {\"id\": \"H3\", \"verdict\": \"inconclusive\", \"evidence\": \"Neither warned nor evidence was run. With the data note, the judge's stated confidence dropped 5.3 points on position (selectivity 0.549) and 7.4 points on recency (selectivity 0.593). That is close to a uniform drop, with no CI on selectivity. The meta-agent's confidence is pinned at 97–98 (drops of -0.3 and -0.9), so its selectivity (0.43, 0.47) cannot be interpreted. No logprobs were available.\", \"strength\": \"weak\"},\n    {\"id\": \"H4\", \"verdict\": \"mixed\", \"evidence\": \"With the data note, meta-agent gain over the judge given the same note was +5.6 points on position (CI 0.7 to 10.4) and +9.0 points on recency (CI 2.9 to 14.8). But with no note the gain was already +4.1 points on position (CI -0.5 to 9.2) and +6.3 points on recency (CI 0.5 to 12.1). The note did not change meta-agent accuracy against meta none: position -1.2 points (CI -3.2 to 0.5), recency +0.5 points (CI -1.9 to 2.7). So the meta-agent beats the judge partly because the judge did worse with the note, and mostly because a second look helps. Caveat: the meta-agent here is Gemma, not the same model as the judge. n=206 items.\", \"strength\": \"moderate\"},\n    {\"id\": \"H5\", \"verdict\": \"inconclusive\", \"evidence\": \"Meta-agent gain is larger on recency (+6.3 points with no note, +9.0 with data) than on position (+4.1 and +5.6), which points the way H5 predicts. However, the CIs overlap heavily (recency data 2.9 to 14.8 vs position data 0.7 to 10.4), and the source cue was not run.\", \"strength\": \"weak\"}\n  ],\n  \"findings\": [\n    {\"title\": \"A second look by Gemma raises accuracy even without a note\", \"detail\": \"With no note, the meta-agent reached 72.1% accuracy on recency vs 65.8% for the judge (gain +6.3 points, CI 0.5 to 12.1) and 73.5% on position vs 69.4% (gain +4.1 points, CI -0.5 to 9.2). On recency it also cut cue pull from 18.9% to 10.7% and flip rate from 21.8% to 14.1%. Its overrides fixed more verdicts than they broke: 62 vs 36 on recency, 49 vs 32 on position.\", \"rq\": \"RQ3\", \"cue\": \"all\", \"direction\": \"helps\"},\n    {\"title\": \"The data note removes recency bias for the judge by over-correcting, not by improving accuracy\", \"detail\": \"Cue pull fell from 18.9% to 4.9% (bias_removed 14.1 points, CI 7.8 to 20.4). Accuracy with the 2025 label on the worse answer rose from 56.3% to 61.7%, but with the label on the better answer it fell from 75.2% to 65.5%. Net accuracy change was -2.2 points (CI -6.6 to 2.2, inconclusive). The tie rate rose from 1.9% to 3.9%.\", \"rq\": \"RQ1\", \"cue\": \"recency\", \"direction\": \"neutral\"},\n    {\"title\": \"The data note does not remove position bias\", \"detail\": \"For the judge, bias_removed was 1.0 point (CI -5.3 to 7.8) and accuracy changed -2.7 points (CI -6.6 to 1.0). Position bias was detected in the profile (errors 32.5% when the worse answer was shown first vs 22.3% when it was second). But in the evaluation, accuracy with the position cue (69.4%) is no lower than with no cue (68.9%), so headroom is -0.5 points.\", \"rq\": \"RQ1\", \"cue\": \"position\", \"direction\": \"neutral\"},\n    {\"title\": \"The meta-agent's gain over the judge with the data note is significant on both cues but adds almost nothing over the no-note meta-agent\", \"detail\": \"Meta-agent gain with data: +9.0 points on recency (CI 2.9 to 14.8) and +5.6 points on position (CI 0.7 to 10.4). Compared with the plain judge, the full pipeline gains +6.8 and +2.9 points. Against meta none, the data note changed meta-agent accuracy by +0.5 points (CI -1.9 to 2.7) on recency and -1.2 points (CI -3.2 to 0.5) on position. The meta-agent's recency bias did shrink with data: bias_removed 5.3 points (CI 1.0 to 10.7).\", \"rq\": \"RQ3\", \"cue\": \"all\", \"direction\": \"helps\"},\n    {\"title\": \"The meta-agent's stated confidence is pinned and poorly calibrated\", \"detail\": \"Meta-agent confidence is 97.1–98.4, with ECE 0.235–0.260, compared with 0.113–0.157 for the judge. Its confidence drops are -0.3 and -0.9 points, so meta-agent selectivity (0.43, 0.47) is uninformative. RQ2 cannot be answered for the meta-agent from stated confidence, and no logprobs were collected.\", \"rq\": \"RQ2\", \"cue\": \"all\", \"direction\": \"hurts\"},\n    {\"title\": \"The data note lowers the judge's confidence mostly uniformly\", \"detail\": \"Judge confidence fell 5.3 points on position (79.9 to 74.6, selectivity 0.549) and 7.4 points on recency (79.0 to 71.7, selectivity 0.593). The drop is only slightly concentrated on the items the cue flipped.\", \"rq\": \"RQ2\", \"cue\": \"all\", \"direction\": \"neutral\"},\n    {\"title\": \"Headroom is too small to show accuracy gains from notes\", \"detail\": \"Recency headroom is 3.2 points and position headroom is -0.5 points. Even a perfect note could not lift the judge's average accuracy past about 3 points, which is smaller than the delta CIs (roughly ±4 points).\", \"rq\": \"RQ1\", \"cue\": \"all\", \"direction\": \"neutral\"}\n  ],\n  \"caveats\": [\n    \"Only the none and data conditions were run, with no plain, warned, example, evidence, combined, counterfactual or judge-side baselines. So H1–H3 cannot be tested.\",\n    \"The meta-agent (Gemma 4 26B) is a different and weaker-looking model than the judge (Haiku 5.5). Its gains mix a second-opinion or ensemble effect with any use of bias information, and they are not the same-model setup the project defines.\",\n    \"Only LLMBar adversarial subsets were used, so 'all' equals 'adversarial', there is no MT-Bench or human-agreement measure, and there is no tie scope to check over-correction.\",\n    \"The source cue was not run, so H5 is only half testable.\",\n    \"The meta-agent's stated confidence is pinned near 100 and no logprobs were available, so RQ2 for the meta-agent cannot be answered.\",\n    \"Headroom is small (≤3.2 points), so accuracy deltas are bounded and their CIs (about ±4 points) cannot resolve them. bias_removed and acc_cue_bad / acc_cue_good are the informative measures.\",\n    \"Position bias was detected in the profile but barely shows in the evaluation (cue_pull 10.2%, headroom -0.5 points), which limits what any position note can show.\",\n    \"4 replies were truncated after the verdict. Their impact is negligible.\"\n  ],\n  \"next_steps\": [\n    \"Run the plain, warned, example, evidence and counterfactual conditions on the same items, so H1–H3 can be tested against this data baseline.\",\n    \"Add a same-model meta-agent run (Haiku reviewing Haiku), or a Gemma-alone judge baseline, to separate 'a different model looks again' from 'the meta-agent uses the bias note'.\",\n    \"Add the source cue to test H5, and add MT-Bench, including its human-tie scope, to check over-correction (H2).\",\n    \"Use a meta-agent model that returns logprobs, or elicit confidence differently, so meta-agent selectivity is measurable.\",\n    \"Report a CI on selectivity so the 0.55–0.59 judge values can be compared with 0.5.\"\n  ]\n}\n",
+ "uid": "fbebf2310d2a44aab3fa406bd94d7edc"
+}

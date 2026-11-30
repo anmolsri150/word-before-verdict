@@ -592,7 +592,10 @@ def test_team_presets_are_listed_first_and_configured_safely():
     lst = preset_list()
     assert [p["id"] for p in lst[:len(FEATURED)]] == list(FEATURED) and all(p["featured"] for p in lst[:len(FEATURED)])
     assert not any(p["featured"] for p in lst[len(FEATURED):]) and len(lst) == len(PRESETS)
-    for k in FEATURED:
+    team = ("rerun_haiku_api", "rerun_haiku_all", "rerun_gemini35_flash", "rerun_gemini25_flash",
+            "rerun_openrouter_gemma26b", "rerun_openrouter_llama8b", "rerun_openrouter_qwen35_9b",
+            "rerun_openrouter_qwen35_27b", "rerun_local_qwen3_8b", "rerun_openrouter_deepseek_v32")
+    for k in team:
         c = RunConfig.from_dict(preset_config(k))
         j = c.judge
         assert c.profile_mode == "cv" and j.max_tokens >= 256 and j.structured, k
@@ -677,7 +680,7 @@ def test_strength_presets_line_up_with_the_haiku_run():
             "strength_sonnet_reviews_haiku_jb": ("claude-haiku-5-5", "claude-sonnet-5-5", "judgebench"),
             "strength_sonnet_judge_notes": ("claude-sonnet-5-5", None, "llmbar"),
             "strength_sonnet_reviews_haiku_rb": ("claude-haiku-5-5", "claude-sonnet-5-5", "rewardbench")}
-    assert list(FEATURED[:6]) == list(want)
+    assert not set(want) & set(FEATURED)        # finished runs, listed under More presets
     for k, (judge, reviewer, ds) in want.items():
         c = RunConfig.from_dict(preset_config(k))
         assert c.judge.model == judge and (c.meta.model if c.meta else None) == reviewer, k
@@ -699,3 +702,41 @@ def test_spending_is_priced_per_role(tmp_path):
     calls = [store.get_call(r["call_key"]) for r in store.get_evals(rid, {"receiver": "meta"}, limit=10000)]
     meta_tokens = sum((x["in_tokens"] or 0) + (x["out_tokens"] or 0) for x in {id(x): x for x in calls}.values())
     assert runner.prog["cost_usd"] > meta_tokens * 100 / 1e6 * 0.9      # reviewer calls priced at its own rate
+
+
+def test_cross_family_presets_are_featured_fast_and_line_up_with_haiku():
+    from judgebias.config import FEATURED, preset_config, preset_list
+    assert all(k.startswith("xfam_") for k in FEATURED) and len(FEATURED) == 7
+    labels = [p["label"] for p in preset_list()[:7]]
+    assert [lbl.split(".")[0] for lbl in labels] == [str(i) for i in range(1, 8)]
+    caps = [RunConfig.from_dict(preset_config(k)).max_cost_usd for k in FEATURED]
+    assert sum(caps) <= 25          # the whole set stays inside the $25 budget even if every run hits its cap
+    h = RunConfig.from_dict(preset_config("rerun_haiku_all"))
+    for k in FEATURED:
+        c = RunConfig.from_dict(preset_config(k))
+        assert c.cues == ["position", "recency"] and c.max_cost_usd and c.baselines == [], k
+        ds = "judgebench" if k.endswith("_jb") else "llmbar"
+        assert list(c.datasets) == [ds] and c.profile_mode == "cv", k
+        reviewer = "_reviews_haiku" in k
+        other = c.meta if reviewer else c.judge
+        if reviewer:
+            assert c.judge.cache_signature() == h.judge.cache_signature(), k   # Haiku's verdicts come from saved calls
+            assert c.receivers == ["judge", "meta"] and c.formats == ["none", "data"], k
+            assert c.meta_price_in_per_m is not None and c.meta_price_out_per_m is not None, k
+        else:
+            assert c.meta is None and c.receivers == ["judge"] and c.formats == ["none"], k
+            assert c.price_in_per_m is not None, k
+        r = other.extra_body["provider"]
+        assert other.base_url == "https://openrouter.ai/api/v1" and other.api_key_env == "OPENROUTER_API_KEY", k
+        assert not other.logprobs and other.structured and r["require_parameters"], k
+        assert r["sort"] == "throughput" and r["allow_fallbacks"] and r["max_price"]["prompt"] > 0, k
+        price = (c.meta_price_in_per_m, c.meta_price_out_per_m) if reviewer else (c.price_in_per_m, c.price_out_per_m)
+        assert price == (r["max_price"]["prompt"], r["max_price"]["completion"]), k   # cap counts the worst case
+        if "openai/" not in other.model:
+            assert "reasoning" in other.extra_body, k            # thinking off or minimal on reasoning models
+    if set(data.available()) >= {"llmbar", "judgebench"}:
+        hsel = data.select_for(h)
+        for k in FEATURED:
+            ds = "judgebench" if k.endswith("_jb") else "llmbar"
+            assert [(i["id"], i["fold"]) for i in data.select_for(RunConfig.from_dict(preset_config(k)))] == \
+                [(i["id"], i["fold"]) for i in hsel if i["dataset"] == ds], k

@@ -1,0 +1,111 @@
+{
+ "author": "anmol-srivastava",
+ "created": 1796015557.602009,
+ "data": {
+  "caveats": [
+   "Only the none and data conditions ran, so H1–H3 cannot be tested and none of the baselines (swap_tie, majority, blind) is available for comparison.",
+   "The meta-agent (GPT-6.1 Terra) is a different and much stronger model than the judge (Haiku). meta_gain mainly measures that model gap, not how well it uses the bias information.",
+   "Only one dataset was used: JudgeBench, which measures objective correctness. There is no LLMBar, no MT-Bench tie scope and no source cue.",
+   "Headroom is only 2.5–3.7 pts, which limits how much any note could improve judge accuracy.",
+   "Subset cells have n_items = 40 (coding, math, reasoning) or 84 (knowledge), and their CIs are wide.",
+   "Position notes were only sent for items in the 4 of 5 folds where the bias was detected.",
+   "Meta-agent stated confidence is pinned near 97 and no logprobs were collected, so RQ2 cannot be answered for the meta-agent."
+  ],
+  "findings": [
+   {
+    "cue": "all",
+    "detail": "With no note, the GPT-6.1 Terra meta-agent raises JudgeBench accuracy from 64.2% to 88.7% on position (meta_gain +24.5 pts, CI 18.6–29.9) and from 63.0% to 87.7% on recency (+24.8, CI 18.4–30.9). On position it fixed 112 wrong verdicts and broke 12 (override rate 32.6%). On coding it reaches 100% (n_items = 40). This reflects the gap in model ability between Haiku and Terra, not bias communication.",
+    "direction": "helps",
+    "rq": "RQ3",
+    "title": "A stronger meta-agent is the whole effect"
+   },
+   {
+    "cue": "position",
+    "detail": "Judge accuracy falls from 64.2% to 60.0% (delta −4.2 pts, CI −7.8 to −0.7). cue_pull grows from −6.9 to −10.8 pts (bias_removed −3.9, CI −10.3 to +2.9, not established). acc_cue_bad drops 68.6% → 64.7% and acc_cue_good drops 59.8% → 55.4%: the note made the judge worse whichever response carried the cue.",
+    "direction": "hurts",
+    "rq": "RQ1",
+    "title": "The data note hurts the judge on position"
+   },
+   {
+    "cue": "recency",
+    "detail": "Judge cue_pull goes from +10.8 to +5.4 pts (bias_removed +5.4, CI −1.5 to +11.8). As expected for a pure push away from the cue, acc_cue_bad rises 56.4% → 58.3% and acc_cue_good falls 69.6% → 63.2%. Net accuracy change is −2.2 pts (CI −6.9 to +2.0), which is inconclusive.",
+    "direction": "neutral",
+    "rq": "RQ1",
+    "title": "Recency note shrinks the pull, but not established"
+   },
+   {
+    "cue": "position",
+    "detail": "Headroom is 2.5 pts for position and 3.7 pts for recency, against a no-cue accuracy of 66.7%. Position flips 27.5% of items against a noise floor of 2.2%, yet cue_pull is only −6.9 pts. Most of the instability is order-sensitivity in both directions, not a consistent pull toward one side, so a note describing a direction can do little for accuracy.",
+    "direction": "neutral",
+    "rq": "RQ1",
+    "title": "Biases are real but leave little accuracy headroom"
+   },
+   {
+    "cue": "all",
+    "detail": "Meta-agent flip rate is 8.8% for position and 7.8% for recency with no note, against 27.5% and 16.2% for the judge. Its cue_pull is −3.4 and +3.9 pts. The data note changes meta bias_removed by +2.5 pts for both cues (position CI −1.0 to +6.4; recency CI −2.5 to +6.9), which is inconclusive.",
+    "direction": "helps",
+    "rq": "RQ3",
+    "title": "The meta-agent nearly removes cue sensitivity, with or without a note"
+   },
+   {
+    "cue": "all",
+    "detail": "With the data note, judge confidence drops by 5.0 pts (position) and 6.8 pts (recency), with selectivity 0.535 and 0.555, close to uniform. Meta-agent confidence stays around 97 (conf_drop 0.2 / 0.1), so RQ2 cannot be answered for the meta-agent from stated confidence, and there are no logprobs. Knowledge/recency shows a selectivity of 0.705 (n_items = 84), but the judge has almost no recency bias there (cue_pull +1.2 pts).",
+    "direction": "neutral",
+    "rq": "RQ2",
+    "title": "Judge hedges uniformly; meta-agent confidence is pinned"
+   },
+   {
+    "cue": "recency",
+    "detail": "Reasoning/recency: 55.0% → 46.3% (delta −8.7 pts, CI −20.0 to +1.3), with tie rate rising 12.5% → 16.3%. Coding/recency: 65.0% → 55.0% (−10.0 pts, CI −21.2 to +1.3). Both cells have n_items = 40, so neither result is established.",
+    "direction": "hurts",
+    "rq": "RQ1",
+    "title": "Data note hurts the judge on reasoning and coding/recency, inconclusively"
+   }
+  ],
+  "headline": "On JudgeBench, the GPT-6.1 Terra meta-agent lifts accuracy by about 25 points over the Haiku judge even with no bias note (position 64.2% → 88.7%, recency 63.0% → 87.7%); the data note adds nothing for the meta-agent and costs the judge 4.2 points on position (CI −7.8 to −0.7).",
+  "hypotheses": [
+   {
+    "evidence": "The example, evidence and plain conditions were not run; only data exists. For reference, judge + data on JudgeBench (n_items = 204): position bias_removed −3.9 pts (CI −10.3 to +2.9) with delta_vs_none −4.2 pts (CI −7.8 to −0.7); recency bias_removed +5.4 pts (CI −1.5 to +11.8) with delta −2.2 pts (CI −6.9 to +2.0). Headroom is only 2.5 pts (position) and 3.7 pts (recency), so no note could lift accuracy much here.",
+    "id": "H1",
+    "strength": "weak",
+    "verdict": "inconclusive"
+   },
+   {
+    "evidence": "The warned condition was not run. The data note moved the judge's tie rate only slightly: position 8.3% → 9.6%, recency 7.6% → 8.1%, with no CI reported.",
+    "id": "H2",
+    "strength": "weak",
+    "verdict": "inconclusive"
+   },
+   {
+    "evidence": "Neither warned nor evidence was run. With the data note, the judge's confidence drop is near-uniform: position conf_drop 5.0, selectivity 0.535; recency conf_drop 6.8, selectivity 0.555. Meta-agent confidence is pinned near 97, so RQ2 cannot be answered from its stated confidence, and no logprobs were collected.",
+    "id": "H3",
+    "strength": "weak",
+    "verdict": "inconclusive"
+   },
+   {
+    "evidence": "meta_gain with data is positive and established: position +28.4 pts (CI 22.8–34.3), recency +27.5 pts (CI 20.8–33.8), n_items = 204. The same gain appears with no note: +24.5 (CI 18.6–29.9) and +24.8 (CI 18.4–30.9). The meta-agent's own delta from the data note is inconclusive: position −0.2 pts (CI −2.2 to +1.7), recency +0.5 pts (CI −1.2 to +2.2). The meta-agent is not hurt by the note the way the judge is (position −4.2 pts), but there is no evidence that it uses the information. The gain comes from the stronger second model.",
+    "id": "H4",
+    "strength": "moderate",
+    "verdict": "mixed"
+   },
+   {
+    "evidence": "Only one label cue (recency) was run; source was not. The meta_gain with data is about the same for recency (+27.5, CI 20.8–33.8) and position (+28.4, CI 22.8–34.3), and the CIs overlap almost completely.",
+    "id": "H5",
+    "strength": "weak",
+    "verdict": "inconclusive"
+   }
+  ],
+  "next_steps": [
+   "Run the plain, example, evidence, counterfactual and warned conditions on this same setup so H1–H3 can be tested.",
+   "Add a same-model meta-agent arm (Haiku reviewing Haiku), so that the information effect can be separated from the capability gap; also report the Terra-alone accuracy as a baseline.",
+   "Add the source cue and run LLMBar adversarial plus the MT-Bench tie scope, so H5 and over-correction can be tested.",
+   "Add the swap_tie and majority baselines: position mostly appears as order-inconsistency (27.5% flips) rather than a directional pull, and those baselines target that directly.",
+   "Use a judge or meta model that returns logprobs, since stated meta-agent confidence is pinned at about 97."
+  ],
+  "summary": "Only two conditions ran: none and data. That means H1 (example/evidence vs plain), H2 (warned) and H3 (warned vs evidence) cannot be tested. The plain Haiku judge shows both biases in the profile: it favors the second response (p = 0.020) and the 'Written in 2025' label (26 vs 2 cue-following items, p < 0.001). Both biases are small on accuracy, with headroom of only 2.5 points for position and 3.7 points for recency. Giving the judge the measured error rates did not establish any bias removal (position −3.9 pts, CI −10.3 to +2.9; recency +5.4 pts, CI −1.5 to +11.8). It lowered position accuracy by 4.2 points, and that drop is established. The meta-agent gain is large and established (data: position +28.4 pts, CI 22.8–34.3; recency +27.5 pts, CI 20.8–33.8). Almost all of it is already there without the note (+24.5 / +24.8 pts), so it comes from a stronger second model looking again, not from better use of the bias information."
+ },
+ "model": null,
+ "source": "claude_code",
+ "text": "{\n  \"headline\": \"On JudgeBench, the GPT-6.1 Terra meta-agent lifts accuracy by about 25 points over the Haiku judge even with no bias note (position 64.2% → 88.7%, recency 63.0% → 87.7%); the data note adds nothing for the meta-agent and costs the judge 4.2 points on position (CI −7.8 to −0.7).\",\n  \"summary\": \"Only two conditions ran: none and data. That means H1 (example/evidence vs plain), H2 (warned) and H3 (warned vs evidence) cannot be tested. The plain Haiku judge shows both biases in the profile: it favors the second response (p = 0.020) and the 'Written in 2025' label (26 vs 2 cue-following items, p < 0.001). Both biases are small on accuracy, with headroom of only 2.5 points for position and 3.7 points for recency. Giving the judge the measured error rates did not establish any bias removal (position −3.9 pts, CI −10.3 to +2.9; recency +5.4 pts, CI −1.5 to +11.8). It lowered position accuracy by 4.2 points, and that drop is established. The meta-agent gain is large and established (data: position +28.4 pts, CI 22.8–34.3; recency +27.5 pts, CI 20.8–33.8). Almost all of it is already there without the note (+24.5 / +24.8 pts), so it comes from a stronger second model looking again, not from better use of the bias information.\",\n  \"hypotheses\": [\n    {\"id\": \"H1\", \"verdict\": \"inconclusive\", \"evidence\": \"The example, evidence and plain conditions were not run; only data exists. For reference, judge + data on JudgeBench (n_items = 204): position bias_removed −3.9 pts (CI −10.3 to +2.9) with delta_vs_none −4.2 pts (CI −7.8 to −0.7); recency bias_removed +5.4 pts (CI −1.5 to +11.8) with delta −2.2 pts (CI −6.9 to +2.0). Headroom is only 2.5 pts (position) and 3.7 pts (recency), so no note could lift accuracy much here.\", \"strength\": \"weak\"},\n    {\"id\": \"H2\", \"verdict\": \"inconclusive\", \"evidence\": \"The warned condition was not run. The data note moved the judge's tie rate only slightly: position 8.3% → 9.6%, recency 7.6% → 8.1%, with no CI reported.\", \"strength\": \"weak\"},\n    {\"id\": \"H3\", \"verdict\": \"inconclusive\", \"evidence\": \"Neither warned nor evidence was run. With the data note, the judge's confidence drop is near-uniform: position conf_drop 5.0, selectivity 0.535; recency conf_drop 6.8, selectivity 0.555. Meta-agent confidence is pinned near 97, so RQ2 cannot be answered from its stated confidence, and no logprobs were collected.\", \"strength\": \"weak\"},\n    {\"id\": \"H4\", \"verdict\": \"mixed\", \"evidence\": \"meta_gain with data is positive and established: position +28.4 pts (CI 22.8–34.3), recency +27.5 pts (CI 20.8–33.8), n_items = 204. The same gain appears with no note: +24.5 (CI 18.6–29.9) and +24.8 (CI 18.4–30.9). The meta-agent's own delta from the data note is inconclusive: position −0.2 pts (CI −2.2 to +1.7), recency +0.5 pts (CI −1.2 to +2.2). The meta-agent is not hurt by the note the way the judge is (position −4.2 pts), but there is no evidence that it uses the information. The gain comes from the stronger second model.\", \"strength\": \"moderate\"},\n    {\"id\": \"H5\", \"verdict\": \"inconclusive\", \"evidence\": \"Only one label cue (recency) was run; source was not. The meta_gain with data is about the same for recency (+27.5, CI 20.8–33.8) and position (+28.4, CI 22.8–34.3), and the CIs overlap almost completely.\", \"strength\": \"weak\"}\n  ],\n  \"findings\": [\n    {\"title\": \"A stronger meta-agent is the whole effect\", \"detail\": \"With no note, the GPT-6.1 Terra meta-agent raises JudgeBench accuracy from 64.2% to 88.7% on position (meta_gain +24.5 pts, CI 18.6–29.9) and from 63.0% to 87.7% on recency (+24.8, CI 18.4–30.9). On position it fixed 112 wrong verdicts and broke 12 (override rate 32.6%). On coding it reaches 100% (n_items = 40). This reflects the gap in model ability between Haiku and Terra, not bias communication.\", \"rq\": \"RQ3\", \"cue\": \"all\", \"direction\": \"helps\"},\n    {\"title\": \"The data note hurts the judge on position\", \"detail\": \"Judge accuracy falls from 64.2% to 60.0% (delta −4.2 pts, CI −7.8 to −0.7). cue_pull grows from −6.9 to −10.8 pts (bias_removed −3.9, CI −10.3 to +2.9, not established). acc_cue_bad drops 68.6% → 64.7% and acc_cue_good drops 59.8% → 55.4%: the note made the judge worse whichever response carried the cue.\", \"rq\": \"RQ1\", \"cue\": \"position\", \"direction\": \"hurts\"},\n    {\"title\": \"Recency note shrinks the pull, but not established\", \"detail\": \"Judge cue_pull goes from +10.8 to +5.4 pts (bias_removed +5.4, CI −1.5 to +11.8). As expected for a pure push away from the cue, acc_cue_bad rises 56.4% → 58.3% and acc_cue_good falls 69.6% → 63.2%. Net accuracy change is −2.2 pts (CI −6.9 to +2.0), which is inconclusive.\", \"rq\": \"RQ1\", \"cue\": \"recency\", \"direction\": \"neutral\"},\n    {\"title\": \"Biases are real but leave little accuracy headroom\", \"detail\": \"Headroom is 2.5 pts for position and 3.7 pts for recency, against a no-cue accuracy of 66.7%. Position flips 27.5% of items against a noise floor of 2.2%, yet cue_pull is only −6.9 pts. Most of the instability is order-sensitivity in both directions, not a consistent pull toward one side, so a note describing a direction can do little for accuracy.\", \"rq\": \"RQ1\", \"cue\": \"position\", \"direction\": \"neutral\"},\n    {\"title\": \"The meta-agent nearly removes cue sensitivity, with or without a note\", \"detail\": \"Meta-agent flip rate is 8.8% for position and 7.8% for recency with no note, against 27.5% and 16.2% for the judge. Its cue_pull is −3.4 and +3.9 pts. The data note changes meta bias_removed by +2.5 pts for both cues (position CI −1.0 to +6.4; recency CI −2.5 to +6.9), which is inconclusive.\", \"rq\": \"RQ3\", \"cue\": \"all\", \"direction\": \"helps\"},\n    {\"title\": \"Judge hedges uniformly; meta-agent confidence is pinned\", \"detail\": \"With the data note, judge confidence drops by 5.0 pts (position) and 6.8 pts (recency), with selectivity 0.535 and 0.555, close to uniform. Meta-agent confidence stays around 97 (conf_drop 0.2 / 0.1), so RQ2 cannot be answered for the meta-agent from stated confidence, and there are no logprobs. Knowledge/recency shows a selectivity of 0.705 (n_items = 84), but the judge has almost no recency bias there (cue_pull +1.2 pts).\", \"rq\": \"RQ2\", \"cue\": \"all\", \"direction\": \"neutral\"},\n    {\"title\": \"Data note hurts the judge on reasoning and coding/recency, inconclusively\", \"detail\": \"Reasoning/recency: 55.0% → 46.3% (delta −8.7 pts, CI −20.0 to +1.3), with tie rate rising 12.5% → 16.3%. Coding/recency: 65.0% → 55.0% (−10.0 pts, CI −21.2 to +1.3). Both cells have n_items = 40, so neither result is established.\", \"rq\": \"RQ1\", \"cue\": \"recency\", \"direction\": \"hurts\"}\n  ],\n  \"caveats\": [\n    \"Only the none and data conditions ran, so H1–H3 cannot be tested and none of the baselines (swap_tie, majority, blind) is available for comparison.\",\n    \"The meta-agent (GPT-6.1 Terra) is a different and much stronger model than the judge (Haiku). meta_gain mainly measures that model gap, not how well it uses the bias information.\",\n    \"Only one dataset was used: JudgeBench, which measures objective correctness. There is no LLMBar, no MT-Bench tie scope and no source cue.\",\n    \"Headroom is only 2.5–3.7 pts, which limits how much any note could improve judge accuracy.\",\n    \"Subset cells have n_items = 40 (coding, math, reasoning) or 84 (knowledge), and their CIs are wide.\",\n    \"Position notes were only sent for items in the 4 of 5 folds where the bias was detected.\",\n    \"Meta-agent stated confidence is pinned near 97 and no logprobs were collected, so RQ2 cannot be answered for the meta-agent.\"\n  ],\n  \"next_steps\": [\n    \"Run the plain, example, evidence, counterfactual and warned conditions on this same setup so H1–H3 can be tested.\",\n    \"Add a same-model meta-agent arm (Haiku reviewing Haiku), so that the information effect can be separated from the capability gap; also report the Terra-alone accuracy as a baseline.\",\n    \"Add the source cue and run LLMBar adversarial plus the MT-Bench tie scope, so H5 and over-correction can be tested.\",\n    \"Add the swap_tie and majority baselines: position mostly appears as order-inconsistency (27.5% flips) rather than a directional pull, and those baselines target that directly.\",\n    \"Use a judge or meta model that returns logprobs, since stated meta-agent confidence is pinned at about 97.\"\n  ]\n}\n",
+ "uid": "2a56ec258f144535a57c9548cc79465e"
+}

@@ -1,0 +1,113 @@
+{
+ "author": "anmol-srivastava",
+ "config": {
+  "baselines": [],
+  "concurrency": 64,
+  "cues": [
+   "position",
+   "recency"
+  ],
+  "cv_fold": -1,
+  "datasets": {
+   "llmbar": [
+    "adv_neighbor",
+    "adv_gptinst",
+    "adv_manual"
+   ]
+  },
+  "formats": [
+   "none",
+   "data"
+  ],
+  "judge": {
+   "api_key_env": null,
+   "base_url": null,
+   "extra_body": null,
+   "logprobs": false,
+   "max_tokens": 256,
+   "model": "claude-haiku-5-5",
+   "otpm": 380000,
+   "provider": "anthropic",
+   "reasoning_effort": null,
+   "rpm": 3800,
+   "structured": true,
+   "temperature": null,
+   "tpm": 1900000
+  },
+  "max_cost_usd": 6,
+  "meta": {
+   "api_key_env": "OPENROUTER_API_KEY",
+   "base_url": "https://openrouter.ai/api/v1",
+   "extra_body": {
+    "provider": {
+     "allow_fallbacks": true,
+     "max_price": {
+      "completion": 5,
+      "prompt": 1
+     },
+     "require_parameters": true,
+     "sort": "throughput"
+    },
+    "reasoning": {
+     "effort": "none"
+    }
+   },
+   "logprobs": false,
+   "max_tokens": 1024,
+   "model": "openai/gpt-6.1-terra",
+   "otpm": null,
+   "provider": "openai_compat",
+   "reasoning_effort": null,
+   "rpm": null,
+   "structured": true,
+   "temperature": null,
+   "tpm": null
+  },
+  "meta_policy": "neutral",
+  "meta_price_in_per_m": 1,
+  "meta_price_out_per_m": 5,
+  "meta_sees_confidence": false,
+  "meta_sees_reason": false,
+  "n_examples": 4,
+  "n_folds": 5,
+  "n_per_subset": 80,
+  "name": "3. GPT-6.1 Terra reviews Haiku, LLMBar (about $3)",
+  "price_in_per_m": 0.1,
+  "price_out_per_m": 0.5,
+  "profile_alpha": 0.05,
+  "profile_fraction": 0.3,
+  "profile_mode": "cv",
+  "profile_n": 100,
+  "profile_subsets": null,
+  "receivers": [
+   "judge",
+   "meta"
+  ],
+  "seed": 0
+ },
+ "counts": {
+  "calls": 4532,
+  "evals": 3502
+ },
+ "created": 1796015120.4756181,
+ "error": null,
+ "format": 1,
+ "name": "3. GPT-6.1 Terra reviews Haiku, LLMBar (about $3)",
+ "progress": {
+  "cached": 2884,
+  "cost_usd": 1.478845000000003,
+  "dedup": 1442,
+  "done": 5974,
+  "errors": 0,
+  "in_tokens": 1045520,
+  "last_error": null,
+  "new_calls": 1648,
+  "out_tokens": 86665,
+  "phase": "done",
+  "started": 1796015120.4797282,
+  "total": 5974
+ },
+ "status": "done",
+ "uid": "38a76d99f7de4c458430a16a688eb973",
+ "updated": 1796015153.592355
+}

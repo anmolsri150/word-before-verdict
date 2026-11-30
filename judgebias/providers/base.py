@@ -298,6 +298,10 @@ def classify(exc: Exception, present: set[str]) -> Exception:
     if code == 429 and ("perday" in low.replace(" ", "") or "requests per day" in low or "tokens per day" in low):
         # daily cap reached (e.g. Gemini free tier RPD): stop now, resume after the reset
         return QuotaExhausted("daily limit reached: " + msg[:560])
+    if code == 402 and "in-flight" in low:
+        # OpenRouter on a low balance: too many requests in flight for the credit left; fewer in flight
+        # settles it, like Anthropic's concurrency 429 (a plain 402 means out of credit and stays fatal)
+        return RetryableError(msg[:300], rate_limited=True, concurrency=True)
     if code == 429 and "concurrent requests" in low:
         return RetryableError(msg[:300], rate_limited=True, concurrency=True)
     if code == 429 or code == 529 or "overloaded" in low:

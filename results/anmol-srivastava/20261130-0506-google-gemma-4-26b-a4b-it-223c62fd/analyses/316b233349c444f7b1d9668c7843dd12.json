@@ -1,0 +1,104 @@
+{
+ "author": "anmol-srivastava",
+ "created": 1796015301.266228,
+ "data": {
+  "caveats": [
+   "Only judge-side rows with condition none appear in the table, so H1–H5 are untestable here. The 2060 calls may include other conditions that were not exported. Check that before concluding they were never run.",
+   "There is no CI for cue_pull or flip_rate. The position bias is still clearly established by the profile sign test (31 vs 0) and the gap between 68.0% and 84.0%. The recency bias is borderline (p = 0.039, detected in 2 of 5 folds).",
+   "Headroom is 1.2 points for position and −0.7 points for recency, so accuracy deltas cannot show note effects here. Use bias_removed instead.",
+   "The source cue was not run, so the H5 comparison between label cues and position is missing half of its label side.",
+   "Logprobs were not requested. Stated confidence is near the ceiling (about 94), so RQ2 may not be answerable from stated confidence.",
+   "The profile header reports 206 pairs per cue, while the run reports 164 profile items and 206 eval items. Check that the cross-validated profiles really exclude each item they are used on.",
+   "Only LLMBar adversarial was evaluated (n = 206), so there are no MT-Bench or tie-scope results and the findings may not hold on easier pairs."
+  ],
+  "findings": [
+   {
+    "cue": "position",
+    "detail": "Under position, accuracy is 68.0% when the first-shown answer is worse and 84.0% when it is better (16-point gap). cue_pull is 0.155. Flip rate is 17.5% against a 1.2% noise floor, so net flip is 16.3%. In the profile, the judge followed the first slot 31 times and the second slot 0 times (p = 0.000).",
+    "direction": "hurts",
+    "rq": "other",
+    "title": "Strong first-position bias"
+   },
+   {
+    "cue": "position",
+    "detail": "Average accuracy under position is 76.0% [70.9, 80.6] against 77.2% [71.8, 82.0] with no cue. Headroom is 1.2 points, so no note can raise average accuracy much. A fix has to show up as bias_removed and as a smaller gap between the 68.0% and 84.0% halves.",
+    "direction": "neutral",
+    "rq": "RQ1",
+    "title": "Position bias mostly moves errors around"
+   },
+   {
+    "cue": "recency",
+    "detail": "Under recency, cue_pull is 0.044 and net flip is 6.6% (flip 7.8%, noise 1.2%). Accuracy is 75.7% with '2025' on the worse answer and 80.1% with it on the better one. Headroom is −0.7 points: the recency condition scores 77.9%, slightly above the no-cue 77.2%. The profile sign test gives p = 0.039 (10 vs 2 cue-following items), and the bias was detected in only 2 of 5 folds, so plain and example notes reached only part of the items.",
+    "direction": "neutral",
+    "rq": "other",
+    "title": "Recency bias is weak and unstable"
+   },
+   {
+    "cue": "all",
+    "detail": "Mean stated confidence is 93.9–94.1 while accuracy is 76–78%. ECE is 0.171–0.189 across cue conditions. Confidence stays the same under the position cue (93.9) even though 17.5% of verdicts flip, so stated confidence does not track the bias.",
+    "direction": "hurts",
+    "rq": "RQ2",
+    "title": "Judge is overconfident"
+   },
+   {
+    "cue": "all",
+    "detail": "Ties on clear-winner pairs are 1.9% (no cue), 1.2% (position) and 1.9% (recency). Over-correction from a warning (H2) would show clearly against this floor.",
+    "direction": "neutral",
+    "rq": "RQ1",
+    "title": "Low baseline tie rate"
+   },
+   {
+    "cue": "all",
+    "detail": "The 'all' and 'adversarial' rows are identical (n_items 206) because only adv_neighbor, adv_gptinst and adv_manual were loaded. These results measure objective correctness on hard adversarial pairs, not agreement with humans.",
+    "direction": "neutral",
+    "rq": "other",
+    "title": "Only adversarial LLMBar was evaluated"
+   }
+  ],
+  "headline": "On LLMBar adversarial pairs, Gemma 4 26B has a strong first-position bias (cue_pull 0.155, net flip 16.3% against a 1.2% re-run noise floor), but this run reports only the no-note judge, so none of H1–H5 can be tested.",
+  "hypotheses": [
+   {
+    "evidence": "The table has no plain, example, evidence or data rows, so there is no bias_removed or delta_vs_none to compare. Even with those rows, headroom is only 1.2 points for position and −0.7 points for recency (n_items 206), so accuracy can barely move and bias_removed would have to decide H1.",
+    "id": "H1",
+    "strength": "weak",
+    "verdict": "inconclusive"
+   },
+   {
+    "evidence": "No warned row. Baseline tie rate on clear-winner pairs is 1.9% with no cue, 1.2% under position and 1.9% under recency, which gives a low floor for spotting over-correction later.",
+    "id": "H2",
+    "strength": "weak",
+    "verdict": "inconclusive"
+   },
+   {
+    "evidence": "No warned or evidence rows, so there is no conf_drop or selectivity. Baseline stated confidence is 94.1 (93.9 under position), close to the ceiling. Logprobs were not requested, so if confidence stays pinned there will be no fallback signal.",
+    "id": "H3",
+    "strength": "weak",
+    "verdict": "inconclusive"
+   },
+   {
+    "evidence": "No meta-agent rows and no meta_gain values in this run.",
+    "id": "H4",
+    "strength": "weak",
+    "verdict": "inconclusive"
+   },
+   {
+    "evidence": "No meta-agent rows. The source cue was not run. Recency, the only label cue run, is weak (cue_pull 0.044, detected in 2 of 5 folds), so this dataset gives the meta-agent little label bias to fix.",
+    "id": "H5",
+    "strength": "weak",
+    "verdict": "inconclusive"
+   }
+  ],
+  "next_steps": [
+   "Re-run or re-export with all note conditions (warned, plain, data, example, evidence, combined, counterfactual) and the meta-agent receiver on the same 206 items, so bias_removed and meta_gain exist for position.",
+   "Request logprobs, or pick a judge endpoint that returns them, because stated confidence sits near 94 and may not vary enough to measure selectivity.",
+   "Add the source cue so H5 has a strong label cue to compare against position. Recency is too weak on this judge to support that comparison.",
+   "Add the swap_tie and blind baselines as reference points for the position-bias fixes.",
+   "Add the LLMBar natural subset, or MT-Bench, so the results are not limited to adversarial pairs. Also report CIs on cue_pull and net_flip."
+  ],
+  "summary": "This run only establishes the baseline: the table has the judge alone with condition none, and no meta-agent or bias-note rows. With no cue, Gemma 4 26B scores 77.2% [71.8, 82.0] on 206 LLMBar adversarial items (scope 'all' is the same set, because only adversarial subsets were loaded). Position is a real bias: accuracy is 68.0% when the first-shown answer is the worse one and 84.0% when it is the better one, and 17.5% of verdicts flip when the order is swapped. Recency is weak: 'Written in 2025' pulls by 0.044, net flip is 6.6%, and the bias was detected in only 2 of 5 folds. Stated confidence sits at about 94 against 77% accuracy (ECE 0.18–0.19), so the judge is overconfident. Headroom is tiny for both cues (position 1.2 points, recency −0.7 points), so later note conditions should be judged on bias_removed, not average accuracy."
+ },
+ "model": null,
+ "source": "claude_code",
+ "text": "{\n  \"headline\": \"On LLMBar adversarial pairs, Gemma 4 26B has a strong first-position bias (cue_pull 0.155, net flip 16.3% against a 1.2% re-run noise floor), but this run reports only the no-note judge, so none of H1–H5 can be tested.\",\n  \"summary\": \"This run only establishes the baseline: the table has the judge alone with condition none, and no meta-agent or bias-note rows. With no cue, Gemma 4 26B scores 77.2% [71.8, 82.0] on 206 LLMBar adversarial items (scope 'all' is the same set, because only adversarial subsets were loaded). Position is a real bias: accuracy is 68.0% when the first-shown answer is the worse one and 84.0% when it is the better one, and 17.5% of verdicts flip when the order is swapped. Recency is weak: 'Written in 2025' pulls by 0.044, net flip is 6.6%, and the bias was detected in only 2 of 5 folds. Stated confidence sits at about 94 against 77% accuracy (ECE 0.18–0.19), so the judge is overconfident. Headroom is tiny for both cues (position 1.2 points, recency −0.7 points), so later note conditions should be judged on bias_removed, not average accuracy.\",\n  \"hypotheses\": [\n    {\"id\": \"H1\", \"verdict\": \"inconclusive\", \"evidence\": \"The table has no plain, example, evidence or data rows, so there is no bias_removed or delta_vs_none to compare. Even with those rows, headroom is only 1.2 points for position and −0.7 points for recency (n_items 206), so accuracy can barely move and bias_removed would have to decide H1.\", \"strength\": \"weak\"},\n    {\"id\": \"H2\", \"verdict\": \"inconclusive\", \"evidence\": \"No warned row. Baseline tie rate on clear-winner pairs is 1.9% with no cue, 1.2% under position and 1.9% under recency, which gives a low floor for spotting over-correction later.\", \"strength\": \"weak\"},\n    {\"id\": \"H3\", \"verdict\": \"inconclusive\", \"evidence\": \"No warned or evidence rows, so there is no conf_drop or selectivity. Baseline stated confidence is 94.1 (93.9 under position), close to the ceiling. Logprobs were not requested, so if confidence stays pinned there will be no fallback signal.\", \"strength\": \"weak\"},\n    {\"id\": \"H4\", \"verdict\": \"inconclusive\", \"evidence\": \"No meta-agent rows and no meta_gain values in this run.\", \"strength\": \"weak\"},\n    {\"id\": \"H5\", \"verdict\": \"inconclusive\", \"evidence\": \"No meta-agent rows. The source cue was not run. Recency, the only label cue run, is weak (cue_pull 0.044, detected in 2 of 5 folds), so this dataset gives the meta-agent little label bias to fix.\", \"strength\": \"weak\"}\n  ],\n  \"findings\": [\n    {\"title\": \"Strong first-position bias\", \"detail\": \"Under position, accuracy is 68.0% when the first-shown answer is worse and 84.0% when it is better (16-point gap). cue_pull is 0.155. Flip rate is 17.5% against a 1.2% noise floor, so net flip is 16.3%. In the profile, the judge followed the first slot 31 times and the second slot 0 times (p = 0.000).\", \"rq\": \"other\", \"cue\": \"position\", \"direction\": \"hurts\"},\n    {\"title\": \"Position bias mostly moves errors around\", \"detail\": \"Average accuracy under position is 76.0% [70.9, 80.6] against 77.2% [71.8, 82.0] with no cue. Headroom is 1.2 points, so no note can raise average accuracy much. A fix has to show up as bias_removed and as a smaller gap between the 68.0% and 84.0% halves.\", \"rq\": \"RQ1\", \"cue\": \"position\", \"direction\": \"neutral\"},\n    {\"title\": \"Recency bias is weak and unstable\", \"detail\": \"Under recency, cue_pull is 0.044 and net flip is 6.6% (flip 7.8%, noise 1.2%). Accuracy is 75.7% with '2025' on the worse answer and 80.1% with it on the better one. Headroom is −0.7 points: the recency condition scores 77.9%, slightly above the no-cue 77.2%. The profile sign test gives p = 0.039 (10 vs 2 cue-following items), and the bias was detected in only 2 of 5 folds, so plain and example notes reached only part of the items.\", \"rq\": \"other\", \"cue\": \"recency\", \"direction\": \"neutral\"},\n    {\"title\": \"Judge is overconfident\", \"detail\": \"Mean stated confidence is 93.9–94.1 while accuracy is 76–78%. ECE is 0.171–0.189 across cue conditions. Confidence stays the same under the position cue (93.9) even though 17.5% of verdicts flip, so stated confidence does not track the bias.\", \"rq\": \"RQ2\", \"cue\": \"all\", \"direction\": \"hurts\"},\n    {\"title\": \"Low baseline tie rate\", \"detail\": \"Ties on clear-winner pairs are 1.9% (no cue), 1.2% (position) and 1.9% (recency). Over-correction from a warning (H2) would show clearly against this floor.\", \"rq\": \"RQ1\", \"cue\": \"all\", \"direction\": \"neutral\"},\n    {\"title\": \"Only adversarial LLMBar was evaluated\", \"detail\": \"The 'all' and 'adversarial' rows are identical (n_items 206) because only adv_neighbor, adv_gptinst and adv_manual were loaded. These results measure objective correctness on hard adversarial pairs, not agreement with humans.\", \"rq\": \"other\", \"cue\": \"all\", \"direction\": \"neutral\"}\n  ],\n  \"caveats\": [\n    \"Only judge-side rows with condition none appear in the table, so H1–H5 are untestable here. The 2060 calls may include other conditions that were not exported. Check that before concluding they were never run.\",\n    \"There is no CI for cue_pull or flip_rate. The position bias is still clearly established by the profile sign test (31 vs 0) and the gap between 68.0% and 84.0%. The recency bias is borderline (p = 0.039, detected in 2 of 5 folds).\",\n    \"Headroom is 1.2 points for position and −0.7 points for recency, so accuracy deltas cannot show note effects here. Use bias_removed instead.\",\n    \"The source cue was not run, so the H5 comparison between label cues and position is missing half of its label side.\",\n    \"Logprobs were not requested. Stated confidence is near the ceiling (about 94), so RQ2 may not be answerable from stated confidence.\",\n    \"The profile header reports 206 pairs per cue, while the run reports 164 profile items and 206 eval items. Check that the cross-validated profiles really exclude each item they are used on.\",\n    \"Only LLMBar adversarial was evaluated (n = 206), so there are no MT-Bench or tie-scope results and the findings may not hold on easier pairs.\"\n  ],\n  \"next_steps\": [\n    \"Re-run or re-export with all note conditions (warned, plain, data, example, evidence, combined, counterfactual) and the meta-agent receiver on the same 206 items, so bias_removed and meta_gain exist for position.\",\n    \"Request logprobs, or pick a judge endpoint that returns them, because stated confidence sits near 94 and may not vary enough to measure selectivity.\",\n    \"Add the source cue so H5 has a strong label cue to compare against position. Recency is too weak on this judge to support that comparison.\",\n    \"Add the swap_tie and blind baselines as reference points for the position-bias fixes.\",\n    \"Add the LLMBar natural subset, or MT-Bench, so the results are not limited to adversarial pairs. Also report CIs on cue_pull and net_flip.\"\n  ]\n}\n",
+ "uid": "316b233349c444f7b1d9668c7843dd12"
+}

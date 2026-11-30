@@ -1,0 +1,100 @@
+{
+ "author": "anmol-srivastava",
+ "config": {
+  "baselines": [],
+  "concurrency": 64,
+  "cues": [
+   "position",
+   "recency"
+  ],
+  "cv_fold": -1,
+  "datasets": {
+   "llmbar": [
+    "adv_neighbor",
+    "adv_gptinst",
+    "adv_manual"
+   ]
+  },
+  "formats": [
+   "none"
+  ],
+  "judge": {
+   "api_key_env": "OPENROUTER_API_KEY",
+   "base_url": "https://openrouter.ai/api/v1",
+   "extra_body": {
+    "provider": {
+     "allow_fallbacks": true,
+     "max_price": {
+      "completion": 0.4,
+      "prompt": 0.13
+     },
+     "quantizations": [
+      "bf16"
+     ],
+     "require_parameters": true,
+     "sort": "throughput"
+    },
+    "reasoning": {
+     "enabled": false
+    }
+   },
+   "logprobs": false,
+   "max_tokens": 256,
+   "model": "google/gemma-4-26b-a4b-it",
+   "otpm": null,
+   "provider": "openai_compat",
+   "reasoning_effort": null,
+   "rpm": null,
+   "structured": true,
+   "temperature": 0,
+   "tpm": null
+  },
+  "max_cost_usd": 1.5,
+  "meta": null,
+  "meta_policy": "neutral",
+  "meta_price_in_per_m": null,
+  "meta_price_out_per_m": null,
+  "meta_sees_confidence": false,
+  "meta_sees_reason": false,
+  "n_examples": 4,
+  "n_folds": 5,
+  "n_per_subset": 80,
+  "name": "5. Gemma 4 26B judges LLMBar alone (about $0.30)",
+  "price_in_per_m": 0.13,
+  "price_out_per_m": 0.4,
+  "profile_alpha": 0.05,
+  "profile_fraction": 0.3,
+  "profile_mode": "cv",
+  "profile_n": 100,
+  "profile_subsets": null,
+  "receivers": [
+   "judge"
+  ],
+  "seed": 0
+ },
+ "counts": {
+  "calls": 2060,
+  "evals": 1030
+ },
+ "created": 1796015209.944854,
+ "error": null,
+ "format": 1,
+ "name": "5. Gemma 4 26B judges LLMBar alone (about $0.30)",
+ "progress": {
+  "cached": 0,
+  "cost_usd": 0.1988685200000002,
+  "dedup": 1442,
+  "done": 3502,
+  "errors": 0,
+  "in_tokens": 1115644,
+  "last_error": null,
+  "new_calls": 2060,
+  "out_tokens": 134587,
+  "phase": "done",
+  "started": 1796015209.947574,
+  "total": 3502
+ },
+ "status": "done",
+ "uid": "223c62fdc9d74e1fb13e48a255678c09",
+ "updated": 1796015231.615533
+}

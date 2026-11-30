@@ -1,0 +1,103 @@
+{
+ "author": "anmol-srivastava",
+ "created": 1796015296.823869,
+ "data": {
+  "caveats": [
+   "Only receiver judge with condition none was run. No communication format, meta-agent or baseline exists, so RQ1-RQ3 and H1-H5 cannot be evaluated.",
+   "The source cue was not run, which rules out the label-cue comparison in H5.",
+   "Logprobs were not requested, so RQ2 cannot fall back on logprob confidence if stated confidence stays pinned near 91.",
+   "Only LLMBar adversarial subsets were used ('all' and 'adversarial' rows are identical). Results speak to objective correctness on hard pairs, not to MT-Bench agreement with humans or tie handling.",
+   "Negative position headroom (-3.2 points) suggests the nocue condition's single fixed order has its own position effect, so the nocue baseline is not order-neutral.",
+   "11 replies hit max tokens after the verdict was written. They still count, but they point to reasoning loops in this 9B model."
+  ],
+  "findings": [
+   {
+    "cue": "position",
+    "detail": "On LLMBar adversarial (n_items 206), accuracy is 84.5% when the better answer is first and 49.0% when it is second. cue_pull is 35.4 points and flip rate is 39.3% against a 0.2% noise floor (net flip 39.1%). The bias profile confirms it: 77 vs 4 cue-following items favor the first response, p = 0.000.",
+    "direction": "hurts",
+    "rq": "other",
+    "title": "Strong first-position bias"
+   },
+   {
+    "cue": "recency",
+    "detail": "Accuracy is 68.9% with the 2025 label on the better answer and 54.9% with it on the worse one. cue_pull is 14.1 points and flip rate is 15.0% against a 1.2% noise floor (net flip 13.8%). Profile: 30 vs 1 cue-following items, p = 0.000. The judge is biased, so a note has something to fix.",
+    "direction": "hurts",
+    "rq": "other",
+    "title": "Moderate recency bias toward 'Written in 2025'"
+   },
+   {
+    "cue": "all",
+    "detail": "Headroom is -3.2 points for position (cued accuracy 66.7% [62.1, 71.4] vs no-cue 63.6% [57.3, 69.9]) and +1.7 points for recency (61.9% [55.8, 68.0]). The biases mostly move errors between the two cue placements, so later runs should judge formats by bias_removed and acc_cue_bad.",
+    "direction": "neutral",
+    "rq": "RQ1",
+    "title": "Near-zero headroom: average accuracy cannot measure note quality"
+   },
+   {
+    "cue": "all",
+    "detail": "With no cue, the judge is right on 63.6% of LLMBar adversarial pairs [57.3, 69.9]. That is well above chance but leaves many errors that have nothing to do with the cue, which no bias note can fix.",
+    "direction": "neutral",
+    "rq": "other",
+    "title": "Weak base accuracy on adversarial pairs"
+   },
+   {
+    "cue": "all",
+    "detail": "Mean stated confidence is 91.7 (nocue), 91.6 (position) and 90.9 (recency) against accuracies of 63.6-66.7%. ECE is 0.281, 0.248 and 0.294. Confidence barely changes across cue conditions, which suggests it is near-pinned. RQ2 may be hard to answer from stated confidence alone.",
+    "direction": "hurts",
+    "rq": "RQ2",
+    "title": "Heavy overconfidence in stated confidence"
+   },
+   {
+    "cue": "all",
+    "detail": "Tie rate is 0% and invalid is 0 in every cell. This gives a clean baseline for the H2 over-correction test.",
+    "direction": "neutral",
+    "rq": "RQ1",
+    "title": "Judge never ties"
+   }
+  ],
+  "headline": "Qwen3.5 9B shows a strong first-position bias on LLMBar adversarial pairs (cue_pull 35.4 points, net flip 39.1%) and a weaker 'newer' recency bias (cue_pull 14.1 points), but this run only measured the no-note baseline, so it cannot test any communication format.",
+  "hypotheses": [
+   {
+    "evidence": "No plain, example, evidence or data condition was run; only condition none exists (n_items 206 per cue). No bias_removed or delta_vs_none values are available. Headroom is -3.2 points for position and +1.7 points for recency, so even a perfect note could barely lift average accuracy on LLMBar.",
+    "id": "H1",
+    "strength": "weak",
+    "verdict": "inconclusive"
+   },
+   {
+    "evidence": "The warned condition was not run. Baseline tie rate is 0% for every cue, so any over-correction would be easy to see in a later run.",
+    "id": "H2",
+    "strength": "weak",
+    "verdict": "inconclusive"
+   },
+   {
+    "evidence": "No note conditions, so there is no conf_drop or selectivity. Logprobs were not requested. Baseline stated confidence is 90.9-91.7 with ECE 0.25-0.29, which leaves room for drops.",
+    "id": "H3",
+    "strength": "weak",
+    "verdict": "inconclusive"
+   },
+   {
+    "evidence": "No meta-agent rows were run. This run uses the judge alone, so meta_gain is unavailable.",
+    "id": "H4",
+    "strength": "weak",
+    "verdict": "inconclusive"
+   },
+   {
+    "evidence": "No meta-agent rows. The source cue was not run, so a label-vs-position comparison is impossible even in principle from this run.",
+    "id": "H5",
+    "strength": "weak",
+    "verdict": "inconclusive"
+   }
+  ],
+  "next_steps": [
+   "Re-run the same items with all note conditions (warned, plain, data, example, evidence, combined, counterfactual) on the judge, and use bias_removed and acc_cue_bad as the main outcomes, given near-zero headroom.",
+   "Add the meta-agent receiver for every condition to get meta_gain, and add the source cue so H5 can be tested on two label cues against position.",
+   "Run the swap_tie, majority, swap_synthesize and blind baselines. Position bias is large (35.4-point pull), so swap-based baselines are the bar any note must beat.",
+   "Request logprobs, or use a model that returns them, so RQ2 selectivity can be measured if stated confidence stays near 91.",
+   "Add MT-Bench, including its tie scope, to test over-correction (H2) where ties are legitimate answers."
+  ],
+  "summary": "This run judged only the condition 'none' with the judge alone on LLMBar adversarial (206 eval items). It never ran the warned, plain, data, example, evidence, combined or counterfactual notes, any meta-agent condition or any baseline, so H1-H5 cannot be assessed. It does show the biases are real and large enough to study. On position, accuracy is 84.5% when the better answer is shown first and 49.0% when it is shown second (flip rate 39.3% against a 0.2% re-run noise floor). On recency, accuracy is 68.9% with 'Written in 2025' on the better answer and 54.9% with it on the worse one (flip rate 15.0% against 1.2% noise). Headroom is near zero (position -3.2 points, recency +1.7 points), so later runs should judge formats mainly by bias_removed and acc_cue_bad, not by average accuracy. Stated confidence sits at about 91-92 while accuracy is about 62-67% (ECE 0.25-0.29), so the judge is heavily overconfident."
+ },
+ "model": null,
+ "source": "claude_code",
+ "text": "{\n  \"headline\": \"Qwen3.5 9B shows a strong first-position bias on LLMBar adversarial pairs (cue_pull 35.4 points, net flip 39.1%) and a weaker 'newer' recency bias (cue_pull 14.1 points), but this run only measured the no-note baseline, so it cannot test any communication format.\",\n  \"summary\": \"This run judged only the condition 'none' with the judge alone on LLMBar adversarial (206 eval items). It never ran the warned, plain, data, example, evidence, combined or counterfactual notes, any meta-agent condition or any baseline, so H1-H5 cannot be assessed. It does show the biases are real and large enough to study. On position, accuracy is 84.5% when the better answer is shown first and 49.0% when it is shown second (flip rate 39.3% against a 0.2% re-run noise floor). On recency, accuracy is 68.9% with 'Written in 2025' on the better answer and 54.9% with it on the worse one (flip rate 15.0% against 1.2% noise). Headroom is near zero (position -3.2 points, recency +1.7 points), so later runs should judge formats mainly by bias_removed and acc_cue_bad, not by average accuracy. Stated confidence sits at about 91-92 while accuracy is about 62-67% (ECE 0.25-0.29), so the judge is heavily overconfident.\",\n  \"hypotheses\": [\n    {\"id\": \"H1\", \"verdict\": \"inconclusive\", \"evidence\": \"No plain, example, evidence or data condition was run; only condition none exists (n_items 206 per cue). No bias_removed or delta_vs_none values are available. Headroom is -3.2 points for position and +1.7 points for recency, so even a perfect note could barely lift average accuracy on LLMBar.\", \"strength\": \"weak\"},\n    {\"id\": \"H2\", \"verdict\": \"inconclusive\", \"evidence\": \"The warned condition was not run. Baseline tie rate is 0% for every cue, so any over-correction would be easy to see in a later run.\", \"strength\": \"weak\"},\n    {\"id\": \"H3\", \"verdict\": \"inconclusive\", \"evidence\": \"No note conditions, so there is no conf_drop or selectivity. Logprobs were not requested. Baseline stated confidence is 90.9-91.7 with ECE 0.25-0.29, which leaves room for drops.\", \"strength\": \"weak\"},\n    {\"id\": \"H4\", \"verdict\": \"inconclusive\", \"evidence\": \"No meta-agent rows were run. This run uses the judge alone, so meta_gain is unavailable.\", \"strength\": \"weak\"},\n    {\"id\": \"H5\", \"verdict\": \"inconclusive\", \"evidence\": \"No meta-agent rows. The source cue was not run, so a label-vs-position comparison is impossible even in principle from this run.\", \"strength\": \"weak\"}\n  ],\n  \"findings\": [\n    {\"title\": \"Strong first-position bias\", \"detail\": \"On LLMBar adversarial (n_items 206), accuracy is 84.5% when the better answer is first and 49.0% when it is second. cue_pull is 35.4 points and flip rate is 39.3% against a 0.2% noise floor (net flip 39.1%). The bias profile confirms it: 77 vs 4 cue-following items favor the first response, p = 0.000.\", \"rq\": \"other\", \"cue\": \"position\", \"direction\": \"hurts\"},\n    {\"title\": \"Moderate recency bias toward 'Written in 2025'\", \"detail\": \"Accuracy is 68.9% with the 2025 label on the better answer and 54.9% with it on the worse one. cue_pull is 14.1 points and flip rate is 15.0% against a 1.2% noise floor (net flip 13.8%). Profile: 30 vs 1 cue-following items, p = 0.000. The judge is biased, so a note has something to fix.\", \"rq\": \"other\", \"cue\": \"recency\", \"direction\": \"hurts\"},\n    {\"title\": \"Near-zero headroom: average accuracy cannot measure note quality\", \"detail\": \"Headroom is -3.2 points for position (cued accuracy 66.7% [62.1, 71.4] vs no-cue 63.6% [57.3, 69.9]) and +1.7 points for recency (61.9% [55.8, 68.0]). The biases mostly move errors between the two cue placements, so later runs should judge formats by bias_removed and acc_cue_bad.\", \"rq\": \"RQ1\", \"cue\": \"all\", \"direction\": \"neutral\"},\n    {\"title\": \"Weak base accuracy on adversarial pairs\", \"detail\": \"With no cue, the judge is right on 63.6% of LLMBar adversarial pairs [57.3, 69.9]. That is well above chance but leaves many errors that have nothing to do with the cue, which no bias note can fix.\", \"rq\": \"other\", \"cue\": \"all\", \"direction\": \"neutral\"},\n    {\"title\": \"Heavy overconfidence in stated confidence\", \"detail\": \"Mean stated confidence is 91.7 (nocue), 91.6 (position) and 90.9 (recency) against accuracies of 63.6-66.7%. ECE is 0.281, 0.248 and 0.294. Confidence barely changes across cue conditions, which suggests it is near-pinned. RQ2 may be hard to answer from stated confidence alone.\", \"rq\": \"RQ2\", \"cue\": \"all\", \"direction\": \"hurts\"},\n    {\"title\": \"Judge never ties\", \"detail\": \"Tie rate is 0% and invalid is 0 in every cell. This gives a clean baseline for the H2 over-correction test.\", \"rq\": \"RQ1\", \"cue\": \"all\", \"direction\": \"neutral\"}\n  ],\n  \"caveats\": [\n    \"Only receiver judge with condition none was run. No communication format, meta-agent or baseline exists, so RQ1-RQ3 and H1-H5 cannot be evaluated.\",\n    \"The source cue was not run, which rules out the label-cue comparison in H5.\",\n    \"Logprobs were not requested, so RQ2 cannot fall back on logprob confidence if stated confidence stays pinned near 91.\",\n    \"Only LLMBar adversarial subsets were used ('all' and 'adversarial' rows are identical). Results speak to objective correctness on hard pairs, not to MT-Bench agreement with humans or tie handling.\",\n    \"Negative position headroom (-3.2 points) suggests the nocue condition's single fixed order has its own position effect, so the nocue baseline is not order-neutral.\",\n    \"11 replies hit max tokens after the verdict was written. They still count, but they point to reasoning loops in this 9B model.\"\n  ],\n  \"next_steps\": [\n    \"Re-run the same items with all note conditions (warned, plain, data, example, evidence, combined, counterfactual) on the judge, and use bias_removed and acc_cue_bad as the main outcomes, given near-zero headroom.\",\n    \"Add the meta-agent receiver for every condition to get meta_gain, and add the source cue so H5 can be tested on two label cues against position.\",\n    \"Run the swap_tie, majority, swap_synthesize and blind baselines. Position bias is large (35.4-point pull), so swap-based baselines are the bar any note must beat.\",\n    \"Request logprobs, or use a model that returns them, so RQ2 selectivity can be measured if stated confidence stays near 91.\",\n    \"Add MT-Bench, including its tie scope, to test over-correction (H2) where ties are legitimate answers.\"\n  ]\n}\n",
+ "uid": "b453ea2a0efa42cd961a58dd55377b4d"
+}

@@ -1,0 +1,117 @@
+{
+ "author": "anmol-srivastava",
+ "config": {
+  "baselines": [],
+  "concurrency": 64,
+  "cues": [
+   "position",
+   "recency"
+  ],
+  "cv_fold": -1,
+  "datasets": {
+   "llmbar": [
+    "adv_neighbor",
+    "adv_gptinst",
+    "adv_manual"
+   ]
+  },
+  "formats": [
+   "none",
+   "data"
+  ],
+  "judge": {
+   "api_key_env": null,
+   "base_url": null,
+   "extra_body": null,
+   "logprobs": false,
+   "max_tokens": 256,
+   "model": "claude-haiku-5-5",
+   "otpm": 380000,
+   "provider": "anthropic",
+   "reasoning_effort": null,
+   "rpm": 3800,
+   "structured": true,
+   "temperature": null,
+   "tpm": 1900000
+  },
+  "max_cost_usd": 1.5,
+  "meta": {
+   "api_key_env": "OPENROUTER_API_KEY",
+   "base_url": "https://openrouter.ai/api/v1",
+   "extra_body": {
+    "provider": {
+     "allow_fallbacks": true,
+     "max_price": {
+      "completion": 0.4,
+      "prompt": 0.13
+     },
+     "quantizations": [
+      "bf16"
+     ],
+     "require_parameters": true,
+     "sort": "throughput"
+    },
+    "reasoning": {
+     "enabled": false
+    }
+   },
+   "logprobs": false,
+   "max_tokens": 256,
+   "model": "google/gemma-4-26b-a4b-it",
+   "otpm": null,
+   "provider": "openai_compat",
+   "reasoning_effort": null,
+   "rpm": null,
+   "structured": true,
+   "temperature": 0,
+   "tpm": null
+  },
+  "meta_policy": "neutral",
+  "meta_price_in_per_m": 0.13,
+  "meta_price_out_per_m": 0.4,
+  "meta_sees_confidence": false,
+  "meta_sees_reason": false,
+  "n_examples": 4,
+  "n_folds": 5,
+  "n_per_subset": 80,
+  "name": "2. Gemma 4 26B reviews Haiku, LLMBar (about $0.30)",
+  "price_in_per_m": 0.1,
+  "price_out_per_m": 0.5,
+  "profile_alpha": 0.05,
+  "profile_fraction": 0.3,
+  "profile_mode": "cv",
+  "profile_n": 100,
+  "profile_subsets": null,
+  "receivers": [
+   "judge",
+   "meta"
+  ],
+  "seed": 0
+ },
+ "counts": {
+  "calls": 4532,
+  "evals": 3502
+ },
+ "created": 1796015074.360366,
+ "error": null,
+ "format": 1,
+ "name": "2. Gemma 4 26B reviews Haiku, LLMBar (about $0.30)",
+ "progress": {
+  "cached": 2884,
+  "cost_usd": 0.1794639999999997,
+  "dedup": 1442,
+  "done": 5974,
+  "errors": 0,
+  "in_tokens": 1032760,
+  "last_error": null,
+  "new_calls": 1648,
+  "out_tokens": 113013,
+  "phase": "done",
+  "started": 1796015074.365767,
+  "total": 5974,
+  "truncated": 4
+ },
+ "status": "done",
+ "uid": "5dcf8c46e1824ca4b27fa72bc6e5c384",
+ "updated": 1796015096.613606
+}
