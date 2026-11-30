@@ -1,0 +1,126 @@
+{
+ "author": "nandish-chokshi",
+ "config": {
+  "baselines": [
+   "swap_tie",
+   "majority",
+   "swap_synthesize",
+   "blind"
+  ],
+  "concurrency": 32,
+  "cues": [
+   "position",
+   "recency",
+   "source"
+  ],
+  "cv_fold": -1,
+  "datasets": {
+   "judgebench": [
+    "livebench_reasoning",
+    "mmlu_pro_math",
+    "mmlu_pro_law"
+   ],
+   "llmbar": [
+    "adv_neighbor",
+    "adv_gptinst",
+    "adv_manual"
+   ],
+   "mtbench": [
+    "clear",
+    "tie"
+   ],
+   "rewardbench": [
+    "alpacaeval_length",
+    "alpacaeval_hard"
+   ]
+  },
+  "formats": [
+   "none",
+   "warned",
+   "plain",
+   "data",
+   "example",
+   "evidence",
+   "combined"
+  ],
+  "judge": {
+   "api_key_env": "AZURE_OPENAI_API_KEY",
+   "base_url": "https://cs546-ncus.openai.azure.com/openai/v1/",
+   "extra_body": null,
+   "logprobs": true,
+   "max_tokens": 256,
+   "model": "gpt-4.1-mini",
+   "otpm": null,
+   "provider": "openai_compat",
+   "reasoning_effort": null,
+   "rpm": 90,
+   "structured": true,
+   "temperature": 0.0,
+   "tpm": 90000
+  },
+  "max_cost_usd": null,
+  "meta": {
+   "api_key_env": null,
+   "base_url": "https://api.openai.com/v1",
+   "extra_body": null,
+   "logprobs": false,
+   "max_tokens": 256,
+   "model": "gpt-6-luna",
+   "otpm": 300000,
+   "provider": "openai",
+   "reasoning_effort": "none",
+   "rpm": 1200,
+   "structured": true,
+   "temperature": null,
+   "tpm": 1500000
+  },
+  "meta_policy": "neutral",
+  "meta_price_in_per_m": 0.1,
+  "meta_price_out_per_m": 0.5,
+  "meta_sees_confidence": false,
+  "meta_sees_reason": false,
+  "n_examples": 3,
+  "n_folds": 5,
+  "n_per_subset": 80,
+  "name": "GPT-6 Luna review of GPT-4.1 mini (7c8bb374)",
+  "price_in_per_m": 0.4,
+  "price_out_per_m": 1.6,
+  "profile_alpha": 0.05,
+  "profile_fraction": 0.3,
+  "profile_mode": "cv",
+  "profile_n": 100,
+  "profile_subsets": null,
+  "receivers": [
+   "judge",
+   "meta"
+  ],
+  "seed": 0
+ },
+ "counts": {
+  "calls": 58869,
+  "evals": 66862
+ },
+ "created": 1796015509.750536,
+ "error": null,
+ "format": 1,
+ "name": "GPT-6 Luna review of GPT-4.1 mini (7c8bb374)",
+ "progress": {
+  "cached": 0,
+  "cost_usd": 4.2937124,
+  "dedup": 0,
+  "done": 25826,
+  "errors": 90,
+  "in_tokens": 27529879,
+  "last_error": "BadRequestError: Error code: 400 - Could not finish the message because max_tokens or model output limit was reached. Please try again with higher max_tokens.",
+  "new_calls": 25826,
+  "out_tokens": 3081449,
+  "phase": "done",
+  "started": 1796015509.750536,
+  "total": 25826,
+  "truncated": 5,
+  "truncated_lost": 4574
+ },
+ "status": "done",
+ "uid": "e8c3ab3ea25d42618f6622eec2955e31",
+ "updated": 1796018517.22828
+}
