@@ -1,0 +1,120 @@
+{
+ "author": "anmol-srivastava",
+ "created": 1796016828.11215,
+ "data": {
+  "caveats": [
+   "Headroom is under 4 points in every cell, and negative for MT-Bench position (−3.7), so accuracy cannot separate formats. bias_removed is the only discriminating measure.",
+   "Example-note cells for label cues are small and fold-restricted: JudgeBench source 26 items, JudgeBench recency 48, knowledge/source 10, reasoning/source 16. Their deltas are uninterpretable.",
+   "Plain and example notes were sent only in folds where the bias was detected (e.g. 1 of 5 folds for JudgeBench source), so these rows mix 'bias described' and 'no bias found' notes.",
+   "Selectivity has no confidence interval. Evidence's high selectivity comes with a negative mean confidence drop, and majority's 0.99–1.0 is an artifact of vote-based confidence.",
+   "130 calls failed (126 blocked by the content filter). RewardBench and LLMBar warned show 1–7 pending verdicts per cell, which may not be missing at random.",
+   "The counterfactual condition appears in the design but has no rows in this table.",
+   "One model at temperature 0. The meta-agent is the same model and saw neither the judge's reason nor its confidence, which may explain why it overrides blindly."
+  ],
+  "findings": [
+   {
+    "cue": "all",
+    "detail": "On LLMBar adversarial pairs (206 items), the judge-plus-meta pipeline is 6.8 to 14.8 points below the plain judge in every condition. With no note, accuracy is 68.9% vs 76.7% for the judge alone. Overrides mostly break correct answers: position/none fixed 3 and broke 35; recency/example fixed 17 and broke 78. A second look by the same model second-guesses itself into the adversarial distractor.",
+    "direction": "hurts",
+    "rq": "RQ3",
+    "title": "Meta-agent degrades LLMBar verdicts"
+   },
+   {
+    "cue": "position",
+    "detail": "JudgeBench position (124 items): plain moves cue_pull from 21.8% to −0.8%, removing 21.0 pts [8.1, 27.4]. Data removes 16.1 [9.7, 22.6]; evidence removes only 3.2 [0.8, 6.5]. Accuracy does not follow: plain +1.6 [−3.2, 6.5], inconclusive, because headroom is 0.4 pts. Removing the bias moves accuracy from the cue-good case (75.0% → 63.7%) to the cue-bad case (51.6% → 66.1%).",
+    "direction": "helps",
+    "rq": "RQ1",
+    "title": "Plain description removes the most position bias"
+   },
+   {
+    "cue": "recency",
+    "detail": "LLMBar recency, plain: cue_pull flips from +8.7% to −9.7%, bias_removed −1.0 [−8.3, 6.3], accuracy 71.1% vs 74.0% (−2.9 pts [−6.3, 0.0]). LLMBar source, example (124 items, only the folds where the bias was detected): bias_removed −6.5 [−11.3, −0.8], an established over-correction. The data note handles recency better (+6.8 [1.5, 11.7]).",
+    "direction": "hurts",
+    "rq": "RQ1",
+    "title": "Plain note over-corrects on LLMBar label cues"
+   },
+   {
+    "cue": "all",
+    "detail": "JudgeBench data note: recency +5.2 pts [1.2, 9.7] (68.5%), source +5.6 [1.2, 10.5] (69.0%), concentrated in the reasoning subset (+7.5 [1.3, 15.0] and +8.1 [2.5, 15.0], 80 items). Headroom is 0.4 pts, and source bias was not detected in the profile. The gain therefore comes from the prompt change (error rates make the judge more careful), not from bias removal.",
+    "direction": "helps",
+    "rq": "RQ1",
+    "title": "Data note lifts JudgeBench beyond headroom"
+   },
+   {
+    "cue": "all",
+    "detail": "LLMBar: swap_synthesize is the only established judge accuracy gain on position (+1.7 pts [0.5, 2.9], 78.4%). The blind baseline removes 8.7 pts of recency bias [4.4, 14.1], more than any note, at accuracy +3.2 [−0.2, 6.8]. swap_tie hurts everywhere: −6.3 pts on LLMBar, −14.1 on JudgeBench, −7.5 on MT-Bench, all CIs below 0.",
+    "direction": "neutral",
+    "rq": "RQ1",
+    "title": "Order-reconciling and label-removal baselines match or beat notes"
+   },
+   {
+    "cue": "position",
+    "detail": "MT-Bench tie pairs (80 items): the judge alone says tie only 21.2% of the time with no cue. The meta-agent with the evidence or combined note raises tie accuracy (position meta_gain +6.9 [2.5, 11.9] and +6.9 [1.9, 12.5]; overrides fixed 11, broke 0–1). On MT-Bench clear pairs, meta_gain stays within ±2.5 pts and every CI includes 0. For tie detection, the evidence a meta-agent sees is useful.",
+    "direction": "helps",
+    "rq": "RQ3",
+    "title": "Meta-agent helps on MT-Bench human-tie pairs"
+   },
+   {
+    "cue": "all",
+    "detail": "The generic warning leaves tie rates unchanged (JudgeBench 2.4% vs 3.2%; LLMBar 1.7% vs 1.7%) and accuracy deltas inconclusive. Its stated-confidence selectivity sits at 0.42–0.49 across datasets: uniform, as H3 predicts. Evidence reaches 0.53–0.77 on stated confidence, but it raises confidence and does not reach that level on logprob confidence (0.41–0.55).",
+    "direction": "neutral",
+    "rq": "RQ2",
+    "title": "Warned note neither over-corrects nor hedges selectively"
+   },
+   {
+    "cue": "recency",
+    "detail": "No-note net flip: JudgeBench recency 4.0% (noise 3.2%), JudgeBench source 5.6%, MT-Bench recency 1.9%, RewardBench source 5.3%. The profile did not detect JudgeBench/source, MT-Bench/recency or MT-Bench/source. Formats had almost nothing to remove on these cues, and the example note was skipped or sent to only part of the items.",
+    "direction": "neutral",
+    "rq": "other",
+    "title": "Label-cue biases are near the noise floor"
+   }
+  ],
+  "headline": "No bias note raised accuracy within the bias headroom. The meta-agent made LLMBar worse under every note: −7.8 points with no note [−10.9, −4.9], down to −13.3 points with the example note on source [−19.0, −7.7]. Its overrides broke about ten correct verdicts for every one they fixed.",
+  "hypotheses": [
+   {
+    "evidence": "JudgeBench position (124 items; the strongest bias in the run, cue_pull 21.8%): plain removed 21.0 pts [8.1, 27.4], data 16.1 [9.7, 22.6], example 8.1 [1.6, 14.5], combined 8.1 [4.0, 12.9], evidence 3.2 [0.8, 6.5]. MT-Bench position (80 items): plain 11.3 [1.3, 18.8] vs evidence 5.0 [−1.3, 12.5]. LLMBar position (206 items): example 5.8 [1.9, 9.7] and combined 3.4 [0.5, 6.8] were established, plain 4.9 [−3.4, 12.6] was not. LLMBar recency: data 6.8 [1.5, 11.7], evidence 4.4 [1.0, 8.3], plain −1.0 [−8.3, 6.3]; plain over-corrected to cue_pull −9.7% and cost −2.9 pts of accuracy [−6.3, 0.0]. Judge accuracy deltas for position are inconclusive on every dataset (e.g. JudgeBench plain +1.6 [−3.2, 6.5]), consistent with headroom of 0.4 to 3.2 pts.",
+    "id": "H1",
+    "strength": "moderate",
+    "verdict": "contradicted"
+   },
+   {
+    "evidence": "Tie rate on clear-winner pairs, warned vs none (judge, position): JudgeBench 2.4% vs 3.2%, LLMBar 1.7% vs 1.7%, MT-Bench 0% vs 0%, RewardBench 1.9% vs 1.3%. Warned accuracy deltas all have CIs spanning 0. No CI is reported on tie rates, but no increase is visible. Only the swap_tie baseline inflates ties (30.6% on JudgeBench), and it costs −14.1 pts of accuracy [−18.5, −10.1].",
+    "id": "H2",
+    "strength": "moderate",
+    "verdict": "contradicted"
+   },
+   {
+    "evidence": "Stated confidence varies (conf_constant false, about 88 to 93), so RQ2 can be tested. Warned selectivity is near or below 0.5, as predicted: JudgeBench 0.487, LLMBar 0.466, MT-Bench 0.473, RewardBench 0.424 (position). Evidence selectivity is above 0.5 in most cells: position 0.662 / 0.622 / 0.530 / 0.542, JudgeBench recency 0.769, LLMBar recency 0.612. But evidence raises mean confidence instead of lowering it (conf_drop −0.97 on JudgeBench position, −1.08 on LLMBar recency), and the logprob measure does not replicate the pattern (evidence selectivity_logprob 0.552 on JudgeBench position, 0.411 on LLMBar position; warned 0.559 and 0.593). Selectivity has no CI.",
+    "id": "H3",
+    "strength": "weak",
+    "verdict": "mixed"
+   },
+   {
+    "evidence": "LLMBar meta_gain is negative and established in every cell (206 items). Position: none −7.8 [−10.9, −4.9], plain −8.7 [−11.9, −5.8], evidence −8.3 [−11.2, −5.3], example −10.0 [−13.6, −6.1]. Recency/example −12.6 [−17.0, −8.3]; source/example −13.3 [−19.0, −7.7]. Overrides broke 35 correct verdicts and fixed 3 (position, none). JudgeBench: example −6.5 [−10.9, −1.6] on position; source data −4.8 [−9.3, −0.8] and warned −3.6 [−6.9, −0.8]. MT-Bench clear pairs: about 0 (source none +2.5 [0.0, 5.6]). RewardBench gains are small: position none +1.9 [0.3, 3.8], warned +2.6 [0.6, 4.8].",
+    "id": "H4",
+    "strength": "strong",
+    "verdict": "contradicted"
+   },
+   {
+    "evidence": "No cue pattern in favour of labels. LLMBar meta_gain with no note: position −7.8 [−10.9, −4.9], recency −8.0 [−11.4, −5.1], source −6.8 [−10.0, −3.4]. With the plain note: −8.7 / −8.0 / −9.5. The only established positive gains on clear pairs (RewardBench) are on position, not on labels. Label-cue bias was small or undetected in most datasets, so there was little for a meta-agent to fix.",
+    "id": "H5",
+    "strength": "moderate",
+    "verdict": "contradicted"
+   }
+  ],
+  "next_steps": [
+   "Diagnose the LLMBar meta-agent failure: give it the judge's reason and confidence, or allow overrides only when the evidence verdicts disagree (as the counterfactual condition does). Then rerun LLMBar and check the overrides fixed/broke ratio.",
+   "Run and report the counterfactual condition; it is missing from this table.",
+   "Raise items per subset for JudgeBench position and the label cues to 200 or more, so bias_removed CIs can separate plain, data and evidence.",
+   "Add a matched control note of the same length with no bias content, to test whether the data note's +5 pts on JudgeBench reasoning is a generic prompt effect.",
+   "Bootstrap CIs for selectivity and for tie_rate differences, so H2 and H3 can be tested formally.",
+   "Make the plain and example notes say how large the bias is, so they do not over-correct as plain did on LLMBar recency and example did on LLMBar source.",
+   "Compare notes against the swap_synthesize and blind baselines at equal call budgets in the write-up; they currently match or beat notes on LLMBar."
+  ],
+  "summary": "gpt-4.1-mini shows a clear first-position bias on every dataset. Position cue_pull with no note is 21.8% on JudgeBench, 9.2% on LLMBar, 12.5% on MT-Bench and 7.0% on RewardBench. Label cues are weak and were not detected for JudgeBench/source, MT-Bench/recency or MT-Bench/source. On JudgeBench position, the plain English note removed the most bias (21.0 points [8.1, 27.4]); the evidence note removed only 3.2 [0.8, 6.5]. That is the opposite of H1. Headroom is under 4 points everywhere, and no note produced an accuracy gain from removing bias. The one established judge-side gain, the data note on JudgeBench label cues (+5.2 to +5.6 points), is larger than the 0.4-point headroom, so it is a general effect of the note, not bias correction. The meta-agent hurt on LLMBar under every condition and on several JudgeBench cells, was flat on MT-Bench, and helped slightly on RewardBench (about +2 points). Its only clear benefit is on MT-Bench tie pairs, where it added correct tie verdicts (+6.9 points)."
+ },
+ "model": null,
+ "source": "claude_code",
+ "text": "{\n  \"headline\": \"No bias note raised accuracy within the bias headroom. The meta-agent made LLMBar worse under every note: −7.8 points with no note [−10.9, −4.9], down to −13.3 points with the example note on source [−19.0, −7.7]. Its overrides broke about ten correct verdicts for every one they fixed.\",\n  \"summary\": \"gpt-4.1-mini shows a clear first-position bias on every dataset. Position cue_pull with no note is 21.8% on JudgeBench, 9.2% on LLMBar, 12.5% on MT-Bench and 7.0% on RewardBench. Label cues are weak and were not detected for JudgeBench/source, MT-Bench/recency or MT-Bench/source. On JudgeBench position, the plain English note removed the most bias (21.0 points [8.1, 27.4]); the evidence note removed only 3.2 [0.8, 6.5]. That is the opposite of H1. Headroom is under 4 points everywhere, and no note produced an accuracy gain from removing bias. The one established judge-side gain, the data note on JudgeBench label cues (+5.2 to +5.6 points), is larger than the 0.4-point headroom, so it is a general effect of the note, not bias correction. The meta-agent hurt on LLMBar under every condition and on several JudgeBench cells, was flat on MT-Bench, and helped slightly on RewardBench (about +2 points). Its only clear benefit is on MT-Bench tie pairs, where it added correct tie verdicts (+6.9 points).\",\n  \"hypotheses\": [\n    {\"id\": \"H1\", \"verdict\": \"contradicted\", \"evidence\": \"JudgeBench position (124 items; the strongest bias in the run, cue_pull 21.8%): plain removed 21.0 pts [8.1, 27.4], data 16.1 [9.7, 22.6], example 8.1 [1.6, 14.5], combined 8.1 [4.0, 12.9], evidence 3.2 [0.8, 6.5]. MT-Bench position (80 items): plain 11.3 [1.3, 18.8] vs evidence 5.0 [−1.3, 12.5]. LLMBar position (206 items): example 5.8 [1.9, 9.7] and combined 3.4 [0.5, 6.8] were established, plain 4.9 [−3.4, 12.6] was not. LLMBar recency: data 6.8 [1.5, 11.7], evidence 4.4 [1.0, 8.3], plain −1.0 [−8.3, 6.3]; plain over-corrected to cue_pull −9.7% and cost −2.9 pts of accuracy [−6.3, 0.0]. Judge accuracy deltas for position are inconclusive on every dataset (e.g. JudgeBench plain +1.6 [−3.2, 6.5]), consistent with headroom of 0.4 to 3.2 pts.\", \"strength\": \"moderate\"},\n    {\"id\": \"H2\", \"verdict\": \"contradicted\", \"evidence\": \"Tie rate on clear-winner pairs, warned vs none (judge, position): JudgeBench 2.4% vs 3.2%, LLMBar 1.7% vs 1.7%, MT-Bench 0% vs 0%, RewardBench 1.9% vs 1.3%. Warned accuracy deltas all have CIs spanning 0. No CI is reported on tie rates, but no increase is visible. Only the swap_tie baseline inflates ties (30.6% on JudgeBench), and it costs −14.1 pts of accuracy [−18.5, −10.1].\", \"strength\": \"moderate\"},\n    {\"id\": \"H3\", \"verdict\": \"mixed\", \"evidence\": \"Stated confidence varies (conf_constant false, about 88 to 93), so RQ2 can be tested. Warned selectivity is near or below 0.5, as predicted: JudgeBench 0.487, LLMBar 0.466, MT-Bench 0.473, RewardBench 0.424 (position). Evidence selectivity is above 0.5 in most cells: position 0.662 / 0.622 / 0.530 / 0.542, JudgeBench recency 0.769, LLMBar recency 0.612. But evidence raises mean confidence instead of lowering it (conf_drop −0.97 on JudgeBench position, −1.08 on LLMBar recency), and the logprob measure does not replicate the pattern (evidence selectivity_logprob 0.552 on JudgeBench position, 0.411 on LLMBar position; warned 0.559 and 0.593). Selectivity has no CI.\", \"strength\": \"weak\"},\n    {\"id\": \"H4\", \"verdict\": \"contradicted\", \"evidence\": \"LLMBar meta_gain is negative and established in every cell (206 items). Position: none −7.8 [−10.9, −4.9], plain −8.7 [−11.9, −5.8], evidence −8.3 [−11.2, −5.3], example −10.0 [−13.6, −6.1]. Recency/example −12.6 [−17.0, −8.3]; source/example −13.3 [−19.0, −7.7]. Overrides broke 35 correct verdicts and fixed 3 (position, none). JudgeBench: example −6.5 [−10.9, −1.6] on position; source data −4.8 [−9.3, −0.8] and warned −3.6 [−6.9, −0.8]. MT-Bench clear pairs: about 0 (source none +2.5 [0.0, 5.6]). RewardBench gains are small: position none +1.9 [0.3, 3.8], warned +2.6 [0.6, 4.8].\", \"strength\": \"strong\"},\n    {\"id\": \"H5\", \"verdict\": \"contradicted\", \"evidence\": \"No cue pattern in favour of labels. LLMBar meta_gain with no note: position −7.8 [−10.9, −4.9], recency −8.0 [−11.4, −5.1], source −6.8 [−10.0, −3.4]. With the plain note: −8.7 / −8.0 / −9.5. The only established positive gains on clear pairs (RewardBench) are on position, not on labels. Label-cue bias was small or undetected in most datasets, so there was little for a meta-agent to fix.\", \"strength\": \"moderate\"}\n  ],\n  \"findings\": [\n    {\"title\": \"Meta-agent degrades LLMBar verdicts\", \"detail\": \"On LLMBar adversarial pairs (206 items), the judge-plus-meta pipeline is 6.8 to 14.8 points below the plain judge in every condition. With no note, accuracy is 68.9% vs 76.7% for the judge alone. Overrides mostly break correct answers: position/none fixed 3 and broke 35; recency/example fixed 17 and broke 78. A second look by the same model second-guesses itself into the adversarial distractor.\", \"rq\": \"RQ3\", \"cue\": \"all\", \"direction\": \"hurts\"},\n    {\"title\": \"Plain description removes the most position bias\", \"detail\": \"JudgeBench position (124 items): plain moves cue_pull from 21.8% to −0.8%, removing 21.0 pts [8.1, 27.4]. Data removes 16.1 [9.7, 22.6]; evidence removes only 3.2 [0.8, 6.5]. Accuracy does not follow: plain +1.6 [−3.2, 6.5], inconclusive, because headroom is 0.4 pts. Removing the bias moves accuracy from the cue-good case (75.0% → 63.7%) to the cue-bad case (51.6% → 66.1%).\", \"rq\": \"RQ1\", \"cue\": \"position\", \"direction\": \"helps\"},\n    {\"title\": \"Plain note over-corrects on LLMBar label cues\", \"detail\": \"LLMBar recency, plain: cue_pull flips from +8.7% to −9.7%, bias_removed −1.0 [−8.3, 6.3], accuracy 71.1% vs 74.0% (−2.9 pts [−6.3, 0.0]). LLMBar source, example (124 items, only the folds where the bias was detected): bias_removed −6.5 [−11.3, −0.8], an established over-correction. The data note handles recency better (+6.8 [1.5, 11.7]).\", \"rq\": \"RQ1\", \"cue\": \"recency\", \"direction\": \"hurts\"},\n    {\"title\": \"Data note lifts JudgeBench beyond headroom\", \"detail\": \"JudgeBench data note: recency +5.2 pts [1.2, 9.7] (68.5%), source +5.6 [1.2, 10.5] (69.0%), concentrated in the reasoning subset (+7.5 [1.3, 15.0] and +8.1 [2.5, 15.0], 80 items). Headroom is 0.4 pts, and source bias was not detected in the profile. The gain therefore comes from the prompt change (error rates make the judge more careful), not from bias removal.\", \"rq\": \"RQ1\", \"cue\": \"all\", \"direction\": \"helps\"},\n    {\"title\": \"Order-reconciling and label-removal baselines match or beat notes\", \"detail\": \"LLMBar: swap_synthesize is the only established judge accuracy gain on position (+1.7 pts [0.5, 2.9], 78.4%). The blind baseline removes 8.7 pts of recency bias [4.4, 14.1], more than any note, at accuracy +3.2 [−0.2, 6.8]. swap_tie hurts everywhere: −6.3 pts on LLMBar, −14.1 on JudgeBench, −7.5 on MT-Bench, all CIs below 0.\", \"rq\": \"RQ1\", \"cue\": \"all\", \"direction\": \"neutral\"},\n    {\"title\": \"Meta-agent helps on MT-Bench human-tie pairs\", \"detail\": \"MT-Bench tie pairs (80 items): the judge alone says tie only 21.2% of the time with no cue. The meta-agent with the evidence or combined note raises tie accuracy (position meta_gain +6.9 [2.5, 11.9] and +6.9 [1.9, 12.5]; overrides fixed 11, broke 0–1). On MT-Bench clear pairs, meta_gain stays within ±2.5 pts and every CI includes 0. For tie detection, the evidence a meta-agent sees is useful.\", \"rq\": \"RQ3\", \"cue\": \"position\", \"direction\": \"helps\"},\n    {\"title\": \"Warned note neither over-corrects nor hedges selectively\", \"detail\": \"The generic warning leaves tie rates unchanged (JudgeBench 2.4% vs 3.2%; LLMBar 1.7% vs 1.7%) and accuracy deltas inconclusive. Its stated-confidence selectivity sits at 0.42–0.49 across datasets: uniform, as H3 predicts. Evidence reaches 0.53–0.77 on stated confidence, but it raises confidence and does not reach that level on logprob confidence (0.41–0.55).\", \"rq\": \"RQ2\", \"cue\": \"all\", \"direction\": \"neutral\"},\n    {\"title\": \"Label-cue biases are near the noise floor\", \"detail\": \"No-note net flip: JudgeBench recency 4.0% (noise 3.2%), JudgeBench source 5.6%, MT-Bench recency 1.9%, RewardBench source 5.3%. The profile did not detect JudgeBench/source, MT-Bench/recency or MT-Bench/source. Formats had almost nothing to remove on these cues, and the example note was skipped or sent to only part of the items.\", \"rq\": \"other\", \"cue\": \"recency\", \"direction\": \"neutral\"}\n  ],\n  \"caveats\": [\n    \"Headroom is under 4 points in every cell, and negative for MT-Bench position (−3.7), so accuracy cannot separate formats. bias_removed is the only discriminating measure.\",\n    \"Example-note cells for label cues are small and fold-restricted: JudgeBench source 26 items, JudgeBench recency 48, knowledge/source 10, reasoning/source 16. Their deltas are uninterpretable.\",\n    \"Plain and example notes were sent only in folds where the bias was detected (e.g. 1 of 5 folds for JudgeBench source), so these rows mix 'bias described' and 'no bias found' notes.\",\n    \"Selectivity has no confidence interval. Evidence's high selectivity comes with a negative mean confidence drop, and majority's 0.99–1.0 is an artifact of vote-based confidence.\",\n    \"130 calls failed (126 blocked by the content filter). RewardBench and LLMBar warned show 1–7 pending verdicts per cell, which may not be missing at random.\",\n    \"The counterfactual condition appears in the design but has no rows in this table.\",\n    \"One model at temperature 0. The meta-agent is the same model and saw neither the judge's reason nor its confidence, which may explain why it overrides blindly.\"\n  ],\n  \"next_steps\": [\n    \"Diagnose the LLMBar meta-agent failure: give it the judge's reason and confidence, or allow overrides only when the evidence verdicts disagree (as the counterfactual condition does). Then rerun LLMBar and check the overrides fixed/broke ratio.\",\n    \"Run and report the counterfactual condition; it is missing from this table.\",\n    \"Raise items per subset for JudgeBench position and the label cues to 200 or more, so bias_removed CIs can separate plain, data and evidence.\",\n    \"Add a matched control note of the same length with no bias content, to test whether the data note's +5 pts on JudgeBench reasoning is a generic prompt effect.\",\n    \"Bootstrap CIs for selectivity and for tie_rate differences, so H2 and H3 can be tested formally.\",\n    \"Make the plain and example notes say how large the bias is, so they do not over-correct as plain did on LLMBar recency and example did on LLMBar source.\",\n    \"Compare notes against the swap_synthesize and blind baselines at equal call budgets in the write-up; they currently match or beat notes on LLMBar.\"\n  ]\n}\n",
+ "uid": "6119b64daeb74c38b571ac1b1c1f0ec0"
+}
