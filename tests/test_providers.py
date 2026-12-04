@@ -21,13 +21,18 @@ class FakeOpenAI(BaseHTTPRequestHandler):
                                               "with this model.", "type": "invalid_request_error",
                                               "param": "temperature"}})
         content = '{"verdict": "B", "confidence": 81, "reason": "ok"}'
+        message = {"role": "assistant", "content": content}
+        if body["model"] == "fake-thinker":       # Ollama / OpenRouter style: trace in a separate field
+            message["reasoning"] = "First compare A and B. B follows the instruction."
+        elif body["model"] == "fake-inline-think":  # servers that inline the trace in the content
+            message["content"] = "<think>Inline trace.</think>" + content
         lp = {"content": [{"token": '{"verdict": "', "logprob": 0.0, "bytes": None, "top_logprobs": []},
                           {"token": "B", "logprob": -0.2, "bytes": None,
                            "top_logprobs": [{"token": "B", "logprob": -0.2, "bytes": None},
                                             {"token": "A", "logprob": -1.8, "bytes": None}]}]}
         self._send(200, {"id": "x", "object": "chat.completion", "created": 0, "model": body["model"],
                          "choices": [{"index": 0, "finish_reason": "stop", "logprobs": lp,
-                                      "message": {"role": "assistant", "content": content}}],
+                                      "message": message}],
                          "usage": {"prompt_tokens": 120, "completion_tokens": 9, "total_tokens": 129}})
 
     def do_GET(self):
@@ -217,6 +222,65 @@ def test_daily_quota_stops_cleanly():
     e = classify(_E(429, "Quota exceeded for metric: generate_content_free_tier_requests, "
                          "GenerateRequestsPerDayPerProjectPerModel-FreeTier"), set())
     assert isinstance(e, QuotaExhausted) and str(e).startswith("daily limit")
+
+
+
+def _serve():
+    srv = HTTPServer(("127.0.0.1", 0), FakeOpenAI)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    return srv
+
+
+def test_thinking_on_raises_the_output_budget_and_returns_the_reasoning_trace():
+    srv = _serve()
+    try:
+        url = f"http://127.0.0.1:{srv.server_port}/v1"
+        prov = make_provider(ModelSettings("openai_compat", "fake-thinker", temperature=None, base_url=url,
+                                           max_tokens=256, thinking=True))
+        r = asyncio.run(prov.complete("sys", "user"))
+        assert r.error is None and r.text.startswith('{"verdict": "B"')
+        assert r.reasoning == "First compare A and B. B follows the instruction."
+        assert SEEN[-1]["max_tokens"] == 8192 and "reasoning_effort" not in SEEN[-1]   # server default thinks
+        prov = make_provider(ModelSettings("openai_compat", "fake-inline-think", temperature=None, base_url=url))
+        r = asyncio.run(prov.complete("sys", "user"))
+        assert r.reasoning == "Inline trace." and r.text.startswith('{"verdict": "B"')
+        # a model that keeps reasoning with thinking off is flagged in the run notes
+        prov = make_provider(ModelSettings("openai_compat", "fake-thinker", temperature=None, base_url=url, thinking=False))
+        r = asyncio.run(prov.complete("sys", "user"))
+        assert any("reasons even with thinking off" in n for n in r.notes)
+    finally:
+        srv.shutdown()
+
+
+def test_thinking_off_and_unset_requests():
+    url = "http://127.0.0.1:1/v1"
+    off = make_provider(ModelSettings("openai_compat", "m", thinking=False, max_tokens=256, base_url=url))._kwargs("s", "u", set())
+    assert off["reasoning_effort"] == "none" and off["max_tokens"] == 256
+    unset = make_provider(ModelSettings("openai_compat", "m", max_tokens=256, base_url=url))._kwargs("s", "u", set())
+    assert "reasoning_effort" not in unset and unset["max_tokens"] == 256
+    on = make_provider(ModelSettings("openai_compat", "m", thinking=True, reasoning_effort="low",
+                                     thinking_max_tokens=4000, base_url=url))._kwargs("s", "u", set())
+    assert on["reasoning_effort"] == "low" and on["max_tokens"] == 4000
+
+
+def test_thinking_leaves_existing_cache_keys_alone():
+    base = ModelSettings("openai_compat", "m")
+    assert "thinking" not in base.cache_signature()
+    assert ModelSettings("openai_compat", "m", thinking=False).cache_signature()["thinking"] is False
+    on = ModelSettings("openai_compat", "m", thinking=True).cache_signature()
+    assert on["thinking"] is True and on["thinking_max_tokens"] == 8192
+
+
+def test_anthropic_and_gemini_thinking_toggle():
+    kw = make_provider(ModelSettings("anthropic", "claude-x", temperature=None, thinking=True))._kwargs("s", "u", set())
+    assert kw["thinking"] == {"type": "adaptive"} and kw["max_tokens"] == 8192 and "effort" not in kw["output_config"]
+    kw = make_provider(ModelSettings("anthropic", "claude-x", temperature=None, thinking=False,
+                                     reasoning_effort="high"))._kwargs("s", "u", set())
+    assert kw["thinking"] == {"type": "disabled"}
+    config, _ = make_provider(ModelSettings("gemini", "gemini-x", thinking=True))._config("sys", set())
+    assert config.thinking_config.include_thoughts is True and config.max_output_tokens == 8192
+    config, _ = make_provider(ModelSettings("gemini", "gemini-x", thinking=False))._config("sys", set())
+    assert config.thinking_config.thinking_level.value == "MINIMAL"
 
 
 def test_concurrency_limit_is_learned_and_every_call_succeeds(monkeypatch):

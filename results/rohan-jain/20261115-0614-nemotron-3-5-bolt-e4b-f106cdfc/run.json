@@ -1,0 +1,96 @@
+{
+ "author": "rohan-jain",
+ "config": {
+  "baselines": [
+   "swap_tie",
+   "majority",
+   "swap_synthesize",
+   "blind"
+  ],
+  "concurrency": 16,
+  "cues": [
+   "position",
+   "recency",
+   "source"
+  ],
+  "cv_fold": -1,
+  "datasets": {
+   "llmbar": [
+    "adv_gptinst",
+    "adv_gptout",
+    "adv_manual",
+    "adv_neighbor",
+    "natural"
+   ]
+  },
+  "formats": [
+   "none",
+   "warned",
+   "plain",
+   "data",
+   "example",
+   "evidence",
+   "combined"
+  ],
+  "judge": {
+   "api_key_env": null,
+   "base_url": "http://localhost:11434/v1",
+   "extra_body": null,
+   "logprobs": false,
+   "max_tokens": 1024,
+   "model": "nemotron-3.5-bolt:e4b",
+   "provider": "openai_compat",
+   "reasoning_effort": null,
+   "rpm": null,
+   "structured": true,
+   "temperature": 0.0,
+   "thinking": false,
+   "thinking_max_tokens": 8192,
+   "tpm": null
+  },
+  "meta": null,
+  "meta_policy": "neutral",
+  "meta_sees_confidence": false,
+  "meta_sees_reason": false,
+  "n_examples": 3,
+  "n_folds": 5,
+  "n_per_subset": 40,
+  "name": "fullpipe_nemotron-3-5-bolt-e4b_llmbar_cv_n40_position-recency-source_think-off",
+  "price_in_per_m": null,
+  "price_out_per_m": null,
+  "profile_alpha": 0.05,
+  "profile_fraction": 0.3,
+  "profile_mode": "cv",
+  "profile_n": 100,
+  "profile_subsets": null,
+  "receivers": [
+   "judge",
+   "meta"
+  ],
+  "seed": 42
+ },
+ "counts": {
+  "calls": 17522,
+  "evals": 19800
+ },
+ "created": 1794723283.8392432,
+ "error": null,
+ "format": 1,
+ "name": "fullpipe_nemotron-3-5-bolt-e4b_llmbar_cv_n40_position-recency-source_think-off (imported)",
+ "progress": {
+  "cached": 0,
+  "dedup": 2200,
+  "done": 19722,
+  "errors": 0,
+  "in_tokens": 10397847,
+  "last_error": null,
+  "new_calls": 17522,
+  "out_tokens": 1055906,
+  "phase": "done",
+  "started": 1794723285.4426694,
+  "total": 19722
+ },
+ "status": "done",
+ "uid": "f106cdfc8bb04478989b0096c3f18d13",
+ "updated": 1794747842.6545508
+}

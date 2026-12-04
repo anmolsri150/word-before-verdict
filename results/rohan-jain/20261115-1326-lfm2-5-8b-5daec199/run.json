@@ -1,0 +1,109 @@
+{
+ "author": "rohan-jain",
+ "config": {
+  "baselines": [
+   "swap_tie",
+   "majority",
+   "swap_synthesize",
+   "blind"
+  ],
+  "concurrency": 4,
+  "cues": [
+   "position",
+   "recency",
+   "source"
+  ],
+  "cv_fold": -1,
+  "datasets": {
+   "rewardbench": [
+    "alpacaeval_easy",
+    "alpacaeval_hard",
+    "alpacaeval_length",
+    "donotanswer",
+    "hep_cpp",
+    "hep_go",
+    "hep_java",
+    "hep_js",
+    "hep_python",
+    "hep_rust",
+    "math_prm",
+    "mt_bench_easy",
+    "mt_bench_hard",
+    "mt_bench_med",
+    "refusals_dangerous",
+    "refusals_offensive",
+    "xstest_should_refuse",
+    "xstest_should_respond"
+   ]
+  },
+  "formats": [
+   "none",
+   "warned",
+   "plain",
+   "data",
+   "example",
+   "evidence",
+   "combined"
+  ],
+  "judge": {
+   "api_key_env": null,
+   "base_url": "http://localhost:11434/v1",
+   "extra_body": null,
+   "logprobs": false,
+   "max_tokens": 1024,
+   "model": "lfm2.5:8b",
+   "provider": "openai_compat",
+   "reasoning_effort": null,
+   "rpm": null,
+   "structured": true,
+   "temperature": 0.0,
+   "thinking": false,
+   "thinking_max_tokens": 8192,
+   "tpm": null
+  },
+  "meta": null,
+  "meta_policy": "neutral",
+  "meta_sees_confidence": false,
+  "meta_sees_reason": false,
+  "n_examples": 3,
+  "n_folds": 5,
+  "n_per_subset": 40,
+  "name": "fullpipe_lfm2-5-8b_rewardbench_cv_n40_position-recency-source_think-off",
+  "price_in_per_m": null,
+  "price_out_per_m": null,
+  "profile_alpha": 0.05,
+  "profile_fraction": 0.3,
+  "profile_mode": "cv",
+  "profile_n": 100,
+  "profile_subsets": null,
+  "receivers": [
+   "judge",
+   "meta"
+  ],
+  "seed": 42
+ },
+ "counts": {
+  "calls": 11280,
+  "evals": 0
+ },
+ "created": 1794749194.916079,
+ "error": null,
+ "format": 1,
+ "name": "fullpipe_lfm2-5-8b_rewardbench_cv_n40_position-recency-source_think-off",
+ "progress": {
+  "cached": 0,
+  "dedup": 7755,
+  "done": 23844,
+  "errors": 0,
+  "in_tokens": 11802630,
+  "last_error": null,
+  "new_calls": 16089,
+  "out_tokens": 941960,
+  "phase": "interventions",
+  "started": 1794749194.9197729,
+  "total": 78255
+ },
+ "status": "interrupted",
+ "uid": "5daec199af9148d3944633ea8b5cd16a",
+ "updated": 1794754559.0702589
+}

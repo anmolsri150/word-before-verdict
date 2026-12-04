@@ -166,6 +166,8 @@ function modelBlock(prefix, s) {
     <div><label class="f">Base URL (openai_compat only)</label><input type="text" id="${prefix}-base_url" value="${esc(s.base_url || "")}" placeholder="http://localhost:11434/v1"></div>
     <div><label class="f">Temperature (blank = provider default)</label><input type="number" step="0.1" id="${prefix}-temperature" value="${s.temperature ?? ""}"></div>
     <div><label class="f">Max output tokens</label><input type="number" id="${prefix}-max_tokens" value="${s.max_tokens}"></div>
+    <div><label class="f">Thinking</label><select id="${prefix}-thinking">${[["", "provider default"], ["on", "on (reasoning stored, output limit raised)"], ["off", "off"]].map(([v, l]) => `<option value="${v}" ${v === (s.thinking === true ? "on" : s.thinking === false ? "off" : "") ? "selected" : ""}>${l}</option>`).join("")}</select></div>
+    <div><label class="f">Output token limit while thinking</label><input type="number" id="${prefix}-thinking_max_tokens" value="${s.thinking_max_tokens ?? 8192}"></div>
     <div><label class="f">Reasoning / thinking effort</label><select id="${prefix}-reasoning_effort">${["", "off", "minimal", "low", "medium", "high"].map((e) => `<option value="${e}" ${e === (s.reasoning_effort || "") ? "selected" : ""}>${e === "off" ? "off (Gemini 2.5)" : e || "provider default (off for Claude)"}</option>`).join("")}</select></div>
     <div><label class="f">Rate limit per minute: requests / input tokens / output tokens</label><div class="row" style="flex-wrap:nowrap"><input type="number" id="${prefix}-rpm" value="${s.rpm ?? ""}" placeholder="requests" aria-label="Requests per minute"><input type="number" id="${prefix}-tpm" value="${s.tpm ?? ""}" placeholder="input" aria-label="Input tokens per minute"><input type="number" id="${prefix}-otpm" value="${s.otpm ?? ""}" placeholder="output" aria-label="Output tokens per minute"></div></div>
     <div style="align-self:end"><label class="toggle"><input type="checkbox" id="${prefix}-structured" ${s.structured ? "checked" : ""}> Native JSON output</label>
@@ -184,7 +186,9 @@ function readModel(prefix) {
     temperature: t === "" ? null : +t, max_tokens: +v("max_tokens") || 1024, reasoning_effort: v("reasoning_effort") || null,
     structured: $(`#${prefix}-structured`).checked, logprobs: $(`#${prefix}-logprobs`).checked,
     rpm: v("rpm") === "" ? null : +v("rpm"), tpm: v("tpm") === "" ? null : +v("tpm"), otpm: v("otpm") === "" ? null : +v("otpm"),
-    api_key_env: v("api_key_env").trim() || null, extra_body: extra };
+    api_key_env: v("api_key_env").trim() || null, extra_body: extra,
+    thinking: v("thinking") === "on" ? true : v("thinking") === "off" ? false : null,
+    thinking_max_tokens: +v("thinking_max_tokens") || 8192 };
 }
 function keyHint(prefix) {
   const p = $(`#${prefix}-provider`).value; const ok = META.keys[p];
@@ -336,8 +340,8 @@ function paintRun(first) {
   $("#view").innerHTML = `
     <div class="run-head"><div><h1>${esc(run.name)} <span class="id">#${run.id}</span></h1></div><span class="pill ${run.status}" style="margin-top:8px"><span class="dot"></span>${esc(run.status)}</span><span class="spacer"></span>
       ${run.active ? `<button class="primary" onclick="runAction(${id},'pause')" title="Stop sending calls and show results so far. Resume finishes it later without re-sending finished calls.">Pause and show results</button>`
-        : `<button class="${run.status === "done" ? "" : "primary"}" onclick="runAction(${id},'resume')">${run.status === "done" ? "Re-run from cache" : "Resume"}</button>`}
-      ${!run.active && run.status !== "done" ? `<button onclick="runAction(${id},'partial')" title="Rebuild results from finished calls only. No API calls.">Show partial results</button>` : ""}
+        : c.combined ? "" : `<button class="${run.status === "done" ? "" : "primary"}" onclick="runAction(${id},'resume')">${run.status === "done" ? "Re-run from cache" : "Resume"}</button>`}
+      ${!run.active && run.status !== "done" && !c.combined ? `<button onclick="runAction(${id},'partial')" title="Rebuild results from finished calls only. No API calls.">Show partial results</button>` : ""}
       <a class="btn" href="#/new/${id}">Clone</a>
       ${run.metrics ? `<button onclick="exportMenu(${id})">Export</button>` : ""}
       ${run.active ? "" : `<button class="danger quiet" onclick="runAction(${id},'delete')">Delete</button>`}</div>
@@ -351,7 +355,7 @@ function paintRun(first) {
   if (run.metrics) renderResults(first);
 }
 function paintLive(first) {
-  const run = RUN, p = run.progress || {}, f = frac(run), el = $("#live"); if (!el) return;
+  const run = RUN, p = run.progress || {}, f = frac(run), el = $("#live"), c = run.config || {}; if (!el) return;
   const now = Date.now() / 1000;
   if (run.active && rate.t && now - rate.t >= 4) { const r = ((p.done || 0) - rate.done) / (now - rate.t) * 60; rate.perMin = rate.perMin == null ? r : rate.perMin * 0.6 + r * 0.4; rate.t = now; rate.done = p.done || 0; }
   if (!rate.t) { rate.t = now; rate.done = p.done || 0; }
@@ -374,6 +378,7 @@ function paintLive(first) {
       ${run.metrics?.usage?.cost_usd_this_run != null ? kpi(run.metrics.usage.cost_usd_this_run, "cost of new calls ($)", "", "", { dec: 2 }) : ""}</div>
     ${run.error ? `<div class="note err">${esc(run.error)}</div>` : ""}${p.last_error && run.status !== "done" ? `<div class="note err small">Last call error: ${esc(p.last_error)}</div>` : ""}
     ${run.metrics?.legacy || run.metrics?.legacy_profile ? `<div class="note info"><b>Scored by an older version.</b> Judge-side accuracy, ties and flips are comparable. Meta-agent intervals and the bias test are missing or different, and the meta-agent saw the judge's confidence and reason. Clone the run to recompute; unchanged prompts come from the cache.</div>` : ""}
+    ${c.combined ? `<div class="note info"><b>Combined run.</b> ${c.combined.runs.map((s) => `${esc(s.dataset)} <a href="#/run/${s.run_id}">#${s.run_id}</a>`).join(", ")}. Nothing was re-run: each dataset's numbers are its own run's. Pick a benchmark with the Dataset filter below.${c.combined.missing?.length ? ` No finished run with this setup yet: ${esc(c.combined.missing.join(", "))}.` : ""}</div>` : ""}
     ${run.metrics?.partial ? `<div class="note"><b>Partial results.</b> ${(run.metrics.coverage * 100).toFixed(0)}% of planned calls are done. The numbers below use only verdicts whose calls all finished. Resume to complete the run; finished calls are never re-sent.</div>` : ""}
     ${notes.length ? `<details class="notes" style="margin-top:12px" ${notes.length <= 2 ? "open" : ""}><summary>${notes.length} note${notes.length > 1 ? "s" : ""} from the pipeline</summary>${notes.map((n) => `<div class="note">${esc(n)}</div>`).join("")}</details>` : ""}`;
   $$("[data-to]", el).forEach(countUp);

@@ -11,6 +11,7 @@ from . import data as data_mod
 from .config import RunConfig
 from .cues import ASSIGNMENTS, CUES, Presentation, base_order, presentation
 from .prompts import JUDGE_SYSTEM, judge_user
+from .providers import ModelSettings
 from .store import call_key
 
 PROBE_KINDS = ("run0", "run1", "swapped", "nolabel", "nolabel_swapped")
@@ -49,8 +50,10 @@ def probe_plan(cfg: RunConfig, it: dict) -> list[tuple]:
     return out
 
 
-def _probe_keys(cfg: RunConfig, it: dict) -> list[tuple]:
-    sig = cfg.judge.cache_signature()
+def _probe_keys(cfg: RunConfig, it: dict, judges: dict | None = None) -> list[tuple]:
+    """judges: per-dataset judge settings of a combined run whose source runs used another server URL."""
+    j = (judges or {}).get(it["dataset"])
+    sig = (ModelSettings(**j) if j else cfg.judge).cache_signature()
     return [(cue, asg, kind, pres, call_key(sig, JUDGE_SYSTEM, judge_user(it, pres), nonce))
             for cue, asg, kind, pres, nonce in probe_plan(cfg, it)]
 
@@ -63,7 +66,8 @@ def item_list(store, run: dict) -> dict:
     """Every item in the run, with the plain judge's verdict under each cue setup."""
     cfg = RunConfig.from_dict(run["config"])
     items = run_items(run)
-    plans = {it["id"]: [p for p in _probe_keys(cfg, it) if p[2] == "run0"] for it in items}
+    judges = (run["config"].get("combined") or {}).get("judges")
+    plans = {it["id"]: [p for p in _probe_keys(cfg, it, judges) if p[2] == "run0"] for it in items}
     brief = store.get_calls_brief([p[4] for ps in plans.values() for p in ps])
     rows = []
     for it in items:
@@ -88,7 +92,7 @@ def item_detail(store, run: dict, item_id: str) -> dict | None:
     it = next((x for x in run_items(run) if x["id"] == item_id), None)
     if it is None:
         return None
-    plan = _probe_keys(cfg, it)
+    plan = _probe_keys(cfg, it, (run["config"].get("combined") or {}).get("judges"))
     brief = store.get_calls_brief([p[4] for p in plan])
     probes: dict = {}
     for cue, asg, kind, pres, key in plan:

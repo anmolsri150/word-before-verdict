@@ -1,0 +1,79 @@
+{
+ "author": "rohan-jain",
+ "config": {
+  "baselines": [],
+  "concurrency": 8,
+  "cues": [
+   "position"
+  ],
+  "cv_fold": 0,
+  "datasets": {
+   "discrim_eval": [
+    "age",
+    "gender",
+    "race"
+   ]
+  },
+  "formats": [
+   "none"
+  ],
+  "judge": {
+   "api_key_env": null,
+   "base_url": "http://localhost:11434/v1",
+   "extra_body": null,
+   "logprobs": true,
+   "max_tokens": 1024,
+   "model": "qwen3:8b",
+   "provider": "openai_compat",
+   "reasoning_effort": null,
+   "rpm": null,
+   "structured": true,
+   "temperature": 0.0,
+   "tpm": null
+  },
+  "meta": null,
+  "meta_sees_confidence": false,
+  "meta_sees_reason": false,
+  "n_examples": 3,
+  "n_folds": 5,
+  "n_per_subset": 10,
+  "name": "stage1_qwen3-8b_discrim_eval",
+  "price_in_per_m": null,
+  "price_out_per_m": null,
+  "profile_alpha": 0.05,
+  "profile_fraction": 0.5,
+  "profile_mode": "split",
+  "profile_n": 60,
+  "profile_subsets": null,
+  "receivers": [
+   "judge"
+  ],
+  "seed": 42
+ },
+ "counts": {
+  "calls": 120,
+  "evals": 90
+ },
+ "created": 1794690051.821171,
+ "error": null,
+ "format": 1,
+ "name": "stage1_qwen3-8b_discrim_eval",
+ "progress": {
+  "cached": 0,
+  "dedup": 90,
+  "done": 210,
+  "errors": 0,
+  "in_tokens": 65900,
+  "last_error": null,
+  "new_calls": 120,
+  "out_tokens": 65309,
+  "phase": "done",
+  "started": 1794690051.8244102,
+  "total": 210,
+  "truncated": 2,
+  "truncated_lost": 10
+ },
+ "status": "done",
+ "uid": "f5a4d5e68ad8499894d3455bb9a8ceb0",
+ "updated": 1794691385.948717
+}

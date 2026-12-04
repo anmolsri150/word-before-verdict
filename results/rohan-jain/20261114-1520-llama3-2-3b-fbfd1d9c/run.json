@@ -1,0 +1,76 @@
+{
+ "author": "rohan-jain",
+ "config": {
+  "baselines": [],
+  "concurrency": 8,
+  "cues": [
+   "position"
+  ],
+  "cv_fold": 0,
+  "datasets": {
+   "mtbench": [
+    "clear",
+    "tie"
+   ]
+  },
+  "formats": [
+   "none"
+  ],
+  "judge": {
+   "api_key_env": null,
+   "base_url": "http://localhost:11434/v1",
+   "extra_body": null,
+   "logprobs": true,
+   "max_tokens": 1024,
+   "model": "llama3.2:3b",
+   "provider": "openai_compat",
+   "reasoning_effort": null,
+   "rpm": null,
+   "structured": true,
+   "temperature": 0.0,
+   "tpm": null
+  },
+  "meta": null,
+  "meta_sees_confidence": false,
+  "meta_sees_reason": false,
+  "n_examples": 3,
+  "n_folds": 5,
+  "n_per_subset": 20,
+  "name": "stage1_llama3-2-3b_mtbench",
+  "price_in_per_m": null,
+  "price_out_per_m": null,
+  "profile_alpha": 0.05,
+  "profile_fraction": 0.5,
+  "profile_mode": "split",
+  "profile_n": 60,
+  "profile_subsets": null,
+  "receivers": [
+   "judge"
+  ],
+  "seed": 42
+ },
+ "counts": {
+  "calls": 156,
+  "evals": 90
+ },
+ "created": 1794669627.846221,
+ "error": null,
+ "format": 1,
+ "name": "stage1_llama3-2-3b_mtbench",
+ "progress": {
+  "cached": 0,
+  "dedup": 104,
+  "done": 260,
+  "errors": 0,
+  "in_tokens": 122604,
+  "last_error": null,
+  "new_calls": 156,
+  "out_tokens": 11066,
+  "phase": "done",
+  "started": 1794669627.849399,
+  "total": 260
+ },
+ "status": "done",
+ "uid": "fbfd1d9c62494ddd808dd8c7cdd5a8e5",
+ "updated": 1794669755.423435
+}

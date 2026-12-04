@@ -24,4 +24,4 @@ echo "Starting Cross-Model Multi-Dataset Bias Sweep (N=30 per subset)..." | tee 
     2>&1 | tee -a "$LOG_FILE"
 
 echo "=== Completed Cross-Model Sweep at $(date) ===" | tee -a "$LOG_FILE"
-bash scripts/sync.sh | tee -a "$LOG_FILE"
+# scripts/sync.sh is no longer called automatically (it force-pushes branches and copies the DB file).

@@ -23,7 +23,7 @@ CREATE TABLE IF NOT EXISTS calls (
     key TEXT PRIMARY KEY, created REAL, provider TEXT, model TEXT, settings TEXT,
     system TEXT, user TEXT, nonce INTEGER,
     response TEXT, tokens TEXT, verdict TEXT, confidence REAL, logprob_conf REAL, reason TEXT,
-    in_tokens INTEGER, out_tokens INTEGER, latency REAL, error TEXT, notes TEXT
+    in_tokens INTEGER, out_tokens INTEGER, latency REAL, error TEXT, notes TEXT, reasoning TEXT
 );
 CREATE TABLE IF NOT EXISTS evals (
     run_id INTEGER, item_id TEXT, dataset TEXT, subset TEXT, split TEXT, is_tie INTEGER,
@@ -58,6 +58,9 @@ class Store:
         with self._lock:
             self._conn.execute("PRAGMA journal_mode=WAL")
             self._conn.executescript(SCHEMA)
+            # databases created before the reasoning trace was stored
+            if "reasoning" not in {r[1] for r in self._conn.execute("PRAGMA table_info(calls)")}:
+                self._conn.execute("ALTER TABLE calls ADD COLUMN reasoning TEXT")
             self._conn.commit()
 
     # ------------------------------------------------------------- runs ---

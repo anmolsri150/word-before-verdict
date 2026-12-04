@@ -32,13 +32,15 @@ class AnthropicProvider(Provider):
 
     def _kwargs(self, system: str, user: str, dropped: set[str]) -> dict:
         s = self.s
-        kw: dict = {"model": s.model, "max_tokens": s.max_tokens, "system": system,
+        kw: dict = {"model": s.model, "max_tokens": s.effective_max_tokens(), "system": system,
                     "messages": [{"role": "user", "content": user}]}
         output_config: dict = {}
-        if s.reasoning_effort:
+        thinking_on = s.thinking if s.thinking is not None else bool(s.reasoning_effort)
+        if thinking_on:
             if "thinking" not in dropped:
                 kw["thinking"] = {"type": "adaptive"}
-            output_config["effort"] = s.reasoning_effort
+            if s.reasoning_effort:
+                output_config["effort"] = s.reasoning_effort
         elif "thinking" not in dropped:
             kw["thinking"] = dict(self.thinking_off)
             if self.thinking_off["type"] == "adaptive":
@@ -72,8 +74,10 @@ class AnthropicProvider(Provider):
                 return await self._call(system, user, dropped)
             raise classify(e, present) from e
         text = "".join(getattr(b, "text", "") for b in r.content if getattr(b, "type", "") == "text")
+        reasoning = "".join(getattr(b, "thinking", "") or "" for b in r.content if getattr(b, "type", "") == "thinking")
         return LLMResponse(text=text, model=r.model, truncated=r.stop_reason == "max_tokens",
-                           in_tokens=r.usage.input_tokens or 0, out_tokens=r.usage.output_tokens or 0)
+                           in_tokens=r.usage.input_tokens or 0, out_tokens=r.usage.output_tokens or 0,
+                           reasoning=reasoning or None)
 
     async def list_models(self) -> list[str]:
         out = []

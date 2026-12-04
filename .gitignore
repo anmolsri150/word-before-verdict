@@ -10,3 +10,10 @@ data/raw/mtbench/human.parquet
 data/raw/*/*.parquet
 
 .DS_Store
+
+# Raw model calls exported with each run (every prompt and reply) are ~2 GB; they stay local.
+# Run info, metrics, evals and analyses under results/ are committed. Call files already in git stay tracked.
+results/**/calls-*.jsonl.gz
+
+# Console logs of local sweeps
+runs/*.log

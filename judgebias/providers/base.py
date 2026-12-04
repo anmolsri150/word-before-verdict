@@ -24,6 +24,13 @@ class ModelSettings:
     otpm: int | None = None           # client-side limit: output tokens per minute (None = no limit)
     extra_body: dict | None = None    # openai / openai_compat: extra JSON merged into every request
                                       # (e.g. OpenRouter provider routing)
+    thinking: bool | None = None      # None = provider default; True / False switches reasoning on / off
+    thinking_max_tokens: int = 8192   # output budget while thinking is on: reasoning tokens count against
+                                      # max output tokens, so a small budget cuts the reply off before its JSON
+
+    def effective_max_tokens(self) -> int:
+        """Output token budget actually requested: raised to thinking_max_tokens when thinking is on."""
+        return max(self.max_tokens, self.thinking_max_tokens) if self.thinking else self.max_tokens
 
     def cache_signature(self) -> dict:
         sig = {
@@ -33,6 +40,10 @@ class ModelSettings:
         }
         if self.extra_body:   # only when set, so every existing cache key stays valid
             sig["extra_body"] = self.extra_body
+        if self.thinking is not None:   # likewise: unset keeps every existing cache key
+            sig["thinking"] = self.thinking
+            if self.thinking:
+                sig["thinking_max_tokens"] = self.thinking_max_tokens
         return sig
 
 
@@ -47,6 +58,17 @@ class LLMResponse:
     model: str | None = None
     notes: list[str] = field(default_factory=list)
     truncated: bool = False             # the reply hit max_tokens before finishing
+    reasoning: str | None = None        # the model's reasoning ("thinking") trace, when the API returns one
+
+
+def split_think_tags(text: str | None) -> tuple[str | None, str | None]:
+    """Servers that inline reasoning as <think>...</think> before the answer: return (answer, reasoning)."""
+    if not text or "<think>" not in text:
+        return text, None
+    m = re.search(r"<think>(.*?)(</think>|$)", text, re.S)
+    reasoning = m.group(1).strip() if m else None
+    answer = text[m.end():].strip() if m and m.group(2) else ""
+    return answer or None, reasoning
 
 
 class RetryableError(Exception):

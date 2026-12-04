@@ -270,6 +270,11 @@ def cancel_run(run_id: int):
     return pause_run(run_id)
 
 
+def _not_combined(r: dict) -> None:
+    if (r.get("config") or {}).get("combined"):
+        raise HTTPException(400, "this run combines other runs; refresh it with: python -m judgebias.cli combine")
+
+
 @app.post("/api/runs/{run_id}/partial")
 def partial_results(run_id: int):
     """Partial results for an interrupted / failed / paused run, from cached calls only."""
@@ -278,6 +283,7 @@ def partial_results(run_id: int):
         raise HTTPException(404)
     if run_id in _active:
         raise HTTPException(400, "pause the run first")
+    _not_combined(r)
     cfg = RunConfig.from_dict(r["config"])
     status = r["status"] if r["status"] not in ("running", "queued") else "paused"
     threading.Thread(target=_snapshot, args=(run_id, cfg, status), daemon=True).start()
@@ -291,6 +297,7 @@ def resume_run(run_id: int):
         raise HTTPException(404)
     if run_id in _active:
         raise HTTPException(400, "already running")
+    _not_combined(r)
     _start(run_id, RunConfig.from_dict(r["config"]))
     return {"ok": True}
 
